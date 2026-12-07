@@ -155,9 +155,11 @@ pytest -v tests/test_kit_v2.py
 
 ## 🔗 友情链接
 
-- **[LINUX DO](https://linux.do/)** — 新的理想型社区，真诚、友善、团结、专业。这篇方案里很多关于“先调研策划、便利贴大纲、Bento 卡片式布局与 HTML/SVG 取舍”的启发都离不开社区佬友的慷慨分享。
+- **[LINUX DO](https://linux.do/)** — 新的理想型社区，真诚、友善、团结、专业。
 
-## 🙏 致谢与许可
+## 🙏 重点致谢与许可
 
-- 护栏设计最初受 [forguse/ref-to-pptx-skill](https://github.com/forguse/ref-to-pptx-skill)（MIT）启发，v2 已全面重写并扩展为 DOM-first 双轨闭环；可选矢量图示路径参考 [hugohe3/ppt-master](https://github.com/hugohe3/ppt-master)。详见 [THIRD_PARTY.md](./THIRD_PARTY.md)。
+- **[hugohe3/ppt-master](https://github.com/hugohe3/ppt-master)**：核心架构深受 PPT Master「策略与执行分离 + 中间视觉语言经确定性 Python 编译为原生可编辑 PPTX」思路与矢量图示工程经验的启发。
+- **[LINUX DO 社区 PPT Agent 实战分享（topic/1782304）](https://linux.do/t/topic/1782304/34)**：重点借鉴了佬关于顾问式需求调研、便利贴大纲、策划与设计分治以及 Bento Grid 卡片式布局的一线实战思路。
+- 确定性护栏部分亦参考了 [forguse/ref-to-pptx-skill](https://github.com/forguse/ref-to-pptx-skill)（MIT），详见 [THIRD_PARTY.md](./THIRD_PARTY.md)。
 - 本项目基于 [MIT License](./LICENSE) 开源。
