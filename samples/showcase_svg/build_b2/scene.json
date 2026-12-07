@@ -1,0 +1,873 @@
+{
+  "schema_version": "2.0.0",
+  "viewport": {
+    "width": 1280,
+    "height": 720,
+    "scale": 1.5
+  },
+  "unique_backgrounds": 2,
+  "slides": [
+    {
+      "page": 1,
+      "source_html": "01_soc_architecture.html",
+      "source_sha256": "a422373580e6a96eb02e7e23ee6079bb63ed0e75d643869c2a79ce4ede510a65",
+      "ref_image": "ref/ref_01.png",
+      "background": {
+        "path": "backgrounds/bg_183c53451b4c.jpg",
+        "sha256": "183c53451b4c02c03fc9f70b4a99a7ad7a7486dc35124183b717e7c133d1fad9",
+        "size_kb": 44.3,
+        "width": 1920,
+        "height": 1080,
+        "format": "jpeg"
+      },
+      "elements": [
+        {
+          "id": "s01/eyebrow",
+          "kind": "text",
+          "role": "eyebrow",
+          "bbox": {
+            "x": 44,
+            "y": 31,
+            "w": 265.5,
+            "h": 16
+          },
+          "text": "HARDWARE / SYSTEM ARCHITECTURE",
+          "lines": [
+            "HARDWARE / SYSTEM ARCHITECTURE"
+          ],
+          "line_count": 1,
+          "measured_text_w": 265.5,
+          "text_style": {
+            "font_family": "Arial",
+            "font_stack": [
+              "Arial",
+              "sans-serif"
+            ],
+            "font_size_px": 14,
+            "font_weight": 700,
+            "italic": false,
+            "color": "#51DFEF",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 0,
+            "line_height_px": 17.5,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s01/headline",
+          "kind": "text",
+          "role": "title",
+          "bbox": {
+            "x": 44,
+            "y": 55,
+            "w": 895.73,
+            "h": 44.84
+          },
+          "text": "AI Accelerator SoC Die Floorplan & Interconnect",
+          "lines": [
+            "AI Accelerator SoC Die Floorplan & Interconnect"
+          ],
+          "line_count": 1,
+          "measured_text_w": 895.73,
+          "text_style": {
+            "font_family": "Arial",
+            "font_stack": [
+              "Arial",
+              "sans-serif"
+            ],
+            "font_size_px": 39,
+            "font_weight": 700,
+            "italic": false,
+            "color": "#EDF6FF",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 0,
+            "line_height_px": 44.85,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s01/subtitle",
+          "kind": "text",
+          "role": "subtitle",
+          "bbox": {
+            "x": 44,
+            "y": 109,
+            "w": 594.8,
+            "h": 20
+          },
+          "text": "A 4×4 tensor tile mesh links the shared SRAM fabric, HBM stacks and host I/O.",
+          "lines": [
+            "A 4×4 tensor tile mesh links the shared SRAM fabric, HBM stacks and host I/O."
+          ],
+          "line_count": 1,
+          "measured_text_w": 594.8,
+          "text_style": {
+            "font_family": "Arial",
+            "font_stack": [
+              "Arial",
+              "sans-serif"
+            ],
+            "font_size_px": 17,
+            "font_weight": 400,
+            "italic": false,
+            "color": "#A5B8D0",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 0,
+            "line_height_px": 21.25,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s01/soc-floorplan",
+          "kind": "diagram",
+          "role": "diagram",
+          "bbox": {
+            "x": 44,
+            "y": 150,
+            "w": 744,
+            "h": 512
+          },
+          "svg_markup": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"744\" height=\"512\" viewBox=\"0 0 744 512\" lang=\"en\" role=\"img\" aria-label=\"AI accelerator SoC floorplan and interconnect topology\" font-family=\"Aptos, Arial, sans-serif\" data-ppt=\"diagram\" data-ppt-name=\"soc-floorplan\">\n<rect x=\"0.5\" y=\"0.5\" width=\"743\" height=\"511\" rx=\"16\" fill=\"#101c32\" stroke=\"#29415d\"></rect>\n<text x=\"23\" y=\"31\" font-size=\"15\" fill=\"#51dfef\" text-anchor=\"start\" font-weight=\"700\">PACKAGE FLOORPLAN</text>\n<text x=\"720\" y=\"31\" font-size=\"13\" fill=\"#a5b8d0\" text-anchor=\"end\" font-weight=\"400\">16 TILES  /  4 HBM STACKS</text>\n<rect x=\"23\" y=\"51\" width=\"698\" height=\"406\" rx=\"13\" fill=\"#0c1528\" stroke=\"#3e5574\"></rect>\n<rect x=\"171\" y=\"63\" width=\"402\" height=\"378\" rx=\"10\" fill=\"#101e35\" stroke=\"#385879\"></rect>\n<rect x=\"182\" y=\"116\" width=\"380\" height=\"263\" rx=\"15\" fill=\"none\" stroke=\"#ffcb79\"></rect>\n<rect x=\"196\" y=\"76\" width=\"352\" height=\"30\" rx=\"5\" fill=\"#25325a\" stroke=\"#a9aaff\"></rect>\n<text x=\"372\" y=\"96\" font-size=\"13\" fill=\"#a9aaff\" text-anchor=\"middle\" font-weight=\"700\">L2 SRAM FABRIC · 4 BANK GROUPS</text>\n<rect x=\"196\" y=\"392\" width=\"352\" height=\"35\" rx=\"5\" fill=\"#23334e\" stroke=\"#6d91bf\"></rect>\n<text x=\"372\" y=\"414\" font-size=\"14\" fill=\"#edf6ff\" text-anchor=\"middle\" font-weight=\"700\">PCIe Gen6 / CXL HOST I/O</text>\n<path d=\"M238.0 106 L238.0 392\" stroke=\"#51dfef\" fill=\"none\" stroke-opacity=\".65\" stroke-width=\"2\"></path>\n<path d=\"M327.0 106 L327.0 392\" stroke=\"#51dfef\" fill=\"none\" stroke-opacity=\".65\" stroke-width=\"2\"></path>\n<path d=\"M416.0 106 L416.0 392\" stroke=\"#51dfef\" fill=\"none\" stroke-opacity=\".65\" stroke-width=\"2\"></path>\n<path d=\"M505.0 106 L505.0 392\" stroke=\"#51dfef\" fill=\"none\" stroke-opacity=\".65\" stroke-width=\"2\"></path>\n<path d=\"M158 157.0 L586 157.0\" stroke=\"#51dfef\" fill=\"none\" stroke-opacity=\".7\" stroke-width=\"2\"></path>\n<path d=\"M158 217.0 L586 217.0\" stroke=\"#51dfef\" fill=\"none\" stroke-opacity=\".7\" stroke-width=\"2\"></path>\n<path d=\"M158 277.0 L586 277.0\" stroke=\"#51dfef\" fill=\"none\" stroke-opacity=\".7\" stroke-width=\"2\"></path>\n<path d=\"M158 337.0 L586 337.0\" stroke=\"#51dfef\" fill=\"none\" stroke-opacity=\".7\" stroke-width=\"2\"></path>\n<rect x=\"201\" y=\"135\" width=\"74\" height=\"44\" rx=\"6\" fill=\"#173654\" stroke=\"#3b80a1\"></rect>\n<rect x=\"208\" y=\"143\" width=\"3\" height=\"27\" rx=\"1\" fill=\"#51dfef\" stroke=\"none\"></rect>\n<text x=\"219\" y=\"153\" font-size=\"12\" fill=\"#edf6ff\" text-anchor=\"start\" font-weight=\"700\">NPU 00</text>\n<text x=\"219\" y=\"169\" font-size=\"11\" fill=\"#a5b8d0\" text-anchor=\"start\" font-weight=\"400\">Tensor</text>\n<rect x=\"290\" y=\"135\" width=\"74\" height=\"44\" rx=\"6\" fill=\"#173654\" stroke=\"#3b80a1\"></rect>\n<rect x=\"297\" y=\"143\" width=\"3\" height=\"27\" rx=\"1\" fill=\"#51dfef\" stroke=\"none\"></rect>\n<text x=\"308\" y=\"153\" font-size=\"12\" fill=\"#edf6ff\" text-anchor=\"start\" font-weight=\"700\">NPU 01</text>\n<text x=\"308\" y=\"169\" font-size=\"11\" fill=\"#a5b8d0\" text-anchor=\"start\" font-weight=\"400\">Tensor</text>\n<rect x=\"379\" y=\"135\" width=\"74\" height=\"44\" rx=\"6\" fill=\"#173654\" stroke=\"#3b80a1\"></rect>\n<rect x=\"386\" y=\"143\" width=\"3\" height=\"27\" rx=\"1\" fill=\"#51dfef\" stroke=\"none\"></rect>\n<text x=\"397\" y=\"153\" font-size=\"12\" fill=\"#edf6ff\" text-anchor=\"start\" font-weight=\"700\">NPU 02</text>\n<text x=\"397\" y=\"169\" font-size=\"11\" fill=\"#a5b8d0\" text-anchor=\"start\" font-weight=\"400\">Tensor</text>\n<rect x=\"468\" y=\"135\" width=\"74\" height=\"44\" rx=\"6\" fill=\"#173654\" stroke=\"#3b80a1\"></rect>\n<rect x=\"475\" y=\"143\" width=\"3\" height=\"27\" rx=\"1\" fill=\"#51dfef\" stroke=\"none\"></rect>\n<text x=\"486\" y=\"153\" font-size=\"12\" fill=\"#edf6ff\" text-anchor=\"start\" font-weight=\"700\">NPU 03</text>\n<text x=\"486\" y=\"169\" font-size=\"11\" fill=\"#a5b8d0\" text-anchor=\"start\" font-weight=\"400\">Tensor</text>\n<rect x=\"201\" y=\"195\" width=\"74\" height=\"44\" rx=\"6\" fill=\"#173654\" stroke=\"#3b80a1\"></rect>\n<rect x=\"208\" y=\"203\" width=\"3\" height=\"27\" rx=\"1\" fill=\"#51dfef\" stroke=\"none\"></rect>\n<text x=\"219\" y=\"213\" font-size=\"12\" fill=\"#edf6ff\" text-anchor=\"start\" font-weight=\"700\">NPU 04</text>\n<text x=\"219\" y=\"229\" font-size=\"11\" fill=\"#a5b8d0\" text-anchor=\"start\" font-weight=\"400\">Tensor</text>\n<rect x=\"290\" y=\"195\" width=\"74\" height=\"44\" rx=\"6\" fill=\"#173654\" stroke=\"#3b80a1\"></rect>\n<rect x=\"297\" y=\"203\" width=\"3\" height=\"27\" rx=\"1\" fill=\"#51dfef\" stroke=\"none\"></rect>\n<text x=\"308\" y=\"213\" font-size=\"12\" fill=\"#edf6ff\" text-anchor=\"start\" font-weight=\"700\">NPU 05</text>\n<text x=\"308\" y=\"229\" font-size=\"11\" fill=\"#a5b8d0\" text-anchor=\"start\" font-weight=\"400\">Tensor</text>\n<rect x=\"379\" y=\"195\" width=\"74\" height=\"44\" rx=\"6\" fill=\"#173654\" stroke=\"#3b80a1\"></rect>\n<rect x=\"386\" y=\"203\" width=\"3\" height=\"27\" rx=\"1\" fill=\"#51dfef\" stroke=\"none\"></rect>\n<text x=\"397\" y=\"213\" font-size=\"12\" fill=\"#edf6ff\" text-anchor=\"start\" font-weight=\"700\">NPU 06</text>\n<text x=\"397\" y=\"229\" font-size=\"11\" fill=\"#a5b8d0\" text-anchor=\"start\" font-weight=\"400\">Tensor</text>\n<rect x=\"468\" y=\"195\" width=\"74\" height=\"44\" rx=\"6\" fill=\"#173654\" stroke=\"#3b80a1\"></rect>\n<rect x=\"475\" y=\"203\" width=\"3\" height=\"27\" rx=\"1\" fill=\"#51dfef\" stroke=\"none\"></rect>\n<text x=\"486\" y=\"213\" font-size=\"12\" fill=\"#edf6ff\" text-anchor=\"start\" font-weight=\"700\">NPU 07</text>\n<text x=\"486\" y=\"229\" font-size=\"11\" fill=\"#a5b8d0\" text-anchor=\"start\" font-weight=\"400\">Tensor</text>\n<rect x=\"201\" y=\"255\" width=\"74\" height=\"44\" rx=\"6\" fill=\"#173654\" stroke=\"#3b80a1\"></rect>\n<rect x=\"208\" y=\"263\" width=\"3\" height=\"27\" rx=\"1\" fill=\"#51dfef\" stroke=\"none\"></rect>\n<text x=\"219\" y=\"273\" font-size=\"12\" fill=\"#edf6ff\" text-anchor=\"start\" font-weight=\"700\">NPU 08</text>\n<text x=\"219\" y=\"289\" font-size=\"11\" fill=\"#a5b8d0\" text-anchor=\"start\" font-weight=\"400\">Tensor</text>\n<rect x=\"290\" y=\"255\" width=\"74\" height=\"44\" rx=\"6\" fill=\"#173654\" stroke=\"#3b80a1\"></rect>\n<rect x=\"297\" y=\"263\" width=\"3\" height=\"27\" rx=\"1\" fill=\"#51dfef\" stroke=\"none\"></rect>\n<text x=\"308\" y=\"273\" font-size=\"12\" fill=\"#edf6ff\" text-anchor=\"start\" font-weight=\"700\">NPU 09</text>\n<text x=\"308\" y=\"289\" font-size=\"11\" fill=\"#a5b8d0\" text-anchor=\"start\" font-weight=\"400\">Tensor</text>\n<rect x=\"379\" y=\"255\" width=\"74\" height=\"44\" rx=\"6\" fill=\"#173654\" stroke=\"#3b80a1\"></rect>\n<rect x=\"386\" y=\"263\" width=\"3\" height=\"27\" rx=\"1\" fill=\"#51dfef\" stroke=\"none\"></rect>\n<text x=\"397\" y=\"273\" font-size=\"12\" fill=\"#edf6ff\" text-anchor=\"start\" font-weight=\"700\">NPU 10</text>\n<text x=\"397\" y=\"289\" font-size=\"11\" fill=\"#a5b8d0\" text-anchor=\"start\" font-weight=\"400\">Tensor</text>\n<rect x=\"468\" y=\"255\" width=\"74\" height=\"44\" rx=\"6\" fill=\"#173654\" stroke=\"#3b80a1\"></rect>\n<rect x=\"475\" y=\"263\" width=\"3\" height=\"27\" rx=\"1\" fill=\"#51dfef\" stroke=\"none\"></rect>\n<text x=\"486\" y=\"273\" font-size=\"12\" fill=\"#edf6ff\" text-anchor=\"start\" font-weight=\"700\">NPU 11</text>\n<text x=\"486\" y=\"289\" font-size=\"11\" fill=\"#a5b8d0\" text-anchor=\"start\" font-weight=\"400\">Tensor</text>\n<rect x=\"201\" y=\"315\" width=\"74\" height=\"44\" rx=\"6\" fill=\"#173654\" stroke=\"#3b80a1\"></rect>\n<rect x=\"208\" y=\"323\" width=\"3\" height=\"27\" rx=\"1\" fill=\"#51dfef\" stroke=\"none\"></rect>\n<text x=\"219\" y=\"333\" font-size=\"12\" fill=\"#edf6ff\" text-anchor=\"start\" font-weight=\"700\">NPU 12</text>\n<text x=\"219\" y=\"349\" font-size=\"11\" fill=\"#a5b8d0\" text-anchor=\"start\" font-weight=\"400\">Tensor</text>\n<rect x=\"290\" y=\"315\" width=\"74\" height=\"44\" rx=\"6\" fill=\"#173654\" stroke=\"#3b80a1\"></rect>\n<rect x=\"297\" y=\"323\" width=\"3\" height=\"27\" rx=\"1\" fill=\"#51dfef\" stroke=\"none\"></rect>\n<text x=\"308\" y=\"333\" font-size=\"12\" fill=\"#edf6ff\" text-anchor=\"start\" font-weight=\"700\">NPU 13</text>\n<text x=\"308\" y=\"349\" font-size=\"11\" fill=\"#a5b8d0\" text-anchor=\"start\" font-weight=\"400\">Tensor</text>\n<rect x=\"379\" y=\"315\" width=\"74\" height=\"44\" rx=\"6\" fill=\"#173654\" stroke=\"#3b80a1\"></rect>\n<rect x=\"386\" y=\"323\" width=\"3\" height=\"27\" rx=\"1\" fill=\"#51dfef\" stroke=\"none\"></rect>\n<text x=\"397\" y=\"333\" font-size=\"12\" fill=\"#edf6ff\" text-anchor=\"start\" font-weight=\"700\">NPU 14</text>\n<text x=\"397\" y=\"349\" font-size=\"11\" fill=\"#a5b8d0\" text-anchor=\"start\" font-weight=\"400\">Tensor</text>\n<rect x=\"468\" y=\"315\" width=\"74\" height=\"44\" rx=\"6\" fill=\"#173654\" stroke=\"#3b80a1\"></rect>\n<rect x=\"475\" y=\"323\" width=\"3\" height=\"27\" rx=\"1\" fill=\"#51dfef\" stroke=\"none\"></rect>\n<text x=\"486\" y=\"333\" font-size=\"12\" fill=\"#edf6ff\" text-anchor=\"start\" font-weight=\"700\">NPU 15</text>\n<text x=\"486\" y=\"349\" font-size=\"11\" fill=\"#a5b8d0\" text-anchor=\"start\" font-weight=\"400\">Tensor</text>\n<rect x=\"45\" y=\"129\" width=\"113\" height=\"97\" rx=\"8\" fill=\"#151f3b\" stroke=\"#777fc0\"></rect>\n<text x=\"101.5\" y=\"151\" font-size=\"13\" fill=\"#a9aaff\" text-anchor=\"middle\" font-weight=\"700\">HBM3e 01</text>\n<rect x=\"60\" y=\"161\" width=\"83\" height=\"6\" rx=\"2\" fill=\"#7c78bc\" stroke=\"none\"></rect>\n<rect x=\"62\" y=\"171\" width=\"79\" height=\"6\" rx=\"2\" fill=\"#464975\" stroke=\"none\"></rect>\n<rect x=\"64\" y=\"181\" width=\"75\" height=\"6\" rx=\"2\" fill=\"#7c78bc\" stroke=\"none\"></rect>\n<rect x=\"66\" y=\"191\" width=\"71\" height=\"6\" rx=\"2\" fill=\"#464975\" stroke=\"none\"></rect>\n<rect x=\"68\" y=\"201\" width=\"67\" height=\"6\" rx=\"2\" fill=\"#7c78bc\" stroke=\"none\"></rect>\n<rect x=\"45\" y=\"249\" width=\"113\" height=\"97\" rx=\"8\" fill=\"#151f3b\" stroke=\"#777fc0\"></rect>\n<text x=\"101.5\" y=\"271\" font-size=\"13\" fill=\"#a9aaff\" text-anchor=\"middle\" font-weight=\"700\">HBM3e 02</text>\n<rect x=\"60\" y=\"281\" width=\"83\" height=\"6\" rx=\"2\" fill=\"#7c78bc\" stroke=\"none\"></rect>\n<rect x=\"62\" y=\"291\" width=\"79\" height=\"6\" rx=\"2\" fill=\"#464975\" stroke=\"none\"></rect>\n<rect x=\"64\" y=\"301\" width=\"75\" height=\"6\" rx=\"2\" fill=\"#7c78bc\" stroke=\"none\"></rect>\n<rect x=\"66\" y=\"311\" width=\"71\" height=\"6\" rx=\"2\" fill=\"#464975\" stroke=\"none\"></rect>\n<rect x=\"68\" y=\"321\" width=\"67\" height=\"6\" rx=\"2\" fill=\"#7c78bc\" stroke=\"none\"></rect>\n<rect x=\"586\" y=\"129\" width=\"113\" height=\"97\" rx=\"8\" fill=\"#151f3b\" stroke=\"#777fc0\"></rect>\n<text x=\"642.5\" y=\"151\" font-size=\"13\" fill=\"#a9aaff\" text-anchor=\"middle\" font-weight=\"700\">HBM3e 03</text>\n<rect x=\"601\" y=\"161\" width=\"83\" height=\"6\" rx=\"2\" fill=\"#7c78bc\" stroke=\"none\"></rect>\n<rect x=\"603\" y=\"171\" width=\"79\" height=\"6\" rx=\"2\" fill=\"#464975\" stroke=\"none\"></rect>\n<rect x=\"605\" y=\"181\" width=\"75\" height=\"6\" rx=\"2\" fill=\"#7c78bc\" stroke=\"none\"></rect>\n<rect x=\"607\" y=\"191\" width=\"71\" height=\"6\" rx=\"2\" fill=\"#464975\" stroke=\"none\"></rect>\n<rect x=\"609\" y=\"201\" width=\"67\" height=\"6\" rx=\"2\" fill=\"#7c78bc\" stroke=\"none\"></rect>\n<rect x=\"586\" y=\"249\" width=\"113\" height=\"97\" rx=\"8\" fill=\"#151f3b\" stroke=\"#777fc0\"></rect>\n<text x=\"642.5\" y=\"271\" font-size=\"13\" fill=\"#a9aaff\" text-anchor=\"middle\" font-weight=\"700\">HBM3e 04</text>\n<rect x=\"601\" y=\"281\" width=\"83\" height=\"6\" rx=\"2\" fill=\"#7c78bc\" stroke=\"none\"></rect>\n<rect x=\"603\" y=\"291\" width=\"79\" height=\"6\" rx=\"2\" fill=\"#464975\" stroke=\"none\"></rect>\n<rect x=\"605\" y=\"301\" width=\"75\" height=\"6\" rx=\"2\" fill=\"#7c78bc\" stroke=\"none\"></rect>\n<rect x=\"607\" y=\"311\" width=\"71\" height=\"6\" rx=\"2\" fill=\"#464975\" stroke=\"none\"></rect>\n<rect x=\"609\" y=\"321\" width=\"67\" height=\"6\" rx=\"2\" fill=\"#7c78bc\" stroke=\"none\"></rect>\n<circle cx=\"32\" cy=\"486\" r=\"4\" fill=\"#51dfef\" stroke=\"none\"></circle>\n<text x=\"44\" y=\"491\" font-size=\"13\" fill=\"#a5b8d0\" text-anchor=\"start\" font-weight=\"400\">NoC mesh · bandwidth</text>\n<circle cx=\"264\" cy=\"486\" r=\"4\" fill=\"#ffcb79\" stroke=\"none\"></circle>\n<text x=\"276\" y=\"491\" font-size=\"13\" fill=\"#a5b8d0\" text-anchor=\"start\" font-weight=\"400\">Power ring · distribution</text>\n<circle cx=\"522\" cy=\"486\" r=\"4\" fill=\"#a9aaff\" stroke=\"none\"></circle>\n<text x=\"534\" y=\"491\" font-size=\"13\" fill=\"#a5b8d0\" text-anchor=\"start\" font-weight=\"400\">HBM3e · memory stacks</text>\n</svg>",
+          "image_path": "diagrams/s01_s01_soc-floorplan.png"
+        },
+        {
+          "id": "s01/benchmark",
+          "kind": "chart",
+          "role": "chart",
+          "bbox": {
+            "x": 808,
+            "y": 150,
+            "w": 428,
+            "h": 291
+          },
+          "chart_type": "column",
+          "title": "Benchmark index · baseline = 100",
+          "categories": [
+            "Throughput",
+            "Efficiency"
+          ],
+          "series": [
+            {
+              "name": "Baseline",
+              "values": [
+                100,
+                100
+              ],
+              "color": "#6980a0"
+            },
+            {
+              "name": "Reference SoC",
+              "values": [
+                158,
+                132
+              ],
+              "color": "#147a94"
+            }
+          ],
+          "style": {
+            "text_color": "#EDF6FF",
+            "font_family": "Arial"
+          }
+        },
+        {
+          "id": "s01/memory-bandwidth",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 808,
+            "y": 462,
+            "w": 203,
+            "h": 200
+          },
+          "baked_panel": true,
+          "bake_reason": "backdrop-filter",
+          "box_style": {
+            "fill": null,
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#395573",
+              "alpha": 1
+            },
+            "radius_px": 16,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s01/memory-bandwidth/label-1",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 826,
+                "y": 487,
+                "w": 167,
+                "h": 16
+              },
+              "text": "MEMORY BANDWIDTH",
+              "lines": [
+                "MEMORY BANDWIDTH"
+              ],
+              "line_count": 1,
+              "measured_text_w": 152.44,
+              "text_style": {
+                "font_family": "Arial",
+                "font_stack": [
+                  "Arial",
+                  "sans-serif"
+                ],
+                "font_size_px": 14,
+                "font_weight": 700,
+                "italic": false,
+                "color": "#8EECF7",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 17.5,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s01/memory-bandwidth/kpi-2",
+              "kind": "text",
+              "role": "kpi",
+              "bbox": {
+                "x": 826,
+                "y": 518,
+                "w": 167,
+                "h": 39
+              },
+              "text": "4.8 TB/s",
+              "lines": [
+                "4.8 TB/s"
+              ],
+              "line_count": 1,
+              "measured_text_w": 130.39,
+              "text_style": {
+                "font_family": "Arial",
+                "font_stack": [
+                  "Arial",
+                  "sans-serif"
+                ],
+                "font_size_px": 34,
+                "font_weight": 700,
+                "italic": false,
+                "color": "#EDF6FF",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 42.5,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s01/memory-bandwidth/body-3",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 826,
+                "y": 569,
+                "w": 167,
+                "h": 40.5
+              },
+              "text": "Aggregate HBM3e design target",
+              "lines": [
+                "Aggregate HBM3e design target"
+              ],
+              "line_count": 2,
+              "measured_text_w": 123.41,
+              "text_style": {
+                "font_family": "Arial",
+                "font_stack": [
+                  "Arial",
+                  "sans-serif"
+                ],
+                "font_size_px": 15,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#C1D0E4",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 20.25,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s01/package-power",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 1033,
+            "y": 462,
+            "w": 203,
+            "h": 200
+          },
+          "baked_panel": true,
+          "bake_reason": "backdrop-filter",
+          "box_style": {
+            "fill": null,
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#395573",
+              "alpha": 1
+            },
+            "radius_px": 16,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s01/package-power/label-1",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 1051,
+                "y": 487,
+                "w": 167,
+                "h": 16
+              },
+              "text": "PACKAGE POWER",
+              "lines": [
+                "PACKAGE POWER"
+              ],
+              "line_count": 1,
+              "measured_text_w": 125.75,
+              "text_style": {
+                "font_family": "Arial",
+                "font_stack": [
+                  "Arial",
+                  "sans-serif"
+                ],
+                "font_size_px": 14,
+                "font_weight": 700,
+                "italic": false,
+                "color": "#8EECF7",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 17.5,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s01/package-power/kpi-2",
+              "kind": "text",
+              "role": "kpi",
+              "bbox": {
+                "x": 1051,
+                "y": 518,
+                "w": 167,
+                "h": 39
+              },
+              "text": "285 W",
+              "lines": [
+                "285 W"
+              ],
+              "line_count": 1,
+              "measured_text_w": 98.27,
+              "text_style": {
+                "font_family": "Arial",
+                "font_stack": [
+                  "Arial",
+                  "sans-serif"
+                ],
+                "font_size_px": 34,
+                "font_weight": 700,
+                "italic": false,
+                "color": "#EDF6FF",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 42.5,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s01/package-power/body-3",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 1051,
+                "y": 569,
+                "w": 167,
+                "h": 40.5
+              },
+              "text": "Illustrative package design budget",
+              "lines": [
+                "Illustrative package design budget"
+              ],
+              "line_count": 2,
+              "measured_text_w": 128.41,
+              "text_style": {
+                "font_family": "Arial",
+                "font_stack": [
+                  "Arial",
+                  "sans-serif"
+                ],
+                "font_size_px": 15,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#C1D0E4",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 20.25,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s01/footer",
+          "kind": "text",
+          "role": "footer",
+          "bbox": {
+            "x": 44,
+            "y": 680,
+            "w": 290.81,
+            "h": 14
+          },
+          "text": "Reference design · synthetic benchmark and telemetry",
+          "lines": [
+            "Reference design · synthetic benchmark and telemetry"
+          ],
+          "line_count": 1,
+          "measured_text_w": 290.81,
+          "text_style": {
+            "font_family": "Arial",
+            "font_stack": [
+              "Arial",
+              "sans-serif"
+            ],
+            "font_size_px": 12,
+            "font_weight": 400,
+            "italic": false,
+            "color": "#A5B8D0",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 0,
+            "line_height_px": 15,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "page": 2,
+      "source_html": "02_quadrant_radar.html",
+      "source_sha256": "17d61300e3b0fa91b5e3ac83d52fd94ca1935291966af3427bc2285d5d6ca665",
+      "ref_image": "ref/ref_02.png",
+      "background": {
+        "path": "backgrounds/bg_cfb3010bb53a.jpg",
+        "sha256": "cfb3010bb53a6d8a61d6f2553d73a3e6862dcb98eb06f34dd89be9013c8f685d",
+        "size_kb": 36.4,
+        "width": 1920,
+        "height": 1080,
+        "format": "jpeg"
+      },
+      "elements": [
+        {
+          "id": "s02/eyebrow",
+          "kind": "text",
+          "role": "eyebrow",
+          "bbox": {
+            "x": 44,
+            "y": 31,
+            "w": 271.44,
+            "h": 16
+          },
+          "text": "STRATEGY / WORKFLOW COMPARISON",
+          "lines": [
+            "STRATEGY / WORKFLOW COMPARISON"
+          ],
+          "line_count": 1,
+          "measured_text_w": 271.44,
+          "text_style": {
+            "font_family": "Arial",
+            "font_stack": [
+              "Arial",
+              "sans-serif"
+            ],
+            "font_size_px": 14,
+            "font_weight": 700,
+            "italic": false,
+            "color": "#51DFEF",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 0,
+            "line_height_px": 17.5,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s02/headline",
+          "kind": "text",
+          "role": "title",
+          "bbox": {
+            "x": 44,
+            "y": 55,
+            "w": 795.38,
+            "h": 44.84
+          },
+          "text": "Competitive Landscape & Capability Radar",
+          "lines": [
+            "Competitive Landscape & Capability Radar"
+          ],
+          "line_count": 1,
+          "measured_text_w": 795.38,
+          "text_style": {
+            "font_family": "Arial",
+            "font_stack": [
+              "Arial",
+              "sans-serif"
+            ],
+            "font_size_px": 39,
+            "font_weight": 700,
+            "italic": false,
+            "color": "#EDF6FF",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 0,
+            "line_height_px": 44.85,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s02/subtitle",
+          "kind": "text",
+          "role": "subtitle",
+          "bbox": {
+            "x": 44,
+            "y": 109,
+            "w": 662.09,
+            "h": 20
+          },
+          "text": "Synthetic scores compare visual fidelity, native editability and four operating capabilities.",
+          "lines": [
+            "Synthetic scores compare visual fidelity, native editability and four operating capabilities."
+          ],
+          "line_count": 1,
+          "measured_text_w": 662.09,
+          "text_style": {
+            "font_family": "Arial",
+            "font_stack": [
+              "Arial",
+              "sans-serif"
+            ],
+            "font_size_px": 17,
+            "font_weight": 400,
+            "italic": false,
+            "color": "#A5B8D0",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 0,
+            "line_height_px": 21.25,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s02/quadrant-matrix",
+          "kind": "diagram",
+          "role": "diagram",
+          "bbox": {
+            "x": 44,
+            "y": 150,
+            "w": 744,
+            "h": 512
+          },
+          "svg_markup": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"744\" height=\"512\" viewBox=\"0 0 744 512\" lang=\"en\" role=\"img\" aria-label=\"Competitive landscape quadrant with adoption bubbles\" font-family=\"Aptos, Arial, sans-serif\" data-ppt=\"diagram\" data-ppt-name=\"quadrant-matrix\">\n<rect x=\"0.5\" y=\"0.5\" width=\"743\" height=\"511\" rx=\"16\" fill=\"#101c32\" stroke=\"#29415d\"></rect>\n<text x=\"23\" y=\"32\" font-size=\"15\" fill=\"#51dfef\" text-anchor=\"start\" font-weight=\"700\">COMPETITIVE POSITIONING</text>\n<text x=\"721\" y=\"32\" font-size=\"13\" fill=\"#a5b8d0\" text-anchor=\"end\" font-weight=\"400\">ILLUSTRATIVE SCORES</text>\n<rect x=\"64\" y=\"65\" width=\"619\" height=\"372\" rx=\"4\" fill=\"#0c172a\" stroke=\"#29415d\"></rect>\n<rect x=\"373.5\" y=\"65\" width=\"309.5\" height=\"186.0\" rx=\"4\" fill=\"#122943\" stroke=\"none\"></rect>\n<path d=\"M373.5 65 L373.5 437\" stroke=\"#657c9b\" fill=\"none\" stroke-dasharray=\"5 5\"></path>\n<path d=\"M64 251.0 L683 251.0\" stroke=\"#657c9b\" fill=\"none\" stroke-dasharray=\"5 5\"></path>\n<text x=\"78\" y=\"87\" font-size=\"12\" fill=\"#a5b8d0\" text-anchor=\"start\" font-weight=\"700\">EDITABLE FIRST</text>\n<text x=\"669\" y=\"87\" font-size=\"12\" fill=\"#51dfef\" text-anchor=\"end\" font-weight=\"700\">HIGH ON BOTH AXES</text>\n<text x=\"78\" y=\"422\" font-size=\"12\" fill=\"#a5b8d0\" text-anchor=\"start\" font-weight=\"700\">BASIC WORKFLOW</text>\n<text x=\"669\" y=\"422\" font-size=\"12\" fill=\"#a5b8d0\" text-anchor=\"end\" font-weight=\"700\">FIDELITY FIRST</text>\n<g transform=\"translate(27 251) rotate(-90)\">\n<text x=\"0\" y=\"0\" font-size=\"14\" fill=\"#edf6ff\" text-anchor=\"middle\" font-weight=\"700\">Native editability</text>\n</g>\n<text x=\"373.5\" y=\"468\" font-size=\"14\" fill=\"#edf6ff\" text-anchor=\"middle\" font-weight=\"700\">Visual fidelity</text>\n<text x=\"64\" y=\"491\" font-size=\"13\" fill=\"#a5b8d0\" text-anchor=\"start\" font-weight=\"400\">Bubble area ∝ illustrative adoption</text>\n<path d=\"M64.0 437 L64.0 442\" stroke=\"#a5b8d0\" fill=\"none\"></path>\n<text x=\"64.0\" y=\"455\" font-size=\"11\" fill=\"#a5b8d0\" text-anchor=\"middle\" font-weight=\"400\">0</text>\n<path d=\"M59 437.0 L64 437.0\" stroke=\"#a5b8d0\" fill=\"none\"></path>\n<text x=\"55\" y=\"441.0\" font-size=\"11\" fill=\"#a5b8d0\" text-anchor=\"end\" font-weight=\"400\">0</text>\n<path d=\"M218.75 437 L218.75 442\" stroke=\"#a5b8d0\" fill=\"none\"></path>\n<text x=\"218.75\" y=\"455\" font-size=\"11\" fill=\"#a5b8d0\" text-anchor=\"middle\" font-weight=\"400\">25</text>\n<path d=\"M59 344.0 L64 344.0\" stroke=\"#a5b8d0\" fill=\"none\"></path>\n<text x=\"55\" y=\"348.0\" font-size=\"11\" fill=\"#a5b8d0\" text-anchor=\"end\" font-weight=\"400\">25</text>\n<path d=\"M373.5 437 L373.5 442\" stroke=\"#a5b8d0\" fill=\"none\"></path>\n<text x=\"373.5\" y=\"455\" font-size=\"11\" fill=\"#a5b8d0\" text-anchor=\"middle\" font-weight=\"400\">50</text>\n<path d=\"M59 251.0 L64 251.0\" stroke=\"#a5b8d0\" fill=\"none\"></path>\n<text x=\"55\" y=\"255.0\" font-size=\"11\" fill=\"#a5b8d0\" text-anchor=\"end\" font-weight=\"400\">50</text>\n<path d=\"M528.25 437 L528.25 442\" stroke=\"#a5b8d0\" fill=\"none\"></path>\n<text x=\"528.25\" y=\"455\" font-size=\"11\" fill=\"#a5b8d0\" text-anchor=\"middle\" font-weight=\"400\">75</text>\n<path d=\"M59 158.0 L64 158.0\" stroke=\"#a5b8d0\" fill=\"none\"></path>\n<text x=\"55\" y=\"162.0\" font-size=\"11\" fill=\"#a5b8d0\" text-anchor=\"end\" font-weight=\"400\">75</text>\n<path d=\"M683.0 437 L683.0 442\" stroke=\"#a5b8d0\" fill=\"none\"></path>\n<text x=\"683.0\" y=\"455\" font-size=\"11\" fill=\"#a5b8d0\" text-anchor=\"middle\" font-weight=\"400\">100</text>\n<path d=\"M59 65.0 L64 65.0\" stroke=\"#a5b8d0\" fill=\"none\"></path>\n<text x=\"55\" y=\"69.0\" font-size=\"11\" fill=\"#a5b8d0\" text-anchor=\"end\" font-weight=\"400\">100</text>\n<g fill-opacity=\".25\"><circle cx=\"243.51\" cy=\"191.48\" r=\"22.27\" fill=\"#a9aaff\" stroke=\"#a9aaff\"></circle></g>\n<circle cx=\"243.51\" cy=\"191.48\" r=\"3\" fill=\"#a9aaff\" stroke=\"none\"></circle>\n<text x=\"208.24\" y=\"196.48\" font-size=\"14\" fill=\"#a9aaff\" text-anchor=\"end\" font-weight=\"700\">Template AI</text>\n<g fill-opacity=\".25\"><circle cx=\"645.86\" cy=\"344.0\" r=\"17.89\" fill=\"#7fa8df\" stroke=\"#7fa8df\"></circle></g>\n<circle cx=\"645.86\" cy=\"344.0\" r=\"3\" fill=\"#7fa8df\" stroke=\"none\"></circle>\n<text x=\"614.97\" y=\"349.0\" font-size=\"14\" fill=\"#7fa8df\" text-anchor=\"end\" font-weight=\"700\">Pure Raster</text>\n<circle cx=\"596.34\" cy=\"124.52000000000001\" r=\"32.3\" fill=\"none\" stroke=\"#51dfef\"></circle>\n<g fill-opacity=\".25\"><circle cx=\"596.34\" cy=\"124.52000000000001\" r=\"25.3\" fill=\"#51dfef\" stroke=\"#51dfef\"></circle></g>\n<circle cx=\"596.34\" cy=\"124.52000000000001\" r=\"3\" fill=\"#51dfef\" stroke=\"none\"></circle>\n<text x=\"558.0400000000001\" y=\"129.52\" font-size=\"14\" fill=\"#51dfef\" text-anchor=\"end\" font-weight=\"700\">Agent-PPT Hybrid</text>\n<g fill-opacity=\".25\"><circle cx=\"274.46000000000004\" cy=\"314.24\" r=\"15.49\" fill=\"#839ab6\" stroke=\"#839ab6\"></circle></g>\n<circle cx=\"274.46000000000004\" cy=\"314.24\" r=\"3\" fill=\"#839ab6\" stroke=\"none\"></circle>\n<text x=\"245.97000000000003\" y=\"319.24\" font-size=\"14\" fill=\"#839ab6\" text-anchor=\"end\" font-weight=\"700\">Manual Native</text>\n<g fill-opacity=\".25\"><circle cx=\"447.78\" cy=\"224.96\" r=\"13.86\" fill=\"#ffcb79\" stroke=\"#ffcb79\"></circle></g>\n<circle cx=\"447.78\" cy=\"224.96\" r=\"3\" fill=\"#ffcb79\" stroke=\"none\"></circle>\n<text x=\"474.64\" y=\"229.96\" font-size=\"14\" fill=\"#ffcb79\" text-anchor=\"start\" font-weight=\"700\">Vector Scripting</text>\n</svg>",
+          "image_path": "diagrams/s02_s02_quadrant-matrix.png"
+        },
+        {
+          "id": "s02/capability-radar",
+          "kind": "diagram",
+          "role": "diagram",
+          "bbox": {
+            "x": 808,
+            "y": 150,
+            "w": 428,
+            "h": 291
+          },
+          "svg_markup": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"428\" height=\"291\" viewBox=\"0 0 428 291\" lang=\"en\" role=\"img\" aria-label=\"Six-axis capability radar comparing three approaches\" font-family=\"Aptos, Arial, sans-serif\" data-ppt=\"diagram\" data-ppt-name=\"capability-radar\">\n<rect x=\"0.5\" y=\"0.5\" width=\"427\" height=\"290\" rx=\"16\" fill=\"#101c32\" stroke=\"#29415d\"></rect>\n<text x=\"18\" y=\"28\" font-size=\"15\" fill=\"#51dfef\" text-anchor=\"start\" font-weight=\"700\">CAPABILITY RADAR</text>\n<text x=\"410\" y=\"28\" font-size=\"12\" fill=\"#a5b8d0\" text-anchor=\"end\" font-weight=\"400\">0–100 SCALE</text>\n<polygon points=\"213.0,119.5 230.75,129.75 230.75,150.25 213.0,160.5 195.25,150.25 195.25,129.75\" fill=\"#29415d\" fill-opacity=\"0\" stroke=\"#29415d\" stroke-width=\"1.5\"></polygon>\n<polygon points=\"213.0,99.0 248.51,119.5 248.51,160.5 213.0,181.0 177.49,160.5 177.49,119.5\" fill=\"#29415d\" fill-opacity=\"0\" stroke=\"#29415d\" stroke-width=\"1.5\"></polygon>\n<polygon points=\"213.0,78.5 266.26,109.25 266.26,170.75 213.0,201.5 159.74,170.75 159.74,109.25\" fill=\"#29415d\" fill-opacity=\"0\" stroke=\"#29415d\" stroke-width=\"1.5\"></polygon>\n<polygon points=\"213.0,58.0 284.01,99.0 284.01,181.0 213.0,222.0 141.99,181.0 141.99,99.0\" fill=\"#29415d\" fill-opacity=\"0\" stroke=\"#29415d\" stroke-width=\"1.5\"></polygon>\n<path d=\"M213 140 L213.0 58.0\" stroke=\"#29415d\" fill=\"none\"></path>\n<text x=\"213.0\" y=\"41.0\" font-size=\"13\" fill=\"#a5b8d0\" text-anchor=\"middle\" font-weight=\"700\">Fidelity</text>\n<path d=\"M213 140 L284.01 99.0\" stroke=\"#29415d\" fill=\"none\"></path>\n<text x=\"298.74\" y=\"94.5\" font-size=\"13\" fill=\"#a5b8d0\" text-anchor=\"start\" font-weight=\"700\">Editability</text>\n<path d=\"M213 140 L284.01 181.0\" stroke=\"#29415d\" fill=\"none\"></path>\n<text x=\"298.74\" y=\"193.5\" font-size=\"13\" fill=\"#a5b8d0\" text-anchor=\"start\" font-weight=\"700\">Reuse</text>\n<path d=\"M213 140 L213.0 222.0\" stroke=\"#29415d\" fill=\"none\"></path>\n<text x=\"213.0\" y=\"243.0\" font-size=\"13\" fill=\"#a5b8d0\" text-anchor=\"middle\" font-weight=\"700\">Speed</text>\n<path d=\"M213 140 L141.99 181.0\" stroke=\"#29415d\" fill=\"none\"></path>\n<text x=\"127.26\" y=\"193.5\" font-size=\"13\" fill=\"#a5b8d0\" text-anchor=\"end\" font-weight=\"700\">Auditability</text>\n<path d=\"M213 140 L141.99 99.0\" stroke=\"#29415d\" fill=\"none\"></path>\n<text x=\"127.26\" y=\"94.5\" font-size=\"13\" fill=\"#a5b8d0\" text-anchor=\"end\" font-weight=\"700\">Flexibility</text>\n<polygon points=\"213.0,116.22 259.87,112.94 264.84,169.93 213.0,190.02 181.75,158.04 166.13,112.94\" fill=\"#a9aaff\" fill-opacity=\"0.13\" stroke=\"#a9aaff\" stroke-width=\"1.5\"></polygon>\n<circle cx=\"213.0\" cy=\"116.22\" r=\"2.5\" fill=\"#a9aaff\" stroke=\"none\"></circle>\n<circle cx=\"259.87\" cy=\"112.94\" r=\"2.5\" fill=\"#a9aaff\" stroke=\"none\"></circle>\n<circle cx=\"264.84\" cy=\"169.93\" r=\"2.5\" fill=\"#a9aaff\" stroke=\"none\"></circle>\n<circle cx=\"213.0\" cy=\"190.02\" r=\"2.5\" fill=\"#a9aaff\" stroke=\"none\"></circle>\n<circle cx=\"181.75\" cy=\"158.04\" r=\"2.5\" fill=\"#a9aaff\" stroke=\"none\"></circle>\n<circle cx=\"166.13\" cy=\"112.94\" r=\"2.5\" fill=\"#a9aaff\" stroke=\"none\"></circle>\n<polygon points=\"213.0,62.92 230.75,129.75 231.46,150.66 213.0,202.32 182.46,157.63 174.65,117.86\" fill=\"#7fa8df\" fill-opacity=\"0.13\" stroke=\"#7fa8df\" stroke-width=\"1.5\"></polygon>\n<circle cx=\"213.0\" cy=\"62.92\" r=\"2.5\" fill=\"#7fa8df\" stroke=\"none\"></circle>\n<circle cx=\"230.75\" cy=\"129.75\" r=\"2.5\" fill=\"#7fa8df\" stroke=\"none\"></circle>\n<circle cx=\"231.46\" cy=\"150.66\" r=\"2.5\" fill=\"#7fa8df\" stroke=\"none\"></circle>\n<circle cx=\"213.0\" cy=\"202.32\" r=\"2.5\" fill=\"#7fa8df\" stroke=\"none\"></circle>\n<circle cx=\"182.46\" cy=\"157.63\" r=\"2.5\" fill=\"#7fa8df\" stroke=\"none\"></circle>\n<circle cx=\"174.65\" cy=\"117.86\" r=\"2.5\" fill=\"#7fa8df\" stroke=\"none\"></circle>\n<polygon points=\"213.0,69.48 272.65,105.56 272.65,174.44 213.0,199.04 148.38,177.31 151.93,104.74\" fill=\"#51dfef\" fill-opacity=\"0.13\" stroke=\"#51dfef\" stroke-width=\"1.5\"></polygon>\n<circle cx=\"213.0\" cy=\"69.48\" r=\"2.5\" fill=\"#51dfef\" stroke=\"none\"></circle>\n<circle cx=\"272.65\" cy=\"105.56\" r=\"2.5\" fill=\"#51dfef\" stroke=\"none\"></circle>\n<circle cx=\"272.65\" cy=\"174.44\" r=\"2.5\" fill=\"#51dfef\" stroke=\"none\"></circle>\n<circle cx=\"213.0\" cy=\"199.04\" r=\"2.5\" fill=\"#51dfef\" stroke=\"none\"></circle>\n<circle cx=\"148.38\" cy=\"177.31\" r=\"2.5\" fill=\"#51dfef\" stroke=\"none\"></circle>\n<circle cx=\"151.93\" cy=\"104.74\" r=\"2.5\" fill=\"#51dfef\" stroke=\"none\"></circle>\n<path d=\"M19 267 L34 267\" stroke=\"#a9aaff\" fill=\"none\" stroke-width=\"3\"></path>\n<text x=\"40\" y=\"271\" font-size=\"13\" fill=\"#edf6ff\" text-anchor=\"start\" font-weight=\"400\">Template AI</text>\n<path d=\"M137 267 L152 267\" stroke=\"#7fa8df\" fill=\"none\" stroke-width=\"3\"></path>\n<text x=\"158\" y=\"271\" font-size=\"13\" fill=\"#edf6ff\" text-anchor=\"start\" font-weight=\"400\">Pure Raster</text>\n<path d=\"M252 267 L267 267\" stroke=\"#51dfef\" fill=\"none\" stroke-width=\"3\"></path>\n<text x=\"273\" y=\"271\" font-size=\"13\" fill=\"#edf6ff\" text-anchor=\"start\" font-weight=\"400\">Agent-PPT Hybrid</text>\n</svg>",
+          "image_path": "diagrams/s02_s02_capability-radar.png"
+        },
+        {
+          "id": "s02/landscape-insight",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 808,
+            "y": 455,
+            "w": 428,
+            "h": 118
+          },
+          "baked_panel": false,
+          "bake_reason": null,
+          "box_style": {
+            "fill": {
+              "hex": "#182B47",
+              "alpha": 1
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#415777",
+              "alpha": 1
+            },
+            "radius_px": 13,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s02/landscape-insight/label-1",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 829,
+                "y": 473,
+                "w": 386,
+                "h": 16
+              },
+              "text": "FIDELITY AND EDITABILITY",
+              "lines": [
+                "FIDELITY AND EDITABILITY"
+              ],
+              "line_count": 1,
+              "measured_text_w": 184.86,
+              "text_style": {
+                "font_family": "Arial",
+                "font_stack": [
+                  "Arial",
+                  "sans-serif"
+                ],
+                "font_size_px": 14,
+                "font_weight": 700,
+                "italic": false,
+                "color": "#51DFEF",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 17.5,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s02/landscape-insight/body-2",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 829,
+                "y": 498,
+                "w": 386,
+                "h": 45.53
+              },
+              "text": "Pure raster leads on fidelity. The hybrid scores highest for native editability.",
+              "lines": [
+                "Pure raster leads on fidelity. The hybrid scores highest for native editability."
+              ],
+              "line_count": 2,
+              "measured_text_w": 348.98,
+              "text_style": {
+                "font_family": "Arial",
+                "font_stack": [
+                  "Arial",
+                  "sans-serif"
+                ],
+                "font_size_px": 17,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#E3EEFC",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 22.78,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s02/workflow-conclusion",
+          "kind": "card",
+          "role": "banner",
+          "bbox": {
+            "x": 808,
+            "y": 587,
+            "w": 428,
+            "h": 75
+          },
+          "baked_panel": false,
+          "bake_reason": null,
+          "box_style": {
+            "fill": {
+              "hex": "#1A4757",
+              "alpha": 1
+            },
+            "gradient": null,
+            "border": null,
+            "radius_px": 13,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s02/workflow-conclusion/text",
+              "kind": "text",
+              "role": "banner",
+              "bbox": {
+                "x": 808,
+                "y": 587,
+                "w": 428,
+                "h": 75
+              },
+              "text": "Use the hybrid when presentation fidelity and editable handoff both matter.",
+              "lines": [
+                "Use the hybrid when presentation fidelity and editable handoff both matter."
+              ],
+              "line_count": 2,
+              "measured_text_w": 367.45,
+              "text_style": {
+                "font_family": "Arial",
+                "font_stack": [
+                  "Arial",
+                  "sans-serif"
+                ],
+                "font_size_px": 17,
+                "font_weight": 700,
+                "italic": false,
+                "color": "#EDF6FF",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 21.76,
+                "padding": {
+                  "top": 15,
+                  "right": 20,
+                  "bottom": 15,
+                  "left": 20
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s02/footer",
+          "kind": "text",
+          "role": "footer",
+          "bbox": {
+            "x": 44,
+            "y": 680,
+            "w": 332.19,
+            "h": 14
+          },
+          "text": "Illustrative scoring · bubble sizes are synthetic adoption values",
+          "lines": [
+            "Illustrative scoring · bubble sizes are synthetic adoption values"
+          ],
+          "line_count": 1,
+          "measured_text_w": 332.19,
+          "text_style": {
+            "font_family": "Arial",
+            "font_stack": [
+              "Arial",
+              "sans-serif"
+            ],
+            "font_size_px": 12,
+            "font_weight": 400,
+            "italic": false,
+            "color": "#A5B8D0",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 0,
+            "line_height_px": 15,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

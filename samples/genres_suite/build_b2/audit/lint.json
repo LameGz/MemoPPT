@@ -1,0 +1,357 @@
+{
+  "tool": "deck_lint",
+  "version": "2.0.0",
+  "status": "passed",
+  "problems": [],
+  "warnings": [
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 1,
+      "element": "s01/headline",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "font_below_role_min",
+      "page": 1,
+      "element": "s01/card-setup/subtitle-1",
+      "role": "subtitle",
+      "actual_pt": 12.0,
+      "min_pt": 14.0
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 1,
+      "element": "s01/card-gain/kpi-2",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "font_below_role_min",
+      "page": 1,
+      "element": "s01/tbl-caption",
+      "role": "subtitle",
+      "actual_pt": 11.25,
+      "min_pt": 14.0
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 2,
+      "element": "s02/headline",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 2,
+      "element": "s02/kpi-arr/kpi-2",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "font_below_role_min",
+      "page": 2,
+      "element": "s02/kpi-arr/body-3",
+      "role": "body",
+      "actual_pt": 9.75,
+      "min_pt": 10.5
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 2,
+      "element": "s02/kpi-ndr/kpi-2",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "font_below_role_min",
+      "page": 2,
+      "element": "s02/kpi-ndr/body-3",
+      "role": "body",
+      "actual_pt": 9.75,
+      "min_pt": 10.5
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 2,
+      "element": "s02/kpi-margin/kpi-2",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "font_below_role_min",
+      "page": 2,
+      "element": "s02/kpi-margin/body-3",
+      "role": "body",
+      "actual_pt": 9.75,
+      "min_pt": 10.5
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 2,
+      "element": "s02/funding-ask/subtitle-2",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 3,
+      "element": "s03/headline",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "font_below_role_min",
+      "page": 3,
+      "element": "s03/kpi-rev/kpi-2",
+      "role": "kpi",
+      "actual_pt": 27.0,
+      "min_pt": 28.0
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 3,
+      "element": "s03/kpi-rev/kpi-2",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "font_below_role_min",
+      "page": 3,
+      "element": "s03/kpi-sla/kpi-2",
+      "role": "kpi",
+      "actual_pt": 27.0,
+      "min_pt": 28.0
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 3,
+      "element": "s03/kpi-sla/kpi-2",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "font_below_role_min",
+      "page": 3,
+      "element": "s03/kpi-cost/kpi-2",
+      "role": "kpi",
+      "actual_pt": 27.0,
+      "min_pt": 28.0
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 3,
+      "element": "s03/kpi-cost/kpi-2",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "font_below_role_min",
+      "page": 3,
+      "element": "s03/kpi-risk/kpi-2",
+      "role": "kpi",
+      "actual_pt": 27.0,
+      "min_pt": 28.0
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 3,
+      "element": "s03/kpi-risk/kpi-2",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "font_below_role_min",
+      "page": 3,
+      "element": "s03/sec-title",
+      "role": "subtitle",
+      "actual_pt": 12.0,
+      "min_pt": 14.0
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 4,
+      "element": "s04/hero-title",
+      "font_weight": 900,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 4,
+      "element": "s04/feat-speed/kpi-1",
+      "font_weight": 900,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "font_below_role_min",
+      "page": 4,
+      "element": "s04/feat-speed/subtitle-2",
+      "role": "subtitle",
+      "actual_pt": 13.5,
+      "min_pt": 14.0
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 4,
+      "element": "s04/feat-color/kpi-1",
+      "font_weight": 900,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "font_below_role_min",
+      "page": 4,
+      "element": "s04/feat-color/subtitle-2",
+      "role": "subtitle",
+      "actual_pt": 13.5,
+      "min_pt": 14.0
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 4,
+      "element": "s04/feat-sync/kpi-1",
+      "font_weight": 900,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "font_below_role_min",
+      "page": 4,
+      "element": "s04/feat-sync/subtitle-2",
+      "role": "subtitle",
+      "actual_pt": 13.5,
+      "min_pt": 14.0
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 5,
+      "element": "s05/headline",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 5,
+      "element": "s05/strat-current/subtitle-2",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 5,
+      "element": "s05/strat-target/subtitle-2",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 5,
+      "element": "s05/roi-capex/kpi-2",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "font_below_role_min",
+      "page": 5,
+      "element": "s05/roi-capex/body-3",
+      "role": "body",
+      "actual_pt": 9.75,
+      "min_pt": 10.5
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 5,
+      "element": "s05/roi-payback/kpi-2",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "font_below_role_min",
+      "page": 5,
+      "element": "s05/roi-payback/body-3",
+      "role": "body",
+      "actual_pt": 9.75,
+      "min_pt": 10.5
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 5,
+      "element": "s05/roi-npv/kpi-2",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "font_below_role_min",
+      "page": 5,
+      "element": "s05/roi-npv/body-3",
+      "role": "body",
+      "actual_pt": 9.75,
+      "min_pt": 10.5
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 6,
+      "element": "s06/headline",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "font_below_role_min",
+      "page": 6,
+      "element": "s06/diag-title",
+      "role": "subtitle",
+      "actual_pt": 11.25,
+      "min_pt": 14.0
+    },
+    {
+      "code": "font_below_role_min",
+      "page": 6,
+      "element": "s06/eng-rps/kpi-2",
+      "role": "kpi",
+      "actual_pt": 27.0,
+      "min_pt": 28.0
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 6,
+      "element": "s06/eng-rps/kpi-2",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "font_below_role_min",
+      "page": 6,
+      "element": "s06/eng-rps/body-3",
+      "role": "body",
+      "actual_pt": 9.75,
+      "min_pt": 10.5
+    },
+    {
+      "code": "font_below_role_min",
+      "page": 6,
+      "element": "s06/eng-cache/kpi-2",
+      "role": "kpi",
+      "actual_pt": 27.0,
+      "min_pt": 28.0
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 6,
+      "element": "s06/eng-cache/kpi-2",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "font_below_role_min",
+      "page": 6,
+      "element": "s06/eng-cache/body-3",
+      "role": "body",
+      "actual_pt": 9.75,
+      "min_pt": 10.5
+    }
+  ],
+  "metrics": {
+    "slides": 6,
+    "text_boxes_checked": 143,
+    "overlaps_found": 0,
+    "warnings_count": 46
+  }
+}

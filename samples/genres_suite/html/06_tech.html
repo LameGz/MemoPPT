@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Genre 06 — 技术 / Technical Architecture</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1280px; height: 720px; overflow: hidden;
+    font-family: "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    color: #E2E8F0; background: #0B1120;
+  }
+  .slide {
+    position: relative; width: 1280px; height: 720px;
+    background:
+      radial-gradient(ellipse 560px 360px at 80% 80%, rgba(6, 182, 212, 0.20), transparent 70%),
+      linear-gradient(135deg, #090E1A 0%, #0F172A 100%);
+  }
+  .grid-bg {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(56, 189, 248, 0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(56, 189, 248, 0.06) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+  .eyebrow {
+    position: absolute; left: 72px; top: 34px;
+    font-size: 13px; font-weight: 700; letter-spacing: 2.5px;
+    text-transform: uppercase; color: #22D3EE;
+  }
+  .headline {
+    position: absolute; left: 72px; top: 60px; width: 1136px;
+    font-size: 32px; font-weight: 800; color: #F8FAFC;
+  }
+  /* Left: Inline SVG architecture diagram; Right Top: Native latency chart; Right Bottom: 2 engineering callouts */
+  .diag-wrap {
+    position: absolute; left: 72px; top: 128px; width: 552px; height: 516px;
+    border-radius: 14px; padding: 20px;
+    background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(34, 211, 238, 0.28);
+  }
+  .diag-title {
+    position: absolute; left: 96px; top: 146px; width: 500px;
+    font-size: 15px; font-weight: 700; color: #22D3EE;
+  }
+  .arch-svg {
+    position: absolute; left: 92px; top: 184px; width: 512px; height: 438px;
+  }
+  .chart-slot {
+    position: absolute; left: 652px; top: 128px; width: 556px; height: 326px;
+    border-radius: 14px; padding: 16px 18px;
+    background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(148, 163, 184, 0.20);
+    color: #E2E8F0;
+  }
+  .eng-card {
+    position: absolute; top: 478px; width: 266px; height: 166px;
+    border-radius: 12px; padding: 18px 20px;
+    background: rgba(34, 211, 238, 0.09); border: 1px solid rgba(34, 211, 238, 0.28);
+  }
+  .ec1 { left: 652px; } .ec2 { left: 942px; background: rgba(16, 185, 129, 0.10); border-color: rgba(52, 211, 153, 0.30); }
+  .ec-k { font-size: 13px; color: #67E8F9; font-weight: 700; margin-bottom: 8px; }
+  .ec2 .ec-k { color: #6EE7B7; }
+  .ec-v { font-size: 36px; font-weight: 800; color: #FFFFFF; margin-bottom: 8px; line-height: 1.1; }
+  .ec-d { font-size: 13px; line-height: 1.5; color: #CBD5E1; }
+
+  .footer {
+    position: absolute; right: 72px; top: 670px; width: 280px;
+    text-align: right; font-size: 12px; color: #64748B;
+  }
+</style>
+</head>
+<body>
+<div class="slide" data-ppt-slide="6">
+  <div class="grid-bg" data-ppt="bake"></div>
+  <div class="eyebrow" data-ppt-role="eyebrow" data-ppt-name="eyebrow">06 · technical architecture · zero-copy gateway</div>
+  <h1 class="headline" data-ppt-role="title" data-ppt-name="headline">Rust 零拷贝推理网关：P99 尾延迟压降 68%，单核吞吐达 18K RPS</h1>
+
+  <div class="diag-wrap" data-ppt="bake"></div>
+  <div class="diag-title" data-ppt-role="subtitle" data-ppt-name="diag-title">核心数据面流水线（SVG 矢量图示轨）</div>
+  <svg class="arch-svg" data-ppt="diagram" data-ppt-name="gateway-diagram" viewBox="0 0 512 438" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#22D3EE"/>
+      </marker>
+    </defs>
+    <!-- Layer 1 -->
+    <rect x="26" y="16" width="460" height="68" rx="10" fill="#1E293B" stroke="#38BDF8" stroke-width="1.5"/>
+    <text x="256" y="45" fill="#F8FAFC" font-size="15" font-weight="bold" text-anchor="middle">Edge Ingress (QUIC / HTTP3 + TLS 1.3)</text>
+    <text x="256" y="67" fill="#94A3B8" font-size="12" text-anchor="middle">io_uring 异步收包 · 零分配路由匹配</text>
+    <line x1="256" y1="84" x2="256" y2="118" stroke="#22D3EE" stroke-width="2" marker-end="url(#arr)"/>
+    <!-- Layer 2 -->
+    <rect x="26" y="122" width="460" height="74" rx="10" fill="#164E63" stroke="#22D3EE" stroke-width="1.5"/>
+    <text x="256" y="152" fill="#FFFFFF" font-size="15" font-weight="bold" text-anchor="middle">Prefix-Aware Router &amp; KV-Cache Scheduler</text>
+    <text x="256" y="175" fill="#CFFAFE" font-size="12" text-anchor="middle">一致性哈希 + RadixTree 前缀亲和调度</text>
+    <line x1="140" y1="196" x2="140" y2="232" stroke="#22D3EE" stroke-width="2" marker-end="url(#arr)"/>
+    <line x1="372" y1="196" x2="372" y2="232" stroke="#22D3EE" stroke-width="2" marker-end="url(#arr)"/>
+    <!-- Layer 3 -->
+    <rect x="26" y="236" width="218" height="72" rx="10" fill="#1E293B" stroke="#34D399" stroke-width="1.5"/>
+    <text x="135" y="266" fill="#6EE7B7" font-size="14" font-weight="bold" text-anchor="middle">GPU Worker Pool A</text>
+    <text x="135" y="288" fill="#CBD5E1" font-size="12" text-anchor="middle">Continuous Batching</text>
+    <rect x="268" y="236" width="218" height="72" rx="10" fill="#1E293B" stroke="#34D399" stroke-width="1.5"/>
+    <text x="377" y="266" fill="#6EE7B7" font-size="14" font-weight="bold" text-anchor="middle">GPU Worker Pool B</text>
+    <text x="377" y="288" fill="#CBD5E1" font-size="12" text-anchor="middle">Speculative Decoding</text>
+    <line x1="140" y1="308" x2="210" y2="346" stroke="#22D3EE" stroke-width="2" marker-end="url(#arr)"/>
+    <line x1="372" y1="308" x2="302" y2="346" stroke="#22D3EE" stroke-width="2" marker-end="url(#arr)"/>
+    <!-- Layer 4 -->
+    <rect x="26" y="350" width="460" height="68" rx="10" fill="#0F172A" stroke="#818CF8" stroke-width="1.5"/>
+    <text x="256" y="380" fill="#C7D2FE" font-size="15" font-weight="bold" text-anchor="middle">OpenTelemetry RingBuffer + 熔断降级旁路</text>
+    <text x="256" y="402" fill="#94A3B8" font-size="12" text-anchor="middle">无锁指标采集 &lt; 80ns · 异常实例 200ms 自动摘除</text>
+  </svg>
+
+  <div class="chart-slot" data-ppt="chart" data-ppt-name="latency-chart">
+    <script type="application/json">
+    {
+      "type": "bar",
+      "title": "网关转发层延迟对比（单位：ms，越低越好）",
+      "categories": ["P50 延迟", "P95 延迟", "P99 延迟"],
+      "series": [
+        {"name": "旧 Python 网关", "values": [14.2, 38.5, 84.0], "color": "#64748B"},
+        {"name": "新 Rust 零拷贝网关", "values": [3.1, 11.4, 26.8], "color": "#22D3EE"}
+      ]
+    }
+    </script>
+    <div style="text-align:center;font-size:15px;font-weight:700;color:#E2E8F0;margin-bottom:14px;">网关转发层延迟对比（单位：ms，越低越好）</div>
+    <svg viewBox="0 0 510 245" width="510" height="245" xmlns="http://www.w3.org/2000/svg">
+      <g fill="#CBD5E1" font-size="12" text-anchor="end">
+        <text x="72" y="44">P50 延迟</text><text x="72" y="114">P95 延迟</text><text x="72" y="184">P99 延迟</text>
+      </g>
+      <!-- P50 -->
+      <rect x="86" y="22" width="68" height="18" rx="3" fill="#64748B"/><rect x="86" y="44" width="16" height="18" rx="3" fill="#22D3EE"/>
+      <!-- P95 -->
+      <rect x="86" y="92" width="184" height="18" rx="3" fill="#64748B"/><rect x="86" y="114" width="54" height="18" rx="3" fill="#22D3EE"/>
+      <!-- P99 -->
+      <rect x="86" y="162" width="400" height="18" rx="3" fill="#64748B"/><rect x="86" y="184" width="128" height="18" rx="3" fill="#22D3EE"/>
+      <g font-size="12" fill="#CBD5E1">
+        <rect x="115" y="222" width="12" height="12" rx="2" fill="#64748B"/><text x="133" y="232">旧 Python 网关</text>
+        <rect x="265" y="222" width="12" height="12" rx="2" fill="#22D3EE"/><text x="283" y="232">新 Rust 零拷贝网关</text>
+      </g>
+    </svg>
+  </div>
+
+  <div class="eng-card ec1" data-ppt="card" data-ppt-name="eng-rps">
+    <div class="ec-k" data-ppt-role="label">单核峰值吞吐</div>
+    <div class="ec-v" data-ppt-role="kpi">18.4K</div>
+    <div class="ec-d" data-ppt-role="body">RSS 内存占用仅 42 MB，无 GC 抖动</div>
+  </div>
+  <div class="eng-card ec2" data-ppt="card" data-ppt-name="eng-cache">
+    <div class="ec-k" data-ppt-role="label">KV 前缀命中率</div>
+    <div class="ec-v" data-ppt-role="kpi">76.5%</div>
+    <div class="ec-d" data-ppt-role="body">首 Token 延迟（TTFT）再降 41%</div>
+  </div>
+
+  <div class="footer" data-ppt-role="footer" data-ppt-name="footer">Genre Benchmark · 技术架构（Tech）</div>
+</div>
+</body>
+</html>

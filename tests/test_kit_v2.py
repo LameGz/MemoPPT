@@ -386,3 +386,49 @@ def test_export_manifest_detects_pptx_tampering(tmp_path: Path) -> None:
     rc_v2, data_v2 = run_tool("export_manifest.py", "verify", "--manifest", str(manifest))
     assert rc_v2 == 1
     assert any("modified outside pipeline" in str(p) for p in data_v2["problems"])
+
+
+def test_deck_lint_catches_bento_card_overlap_and_tight_gap(tmp_path: Path) -> None:
+    """Lint catches overlapping Bento cards (fail) and tight <16px card gap (warning)."""
+    scene = {
+        "schema_version": "2.0.0",
+        "viewport": {"width": 1280, "height": 720},
+        "slides": [
+            {
+                "page": 1,
+                "elements": [
+                    {"id": "s01/c1", "kind": "card", "role": "card", "bbox": {"x": 80, "y": 150, "w": 300, "h": 200}, "children": []},
+                    {"id": "s01/c2", "kind": "card", "role": "card", "bbox": {"x": 388, "y": 150, "w": 300, "h": 200}, "children": []},
+                    {"id": "s01/c3", "kind": "card", "role": "card", "bbox": {"x": 680, "y": 150, "w": 300, "h": 200}, "children": []},
+                ],
+            }
+        ],
+    }
+    sp = tmp_path / "bento.json"
+    sp.write_text(json.dumps(scene), encoding="utf-8")
+    rc, data = run_tool("deck_lint.py", str(sp))
+    assert rc == 1
+    assert any(p["code"] == "overlapping_bento_cards" for p in data["problems"])
+    assert any(w["code"] == "bento_card_gap_tight" for w in data["warnings"])
+
+
+def test_six_genre_benchmark_suite_passes_all_gates() -> None:
+    """All 6 genres (科研/BP/汇报/宣传/商业/技术) pass lint, package_guard, coverage=1.0, and manifest."""
+    suite = SAMPLES / "genres_suite"
+    b2 = suite / "genres_6_track_b2.pptx"
+    scene = suite / "build_b2" / "scene.json"
+    manifest = suite / "build_b2" / "audit" / "manifest.json"
+    assert b2.is_file() and scene.is_file() and manifest.is_file()
+
+    rc_l, data_l = run_tool("deck_lint.py", str(scene))
+    assert rc_l == 0 and data_l["status"] == "passed"
+
+    rc_g, data_g = run_tool("pptx_package_guard.py", str(b2), "--expected", "6", "--canvas-ratio", "16:9")
+    assert rc_g == 0 and data_g["status"] == "passed"
+
+    rc_c, data_c = run_tool("pptx_text_coverage.py", str(b2), "--scene", str(scene), "--track", "b2")
+    assert rc_c == 0 and data_c["metrics"]["native_char_ratio"] == 1.0
+
+    rc_m, data_m = run_tool("export_manifest.py", "verify", "--manifest", str(manifest), "--html-dir", str(suite / "html"))
+    assert rc_m == 0 and data_m["status"] == "passed"
+

@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" lang="en" role="img" aria-label="Template-Free Agent-to-PPT Workflow and Feedback Loop" font-family="Aptos, Arial, sans-serif">
+<defs>
+      <linearGradient id="field" x2="1" y2="1" gradientUnits="objectBoundingBox">
+        <stop stop-color="#080f20"/><stop offset="1" stop-color="#192040"/>
+      </linearGradient>
+      <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+        <path d="M24 0H0V24" fill="none" stroke="#7792bc" stroke-opacity=".12"/>
+      </pattern>
+      <marker id="flow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 1L9 5 0 9Z" fill="#51dfef"/>
+      </marker>
+      <marker id="return" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 1L9 5 0 9Z" fill="#ffcb79"/>
+      </marker></defs>
+<rect x="0" y="0" width="1280" height="720" rx="0" fill="url(#field)" stroke="none"/>
+<rect x="0" y="0" width="1280" height="720" rx="0" fill="url(#grid)" stroke="none"/>
+<path d="M48 45 L83 45" stroke="#51dfef" fill="none" stroke-width="3"/>
+<text x="95" y="50" font-size="14" fill="#51dfef" text-anchor="start" font-weight="700">AGENT-TO-PPT  /  SYSTEM BLUEPRINT</text>
+<text x="48" y="96" font-size="40" fill="#edf6ff" text-anchor="start" font-weight="700">Template-Free Agent-to-PPT Workflow</text>
+<text x="49" y="125" font-size="18" fill="#a5b8d0" text-anchor="start" font-weight="400">A dual-track compiler with deterministic audits and a human feedback loop</text>
+<rect x="48" y="148" width="1142" height="99" rx="12" fill="#111d34" stroke="#29415d"/>
+<rect x="63" y="158" width="31" height="22" rx="8" fill="#243553" stroke="none"/>
+<text x="78.5" y="174" font-size="12" fill="#51dfef" text-anchor="middle" font-weight="700">01</text>
+<text x="105" y="175" font-size="16" fill="#51dfef" text-anchor="start" font-weight="700">Multi-role prompt &amp; planning</text>
+<rect x="63.0" y="187" width="262.5" height="48" rx="8" fill="#192944" stroke="#344967"/>
+<text x="74.0" y="206" font-size="13" fill="#edf6ff" text-anchor="start" font-weight="700">Consultant Interview</text>
+<text x="74.0" y="224" font-size="12" fill="#a5b8d0" text-anchor="start" font-weight="400">Audience and decision</text>
+<rect x="345.5" y="187" width="262.5" height="48" rx="8" fill="#192944" stroke="#344967"/>
+<text x="356.5" y="206" font-size="13" fill="#edf6ff" text-anchor="start" font-weight="700">External Research</text>
+<text x="356.5" y="224" font-size="12" fill="#a5b8d0" text-anchor="start" font-weight="400">Evidence and provenance</text>
+<path d="M327.5 211 L341.5 211" stroke="#51dfef" fill="none" marker-end="url(#flow)"/>
+<rect x="628.0" y="187" width="262.5" height="48" rx="8" fill="#192944" stroke="#344967"/>
+<text x="639.0" y="206" font-size="13" fill="#edf6ff" text-anchor="start" font-weight="700">Pyramid Outline</text>
+<text x="639.0" y="224" font-size="12" fill="#a5b8d0" text-anchor="start" font-weight="400">Claims + Number Whitelist</text>
+<path d="M610.0 211 L624.0 211" stroke="#51dfef" fill="none" marker-end="url(#flow)"/>
+<rect x="910.5" y="187" width="262.5" height="48" rx="8" fill="#192944" stroke="#344967"/>
+<text x="921.5" y="206" font-size="13" fill="#edf6ff" text-anchor="start" font-weight="700">Pre-Flight px Budget</text>
+<text x="921.5" y="224" font-size="12" fill="#a5b8d0" text-anchor="start" font-weight="400">Geometry and density</text>
+<path d="M892.5 211 L906.5 211" stroke="#51dfef" fill="none" marker-end="url(#flow)"/>
+<rect x="48" y="260" width="1142" height="99" rx="12" fill="#111d34" stroke="#29415d"/>
+<rect x="63" y="270" width="31" height="22" rx="8" fill="#243553" stroke="none"/>
+<text x="78.5" y="286" font-size="12" fill="#a9aaff" text-anchor="middle" font-weight="700">02</text>
+<text x="105" y="287" font-size="16" fill="#a9aaff" text-anchor="start" font-weight="700">Growing asset &amp; genre knowledge base</text>
+<rect x="63.0" y="299" width="356.6666666666667" height="48" rx="8" fill="#192944" stroke="#344967"/>
+<text x="74.0" y="318" font-size="13" fill="#edf6ff" text-anchor="start" font-weight="700">Genre Library</text>
+<text x="74.0" y="336" font-size="12" fill="#a5b8d0" text-anchor="start" font-weight="400">Bento Grid Patterns</text>
+<rect x="439.6666666666667" y="299" width="356.6666666666667" height="48" rx="8" fill="#192944" stroke="#344967"/>
+<text x="450.6666666666667" y="318" font-size="13" fill="#edf6ff" text-anchor="start" font-weight="700">Local Semantic Vector Asset Store</text>
+<text x="450.6666666666667" y="336" font-size="12" fill="#a5b8d0" text-anchor="start" font-weight="400">Retrieve relevant original visuals</text>
+<rect x="816.3333333333334" y="299" width="356.6666666666667" height="48" rx="8" fill="#192944" stroke="#344967"/>
+<text x="827.3333333333334" y="318" font-size="13" fill="#edf6ff" text-anchor="start" font-weight="700">Image Prompt Spec</text>
+<text x="827.3333333333334" y="336" font-size="12" fill="#a5b8d0" text-anchor="start" font-weight="400">Composition and constraints</text>
+<rect x="48" y="372" width="1142" height="99" rx="12" fill="#111d34" stroke="#29415d"/>
+<rect x="63" y="382" width="31" height="22" rx="8" fill="#243553" stroke="none"/>
+<text x="78.5" y="398" font-size="12" fill="#51dfef" text-anchor="middle" font-weight="700">03</text>
+<text x="105" y="399" font-size="16" fill="#51dfef" text-anchor="start" font-weight="700">Dual-track hybrid compiler</text>
+<rect x="63.0" y="411" width="211.33333333333334" height="48" rx="8" fill="#192944" stroke="#344967"/>
+<text x="74.0" y="430" font-size="13" fill="#edf6ff" text-anchor="start" font-weight="700">HTML 1280×720</text>
+<text x="74.0" y="448" font-size="12" fill="#a5b8d0" text-anchor="start" font-weight="400">Authoring source</text>
+<rect x="294.33333333333337" y="411" width="211.33333333333334" height="48" rx="8" fill="#192944" stroke="#344967"/>
+<text x="305.33333333333337" y="430" font-size="13" fill="#edf6ff" text-anchor="start" font-weight="700">Playwright</text>
+<text x="305.33333333333337" y="448" font-size="12" fill="#a5b8d0" text-anchor="start" font-weight="400">html_to_scene</text>
+<path d="M276.33333333333337 435 L290.33333333333337 435" stroke="#51dfef" fill="none" marker-end="url(#flow)"/>
+<rect x="525.6666666666667" y="411" width="211.33333333333334" height="48" rx="8" fill="#192944" stroke="#344967"/>
+<text x="536.6666666666667" y="430" font-size="13" fill="#edf6ff" text-anchor="start" font-weight="700">scene.json</text>
+<text x="536.6666666666667" y="448" font-size="12" fill="#a5b8d0" text-anchor="start" font-weight="400">Layout + semantics</text>
+<path d="M507.66666666666674 435 L521.6666666666667 435" stroke="#51dfef" fill="none" marker-end="url(#flow)"/>
+<rect x="48" y="484" width="1142" height="99" rx="12" fill="#111d34" stroke="#29415d"/>
+<rect x="63" y="494" width="31" height="22" rx="8" fill="#243553" stroke="none"/>
+<text x="78.5" y="510" font-size="12" fill="#51dfef" text-anchor="middle" font-weight="700">04</text>
+<text x="105" y="511" font-size="16" fill="#51dfef" text-anchor="start" font-weight="700">Deterministic audit gate chain</text>
+<rect x="63.0" y="523" width="168.33333333333334" height="48" rx="8" fill="#192944" stroke="#344967"/>
+<text x="74.0" y="542" font-size="13" fill="#edf6ff" text-anchor="start" font-weight="700">deck_lint</text>
+<text x="74.0" y="560" font-size="12" fill="#a5b8d0" text-anchor="start" font-weight="400">Geometry</text>
+<rect x="251.33333333333334" y="523" width="168.33333333333334" height="48" rx="8" fill="#192944" stroke="#344967"/>
+<text x="262.33333333333337" y="542" font-size="13" fill="#edf6ff" text-anchor="start" font-weight="700">package_guard</text>
+<text x="262.33333333333337" y="560" font-size="12" fill="#a5b8d0" text-anchor="start" font-weight="400">OOXML structure</text>
+<path d="M233.33333333333334 547 L247.33333333333334 547" stroke="#51dfef" fill="none" marker-end="url(#flow)"/>
+<rect x="439.6666666666667" y="523" width="168.33333333333334" height="48" rx="8" fill="#192944" stroke="#344967"/>
+<text x="450.6666666666667" y="542" font-size="13" fill="#edf6ff" text-anchor="start" font-weight="700">text_coverage</text>
+<text x="450.6666666666667" y="560" font-size="12" fill="#a5b8d0" text-anchor="start" font-weight="400">Native text</text>
+<path d="M421.6666666666667 547 L435.6666666666667 547" stroke="#51dfef" fill="none" marker-end="url(#flow)"/>
+<rect x="628.0" y="523" width="168.33333333333334" height="48" rx="8" fill="#192944" stroke="#344967"/>
+<text x="639.0" y="542" font-size="13" fill="#edf6ff" text-anchor="start" font-weight="700">pptx_fonts</text>
+<text x="639.0" y="560" font-size="12" fill="#a5b8d0" text-anchor="start" font-weight="400">Font mapping</text>
+<path d="M610.0 547 L624.0 547" stroke="#51dfef" fill="none" marker-end="url(#flow)"/>
+<rect x="816.3333333333334" y="523" width="168.33333333333334" height="48" rx="8" fill="#192944" stroke="#344967"/>
+<text x="827.3333333333334" y="542" font-size="12" fill="#edf6ff" text-anchor="start" font-weight="700">PowerPoint COM + SSIM</text>
+<text x="827.3333333333334" y="560" font-size="12" fill="#a5b8d0" text-anchor="start" font-weight="400">Visual fidelity</text>
+<path d="M798.3333333333334 547 L812.3333333333334 547" stroke="#51dfef" fill="none" marker-end="url(#flow)"/>
+<rect x="1004.6666666666667" y="523" width="168.33333333333334" height="48" rx="8" fill="#192944" stroke="#344967"/>
+<text x="1015.6666666666667" y="542" font-size="13" fill="#edf6ff" text-anchor="start" font-weight="700">export_manifest</text>
+<text x="1015.6666666666667" y="560" font-size="12" fill="#a5b8d0" text-anchor="start" font-weight="400">Export provenance</text>
+<path d="M986.6666666666667 547 L1000.6666666666667 547" stroke="#51dfef" fill="none" marker-end="url(#flow)"/>
+<rect x="48" y="596" width="1142" height="99" rx="12" fill="#111d34" stroke="#29415d"/>
+<rect x="63" y="606" width="31" height="22" rx="8" fill="#243553" stroke="none"/>
+<text x="78.5" y="622" font-size="12" fill="#ffcb79" text-anchor="middle" font-weight="700">05</text>
+<text x="105" y="623" font-size="16" fill="#ffcb79" text-anchor="start" font-weight="700">Human feedback loop</text>
+<rect x="63.0" y="635" width="356.6666666666667" height="48" rx="8" fill="#192944" stroke="#344967"/>
+<text x="74.0" y="654" font-size="13" fill="#edf6ff" text-anchor="start" font-weight="700">Human Verdict</text>
+<text x="74.0" y="672" font-size="12" fill="#a5b8d0" text-anchor="start" font-weight="400">Review the rendered deck</text>
+<rect x="439.6666666666667" y="635" width="356.6666666666667" height="48" rx="8" fill="#192944" stroke="#344967"/>
+<text x="450.6666666666667" y="654" font-size="13" fill="#edf6ff" text-anchor="start" font-weight="700">Judgment Ledger</text>
+<text x="450.6666666666667" y="672" font-size="12" fill="#a5b8d0" text-anchor="start" font-weight="400">Capture the decision and rationale</text>
+<path d="M421.6666666666667 659 L435.6666666666667 659" stroke="#ffcb79" fill="none" marker-end="url(#return)"/>
+<rect x="816.3333333333334" y="635" width="356.6666666666667" height="48" rx="8" fill="#192944" stroke="#344967"/>
+<text x="827.3333333333334" y="654" font-size="13" fill="#edf6ff" text-anchor="start" font-weight="700">Rule Baseline &amp; Genre Library</text>
+<text x="827.3333333333334" y="672" font-size="12" fill="#a5b8d0" text-anchor="start" font-weight="400">Fold in approved changes</text>
+<path d="M798.3333333333334 659 L812.3333333333334 659" stroke="#ffcb79" fill="none" marker-end="url(#return)"/>
+<path d="M620 248 L620 259" stroke="#51dfef" fill="none" marker-end="url(#flow)"/>
+<path d="M620 360 L620 371" stroke="#51dfef" fill="none" marker-end="url(#flow)"/>
+<path d="M620 472 L620 483" stroke="#51dfef" fill="none" marker-end="url(#flow)"/>
+<path d="M620 584 L620 595" stroke="#51dfef" fill="none" marker-end="url(#flow)"/>
+<path d="M737 435 C761 435 754 417 782 417" fill="none" stroke="#51dfef" marker-end="url(#flow)"/>
+<rect x="789" y="405" width="384" height="24" rx="5" fill="#182d4a" stroke="#3b546f"/>
+<text x="801" y="422" font-size="13" fill="#a9aaff" text-anchor="start" font-weight="700">Track A · Raster</text>
+<path d="M737 435 C761 435 754 447 782 447" fill="none" stroke="#51dfef" marker-end="url(#flow)"/>
+<rect x="789" y="435" width="384" height="24" rx="5" fill="#182d4a" stroke="#3b546f"/>
+<text x="801" y="452" font-size="13" fill="#51dfef" text-anchor="start" font-weight="700">Track B2 · Baked JPEG p:bg + Native DrawingML</text>
+<path d="M1173 660 C1250 660 1240 613 1240 550 L1240 329 C1240 294 1220 280 1194 280" fill="none" stroke="#ffcb79" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#return)"/>
+</svg>

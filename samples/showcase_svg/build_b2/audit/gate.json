@@ -1,0 +1,221 @@
+{
+  "tool": "ppt_gate",
+  "version": "2.0.0",
+  "status": "passed",
+  "problems": [],
+  "warnings": [],
+  "metrics": {
+    "track": "b2",
+    "output_pptx": "C:\\Users\\gongz\\.t3\\scratch\\2026-12-07-agent-to-ppt-kit-v1-d2a7dc09\\agent-to-ppt-kit-v2\\samples\\showcase_svg\\complex_showcase_b2.pptx",
+    "slides": 2,
+    "pptx_size_kb": 263.1,
+    "native_char_ratio": 1.0,
+    "renderer": "none",
+    "visual_verified": false
+  },
+  "stages": {
+    "html_to_scene": {
+      "tool": "html_to_scene",
+      "version": "2.0.0",
+      "status": "passed",
+      "problems": [],
+      "warnings": [],
+      "metrics": {
+        "slides_extracted": 2,
+        "unique_backgrounds": 2,
+        "total_elements": 16,
+        "scene_path": "C:\\Users\\gongz\\.t3\\scratch\\2026-12-07-agent-to-ppt-kit-v1-d2a7dc09\\agent-to-ppt-kit-v2\\samples\\showcase_svg\\build_b2\\scene.json",
+        "avg_bg_kb": 40.3
+      }
+    },
+    "deck_lint": {
+      "tool": "deck_lint",
+      "version": "2.0.0",
+      "status": "passed",
+      "problems": [],
+      "warnings": [
+        {
+          "code": "font_below_role_min",
+          "page": 1,
+          "element": "s01/subtitle",
+          "role": "subtitle",
+          "actual_pt": 12.75,
+          "min_pt": 14.0
+        },
+        {
+          "code": "font_below_role_min",
+          "page": 1,
+          "element": "s01/memory-bandwidth/kpi-2",
+          "role": "kpi",
+          "actual_pt": 25.5,
+          "min_pt": 28.0
+        },
+        {
+          "code": "font_below_role_min",
+          "page": 1,
+          "element": "s01/package-power/kpi-2",
+          "role": "kpi",
+          "actual_pt": 25.5,
+          "min_pt": 28.0
+        },
+        {
+          "code": "font_below_role_min",
+          "page": 2,
+          "element": "s02/subtitle",
+          "role": "subtitle",
+          "actual_pt": 12.75,
+          "min_pt": 14.0
+        }
+      ],
+      "metrics": {
+        "slides": 2,
+        "text_boxes_checked": 17,
+        "overlaps_found": 0,
+        "warnings_count": 4
+      }
+    },
+    "scene_to_pptx": {
+      "tool": "scene_to_pptx",
+      "version": "2.0.0",
+      "status": "passed",
+      "problems": [],
+      "warnings": [],
+      "metrics": {
+        "track": "b2",
+        "output": "C:\\Users\\gongz\\.t3\\scratch\\2026-12-07-agent-to-ppt-kit-v1-d2a7dc09\\agent-to-ppt-kit-v2\\samples\\showcase_svg\\complex_showcase_b2.pptx",
+        "size_kb": 263.1,
+        "slides": 2,
+        "shapes": 21,
+        "tables": 0,
+        "charts": 1
+      }
+    },
+    "pptx_package_guard": {
+      "tool": "pptx_package_guard",
+      "version": "2.0.0",
+      "status": "passed",
+      "problems": [],
+      "warnings": [
+        {
+          "code": "height_overflow_risk",
+          "page": 1,
+          "shape": "s01/headline",
+          "text": "AI Accelerator SoC Die Floorplan & Inter",
+          "reason": "estimated text height (67.3pt for 2 lines) exceeds box usable height (33.6pt)"
+        },
+        {
+          "code": "height_overflow_risk",
+          "page": 1,
+          "shape": "s01/subtitle",
+          "text": "A 4×4 tensor tile mesh links the shared ",
+          "reason": "estimated text height (29.3pt for 2 lines) exceeds box usable height (15.0pt)"
+        },
+        {
+          "code": "height_overflow_risk",
+          "page": 1,
+          "shape": "s01/footer",
+          "text": "Reference design · synthetic benchmark a",
+          "reason": "estimated text height (20.7pt for 2 lines) exceeds box usable height (10.5pt)"
+        },
+        {
+          "code": "height_overflow_risk",
+          "page": 2,
+          "shape": "s02/subtitle",
+          "text": "Synthetic scores compare visual fidelity",
+          "reason": "estimated text height (29.3pt for 2 lines) exceeds box usable height (15.0pt)"
+        },
+        {
+          "code": "height_overflow_risk",
+          "page": 2,
+          "shape": "s02/footer",
+          "text": "Illustrative scoring · bubble sizes are ",
+          "reason": "estimated text height (20.7pt for 2 lines) exceeds box usable height (10.5pt)"
+        }
+      ],
+      "metrics": {
+        "slides": 2,
+        "notes": 0,
+        "size": {
+          "cx": "12192000",
+          "cy": "6858000",
+          "type": "screen16x9"
+        },
+        "xml_parsed": 40,
+        "media_mb": 0.244,
+        "media_count": 5,
+        "fonts_used": [
+          "Microsoft YaHei"
+        ]
+      }
+    },
+    "pptx_text_coverage": {
+      "tool": "pptx_text_coverage",
+      "version": "2.0.0",
+      "status": "passed",
+      "problems": [],
+      "warnings": [],
+      "metrics": {
+        "track": "b2",
+        "pages_checked": 2,
+        "pptx_pages": 2,
+        "total_source_chars": 698,
+        "matched_native_chars": 698,
+        "char_coverage": 1.0,
+        "native_char_ratio": 1.0,
+        "min_native_ratio": 1.0,
+        "blank_pages": [],
+        "image_embedded_pages": [],
+        "pages_without_source": []
+      },
+      "missing": [],
+      "extra_pptx_texts": [],
+      "skipped_files": []
+    },
+    "render_pptx": {
+      "tool": "render_pptx",
+      "version": "2.0.0",
+      "status": "skipped",
+      "problems": [],
+      "warnings": [
+        {
+          "code": "no_renderer_available",
+          "details": [
+            "powerpoint_com unavailable: (-2147221164, '没有注册类', None, None)",
+            "libreoffice unavailable: soffice/libreoffice not found on PATH"
+          ]
+        }
+      ],
+      "metrics": {
+        "renderer": "none",
+        "smoke_only": true,
+        "slides_rendered": 0
+      }
+    },
+    "visual_diff": {
+      "tool": "visual_diff",
+      "version": "2.0.0",
+      "status": "skipped",
+      "problems": [],
+      "warnings": [
+        {
+          "code": "visual_gate_unverified",
+          "reason": "no desktop PPTX renderer available in this environment"
+        }
+      ],
+      "metrics": {}
+    },
+    "export_manifest": {
+      "tool": "export_manifest",
+      "version": "2.0.0",
+      "status": "passed",
+      "problems": [],
+      "warnings": [],
+      "metrics": {
+        "action": "write",
+        "manifest": "C:\\Users\\gongz\\.t3\\scratch\\2026-12-07-agent-to-ppt-kit-v1-d2a7dc09\\agent-to-ppt-kit-v2\\samples\\showcase_svg\\build_b2\\audit\\manifest.json",
+        "pptx_sha256": "f63cecaa591fd1852fe7d3b839186d2e89d0fbfff0bf2f78172c80c55ad40854",
+        "slides": 2
+      }
+    }
+  }
+}

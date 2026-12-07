@@ -77,12 +77,20 @@ def _overlap_area(a: dict[str, float], b: dict[str, float]) -> float:
     return ox * oy
 
 
+def _box_gap(a: dict[str, float], b: dict[str, float]) -> float:
+    """Minimum Euclidean gap between two non-overlapping axis-aligned boxes (0 if overlapping)."""
+    dx = max(0.0, max(a["x"] - (b["x"] + b["w"]), b["x"] - (a["x"] + a["w"])))
+    dy = max(0.0, max(a["y"] - (b["y"] + b["h"]), b["y"] - (a["y"] + a["h"])))
+    return (dx * dx + dy * dy) ** 0.5
+
+
 def lint_scene(
     scene_path: str | Path,
     fonts_cfg: dict[str, Any] | None = None,
     allowlist: set[str] | None = None,
     forbid_terms: list[str] | None = None,
     min_pt_overrides: dict[str, float] | None = None,
+    min_card_gap_px: float = 16.0,
 ) -> dict[str, Any]:
     scene = json.loads(Path(scene_path).read_text(encoding="utf-8"))
     vw = float(scene.get("viewport", {}).get("width", 1280))
@@ -104,6 +112,30 @@ def lint_scene(
         page = int(slide.get("page", 0))
         tboxes = _collect_text_boxes(slide)
         text_box_count += len(tboxes)
+
+        # 0. Bento Grid card spacing / overlap check (min_card_gap_px)
+        cards = [el for el in slide.get("elements", []) if el.get("kind") == "card" and el.get("role") == "card"]
+        for i in range(len(cards)):
+            for j in range(i + 1, len(cards)):
+                ca, cb = cards[i], cards[j]
+                if _overlap_area(ca["bbox"], cb["bbox"]) > 0:
+                    problems.append({
+                        "code": "overlapping_bento_cards",
+                        "page": page,
+                        "elements": [ca["id"], cb["id"]],
+                        "reason": "two Bento cards overlap",
+                    })
+                else:
+                    gap = _box_gap(ca["bbox"], cb["bbox"])
+                    if gap < min_card_gap_px:
+                        warnings.append({
+                            "code": "bento_card_gap_tight",
+                            "page": page,
+                            "elements": [ca["id"], cb["id"]],
+                            "gap_px": round(gap, 1),
+                            "min_gap_px": min_card_gap_px,
+                            "reason": f"Bento card gap ({gap:.1f}px) is below recommended {min_card_gap_px:.0f}px breathing room",
+                        })
 
         # 1. Pairwise text-box overlap detection (non-table boxes)
         non_table = [b for b in tboxes if not b.get("is_table_cell")]

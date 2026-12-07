@@ -10,8 +10,13 @@ build/
 .DS_Store
 Thumbs.db
 
-# Avoid committing redundant duplicate reference/background PNGs from Track A build
+# Avoid committing redundant duplicate reference/background PNGs from Track A builds
 samples/build_a/ref/
 samples/build_a/backgrounds/
 samples/build_a/diagrams/
 samples/build_b2/diagrams/
+samples/genres_suite/build_a/ref/
+samples/genres_suite/build_a/backgrounds/
+samples/genres_suite/build_a/diagrams/
+samples/genres_suite/build_b2/diagrams/
+samples/showcase_svg/build_b2/diagrams/

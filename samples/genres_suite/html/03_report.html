@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Genre 03 — 汇报 / Executive Report</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1280px; height: 720px; overflow: hidden;
+    font-family: "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    color: #0F172A; background: #FFFFFF;
+  }
+  .slide {
+    position: relative; width: 1280px; height: 720px;
+    background: #FFFFFF;
+  }
+  .header-band {
+    position: absolute; top: 0; left: 0; width: 1280px; height: 112px;
+    background: linear-gradient(90deg, #0F2744 0%, #1E3A5F 100%);
+  }
+  .eyebrow {
+    position: absolute; left: 68px; top: 24px;
+    font-size: 12px; font-weight: 700; letter-spacing: 2.5px;
+    text-transform: uppercase; color: #93C5FD;
+  }
+  .headline {
+    position: absolute; left: 68px; top: 50px; width: 1144px;
+    font-size: 28px; font-weight: 800; color: #FFFFFF;
+  }
+  /* 4 KPI strip */
+  .kpi {
+    position: absolute; top: 136px; width: 268px; height: 112px;
+    border-radius: 10px; padding: 16px 20px;
+    background: #F8FAFC; border: 1px solid #E2E8F0;
+  }
+  .k1 { left: 68px; } .k2 { left: 360px; } .k3 { left: 652px; } .k4 { left: 944px; background: #FEF2F2; border-color: #FECACA; }
+  .kl { font-size: 13px; color: #64748B; margin-bottom: 6px; }
+  .kv { font-size: 36px; font-weight: 800; color: #0F2744; line-height: 1.1; }
+  .k4 .kv { color: #DC2626; }
+  .kd { font-size: 12px; color: #059669; margin-top: 6px; font-weight: 600; }
+  .k4 .kd { color: #B91C1C; }
+
+  .sec-title {
+    position: absolute; left: 68px; top: 274px; width: 600px;
+    font-size: 16px; font-weight: 700; color: #0F2744;
+  }
+  table.okr {
+    position: absolute; left: 68px; top: 310px; width: 1144px;
+    border-collapse: collapse; font-size: 14px;
+  }
+  table.okr th {
+    background: #0F2744; color: #FFFFFF; font-weight: 700;
+    text-align: left; padding: 12px 16px;
+  }
+  table.okr td {
+    background: #FFFFFF; color: #1E293B;
+    padding: 13px 16px; border-bottom: 1px solid #E2E8F0;
+  }
+  table.okr tr:nth-child(even) td { background: #F8FAFC; }
+
+  .risk-bar {
+    position: absolute; left: 68px; top: 584px; width: 1144px; height: 64px;
+    border-radius: 8px; padding: 18px 24px;
+    background: #EFF6FF; border: 1px solid #BFDBFE;
+    font-size: 15px; font-weight: 700; color: #1E3A8A;
+  }
+  .footer {
+    position: absolute; right: 68px; top: 670px; width: 280px;
+    text-align: right; font-size: 12px; color: #64748B;
+  }
+</style>
+</head>
+<body>
+<div class="slide" data-ppt-slide="3">
+  <div class="header-band" data-ppt="bake"></div>
+  <div class="eyebrow" data-ppt-role="eyebrow" data-ppt-name="eyebrow">03 · quarterly executive review · q4 status</div>
+  <h1 class="headline" data-ppt-role="title" data-ppt-name="headline">Q4 核心营收超额达成 108%，需优先解除交付排队与大客回款瓶颈</h1>
+
+  <div class="kpi k1" data-ppt="card" data-ppt-name="kpi-rev">
+    <div class="kl" data-ppt-role="label">Q4 确认营收</div>
+    <div class="kv" data-ppt-role="kpi">¥6,840万</div>
+    <div class="kd" data-ppt-role="label">目标达成率 108.2% ▲</div>
+  </div>
+  <div class="kpi k2" data-ppt="card" data-ppt-name="kpi-sla">
+    <div class="kl" data-ppt-role="label">核心系统可用性</div>
+    <div class="kv" data-ppt-role="kpi">99.97%</div>
+    <div class="kd" data-ppt-role="label">全年零 P0 故障 ✓</div>
+  </div>
+  <div class="kpi k3" data-ppt="card" data-ppt-name="kpi-cost">
+    <div class="kl" data-ppt-role="label">单客交付人天</div>
+    <div class="kv" data-ppt-role="kpi">4.2 天</div>
+    <div class="kd" data-ppt-role="label">环比压降 31% ▲</div>
+  </div>
+  <div class="kpi k4" data-ppt="card" data-ppt-name="kpi-risk">
+    <div class="kl" data-ppt-role="label">超期未回款占比</div>
+    <div class="kv" data-ppt-role="kpi">14.6%</div>
+    <div class="kd" data-ppt-role="label">超红线 +4.6pct 需督办</div>
+  </div>
+
+  <div class="sec-title" data-ppt-role="subtitle" data-ppt-name="sec-title">重点专项进度与 Q1 行动项（责任人到岗）</div>
+  <table class="okr" data-ppt-name="okr-table">
+    <thead>
+      <tr>
+        <th style="width: 240px;">重点专项</th>
+        <th style="width: 130px;">当前状态</th>
+        <th style="width: 454px;">关键卡点与根因诊断</th>
+        <th style="width: 180px;">Q1 纠偏动作</th>
+        <th style="width: 140px;">截止节点</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>华东大客户私有化交付</td>
+        <td>正常推进</td>
+        <td>首批 6 家已完成验收，剩余 2 家等待客户机房审批</td>
+        <td>交付团队驻场收口</td>
+        <td>01 月 20 日</td>
+      </tr>
+      <tr>
+        <td>自动化报价与合同审批</td>
+        <td>提前上线</td>
+        <td>审批时长由 3.5 天缩短至 6 小时，商机转化提升 12%</td>
+        <td>全区域推广复用</td>
+        <td>已完成</td>
+      </tr>
+      <tr>
+        <td>KA 应收账款专项清理</td>
+        <td>红灯预警</td>
+        <td>3 笔超 90 天尾款卡在验收单补签与开票对账环节</td>
+        <td>销售+法务联合清收</td>
+        <td>01 月 15 日</td>
+      </tr>
+      <tr>
+        <td>渠道伙伴认证体系 2.0</td>
+        <td>轻度延期</td>
+        <td>实操考核题库缺 2 个行业案例，计划本周补齐</td>
+        <td>产研协同补录样题</td>
+        <td>01 月 28 日</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="risk-bar" data-ppt="banner" data-ppt-role="banner" data-ppt-name="decision-ask">需管理层拍板：批准 Q1 增配 2 名交付实施工程师，并将回款完成率纳入销售团队 Q1 权重考核（30%）。</div>
+  <div class="footer" data-ppt-role="footer" data-ppt-name="footer">Genre Benchmark · 内部汇报（Report）</div>
+</div>
+</body>
+</html>

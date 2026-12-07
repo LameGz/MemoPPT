@@ -1,0 +1,6275 @@
+{
+  "schema_version": "2.0.0",
+  "viewport": {
+    "width": 1280,
+    "height": 720,
+    "scale": 1.5
+  },
+  "unique_backgrounds": 6,
+  "slides": [
+    {
+      "page": 1,
+      "source_html": "01_research.html",
+      "source_sha256": "e1564e41eaf6e431b82124127c0992a1e82c512b2c97ebd62b366d3ecc246448",
+      "ref_image": "ref/ref_01.png",
+      "background": {
+        "path": "backgrounds/bg_e667589b7dde.jpg",
+        "sha256": "e667589b7dde715387d3b7cf0aeeedee39ea6d5818b79d3fb290dc1080692c85",
+        "size_kb": 43.4,
+        "width": 1920,
+        "height": 1080,
+        "format": "jpeg"
+      },
+      "elements": [
+        {
+          "id": "s01/eyebrow",
+          "kind": "text",
+          "role": "eyebrow",
+          "bbox": {
+            "x": 72,
+            "y": 32,
+            "w": 384.89,
+            "h": 17
+          },
+          "text": "01 · ACADEMIC RESEARCH · ABLATION STUDY",
+          "lines": [
+            "01 · ACADEMIC RESEARCH · ABLATION STUDY"
+          ],
+          "line_count": 1,
+          "measured_text_w": 384.89,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 13,
+            "font_weight": 700,
+            "italic": false,
+            "color": "#1D4ED8",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 2,
+            "line_height_px": 16.25,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s01/headline",
+          "kind": "text",
+          "role": "title",
+          "bbox": {
+            "x": 72,
+            "y": 58,
+            "w": 1136,
+            "h": 37.5
+          },
+          "text": "消融实验证实：结构化中间表示使长程推理准确率提升 14.2%",
+          "lines": [
+            "消融实验证实：结构化中间表示使长程推理准确率提升 14.2%"
+          ],
+          "line_count": 1,
+          "measured_text_w": 820.95,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 30,
+            "font_weight": 800,
+            "italic": false,
+            "color": "#0F172A",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 0,
+            "line_height_px": 37.5,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s01/card-setup",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 72,
+            "y": 124,
+            "w": 380,
+            "h": 268
+          },
+          "baked_panel": false,
+          "bake_reason": null,
+          "box_style": {
+            "fill": {
+              "hex": "#FFFFFF",
+              "alpha": 1
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#CBD5E1",
+              "alpha": 1
+            },
+            "radius_px": 12,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s01/card-setup/subtitle-1",
+              "kind": "text",
+              "role": "subtitle",
+              "bbox": {
+                "x": 97,
+                "y": 149,
+                "w": 330,
+                "h": 21
+              },
+              "text": "实验设定与控制变量",
+              "lines": [
+                "实验设定与控制变量"
+              ],
+              "line_count": 1,
+              "measured_text_w": 144,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 16,
+                "font_weight": 700,
+                "italic": false,
+                "color": "#1D4ED8",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 20,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s01/card-setup/body-2",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 97,
+                "y": 182,
+                "w": 330,
+                "h": 46.19
+              },
+              "text": "在统一 128K 上下文预算与相同基座模型下，对比直接端到端生成、思维链提示与显式结构 IR 三类范式。",
+              "lines": [
+                "在统一 128K 上下文预算与相同基座模型下，对比直接端到端生成、思维链提示与显式结构 IR 三类范式。"
+              ],
+              "line_count": 2,
+              "measured_text_w": 329.55,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 14,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#334155",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 23.1,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s01/card-setup/body-3",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 97,
+                "y": 242.19,
+                "w": 330,
+                "h": 46.19
+              },
+              "text": "评测覆盖 3 组公开基准（N = 2,400 样本），所有指标取 5 次随机种子均值。",
+              "lines": [
+                "评测覆盖 3 组公开基准（N = 2,400 样本），所有指标取 5 次随机种子均值。"
+              ],
+              "line_count": 2,
+              "measured_text_w": 324.91,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 14,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#334155",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 23.1,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s01/card-gain",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 72,
+            "y": 416,
+            "w": 380,
+            "h": 224
+          },
+          "baked_panel": false,
+          "bake_reason": null,
+          "box_style": {
+            "fill": {
+              "hex": "#EFF6FF",
+              "alpha": 1
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#93C5FD",
+              "alpha": 1
+            },
+            "radius_px": 12,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s01/card-gain/label-1",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 97,
+                "y": 441,
+                "w": 330,
+                "h": 21
+              },
+              "text": "相比强基线相对增益",
+              "lines": [
+                "相比强基线相对增益"
+              ],
+              "line_count": 1,
+              "measured_text_w": 144,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 16,
+                "font_weight": 700,
+                "italic": false,
+                "color": "#1D4ED8",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 20,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s01/card-gain/kpi-2",
+              "kind": "text",
+              "role": "kpi",
+              "bbox": {
+                "x": 97,
+                "y": 474,
+                "w": 330,
+                "h": 61.59
+              },
+              "text": "+14.2%",
+              "lines": [
+                "+14.2%"
+              ],
+              "line_count": 1,
+              "measured_text_w": 214.38,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 56,
+                "font_weight": 800,
+                "italic": false,
+                "color": "#1D4ED8",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 61.6,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s01/card-gain/body-3",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 97,
+                "y": 545.59,
+                "w": 330,
+                "h": 43.38
+              },
+              "text": "显式 IR + 确定性验证回环使多步错误率由 28.4% 降至 14.2%，且 Token 开销仅增加 6.8%。",
+              "lines": [
+                "显式 IR + 确定性验证回环使多步错误率由 28.4% 降至 14.2%，且 Token 开销仅增加 6.8%。"
+              ],
+              "line_count": 2,
+              "measured_text_w": 322.81,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 14,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#1E3A8A",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 21.7,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s01/tbl-caption",
+          "kind": "text",
+          "role": "subtitle",
+          "bbox": {
+            "x": 502,
+            "y": 142,
+            "w": 684,
+            "h": 20
+          },
+          "text": "表 1：不同架构变体在多步推理与结构保真基准上的消融结果",
+          "lines": [
+            "表 1：不同架构变体在多步推理与结构保真基准上的消融结果"
+          ],
+          "line_count": 1,
+          "measured_text_w": 403.72,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 15,
+            "font_weight": 700,
+            "italic": false,
+            "color": "#0F172A",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 0,
+            "line_height_px": 18.75,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s01/ablation-table",
+          "kind": "table",
+          "role": "table",
+          "bbox": {
+            "x": 502,
+            "y": 180,
+            "w": 684,
+            "h": 249
+          },
+          "col_widths_px": [
+            214,
+            120,
+            120,
+            115,
+            115
+          ],
+          "row_heights_px": [
+            48,
+            50.5,
+            50,
+            50,
+            50
+          ],
+          "rows": [
+            [
+              {
+                "text": "模型变体",
+                "is_header": true,
+                "fill": {
+                  "hex": "#1E293B",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#0F172A",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 700,
+                  "italic": false,
+                  "color": "#FFFFFF",
+                  "alpha": 1,
+                  "align": "left",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 14,
+                    "right": 14,
+                    "bottom": 14,
+                    "left": 14
+                  }
+                }
+              },
+              {
+                "text": "推理准确率",
+                "is_header": true,
+                "fill": {
+                  "hex": "#1E293B",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#0F172A",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 700,
+                  "italic": false,
+                  "color": "#FFFFFF",
+                  "alpha": 1,
+                  "align": "left",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 14,
+                    "right": 14,
+                    "bottom": 14,
+                    "left": 14
+                  }
+                }
+              },
+              {
+                "text": "格式合规率",
+                "is_header": true,
+                "fill": {
+                  "hex": "#1E293B",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#0F172A",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 700,
+                  "italic": false,
+                  "color": "#FFFFFF",
+                  "alpha": 1,
+                  "align": "left",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 14,
+                    "right": 14,
+                    "bottom": 14,
+                    "left": 14
+                  }
+                }
+              },
+              {
+                "text": "平均延迟",
+                "is_header": true,
+                "fill": {
+                  "hex": "#1E293B",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#0F172A",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 700,
+                  "italic": false,
+                  "color": "#FFFFFF",
+                  "alpha": 1,
+                  "align": "left",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 14,
+                    "right": 14,
+                    "bottom": 14,
+                    "left": 14
+                  }
+                }
+              },
+              {
+                "text": "相对增益",
+                "is_header": true,
+                "fill": {
+                  "hex": "#1E293B",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#0F172A",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 700,
+                  "italic": false,
+                  "color": "#FFFFFF",
+                  "alpha": 1,
+                  "align": "left",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 14,
+                    "right": 14,
+                    "bottom": 14,
+                    "left": 14
+                  }
+                }
+              }
+            ],
+            [
+              {
+                "text": "Baseline（直接生成）",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 15,
+                    "right": 14,
+                    "bottom": 15,
+                    "left": 14
+                  }
+                }
+              },
+              {
+                "text": "64.3%",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 15,
+                    "right": 14,
+                    "bottom": 15,
+                    "left": 14
+                  }
+                }
+              },
+              {
+                "text": "71.0%",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 15,
+                    "right": 14,
+                    "bottom": 15,
+                    "left": 14
+                  }
+                }
+              },
+              {
+                "text": "2.1 s",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 15,
+                    "right": 14,
+                    "bottom": 15,
+                    "left": 14
+                  }
+                }
+              },
+              {
+                "text": "—",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 15,
+                    "right": 14,
+                    "bottom": 15,
+                    "left": 14
+                  }
+                }
+              }
+            ],
+            [
+              {
+                "text": "+ Chain-of-Thought",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 15,
+                    "right": 14,
+                    "bottom": 15,
+                    "left": 14
+                  }
+                }
+              },
+              {
+                "text": "71.6%",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 15,
+                    "right": 14,
+                    "bottom": 15,
+                    "left": 14
+                  }
+                }
+              },
+              {
+                "text": "79.4%",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 15,
+                    "right": 14,
+                    "bottom": 15,
+                    "left": 14
+                  }
+                }
+              },
+              {
+                "text": "3.4 s",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 15,
+                    "right": 14,
+                    "bottom": 15,
+                    "left": 14
+                  }
+                }
+              },
+              {
+                "text": "+7.3%",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 15,
+                    "right": 14,
+                    "bottom": 15,
+                    "left": 14
+                  }
+                }
+              }
+            ],
+            [
+              {
+                "text": "+ 显式 IR（无验证闸）",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 15,
+                    "right": 14,
+                    "bottom": 15,
+                    "left": 14
+                  }
+                }
+              },
+              {
+                "text": "78.9%",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 15,
+                    "right": 14,
+                    "bottom": 15,
+                    "left": 14
+                  }
+                }
+              },
+              {
+                "text": "93.2%",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 15,
+                    "right": 14,
+                    "bottom": 15,
+                    "left": 14
+                  }
+                }
+              },
+              {
+                "text": "2.8 s",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 15,
+                    "right": 14,
+                    "bottom": 15,
+                    "left": 14
+                  }
+                }
+              },
+              {
+                "text": "+14.6%",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 15,
+                    "right": 14,
+                    "bottom": 15,
+                    "left": 14
+                  }
+                }
+              }
+            ],
+            [
+              {
+                "text": "Ours（IR + 确定性验证闸）",
+                "is_header": false,
+                "fill": {
+                  "hex": "#DBEAFE",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 700,
+                  "italic": false,
+                  "color": "#1E3A8A",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 15,
+                    "right": 14,
+                    "bottom": 15,
+                    "left": 14
+                  }
+                }
+              },
+              {
+                "text": "85.8%",
+                "is_header": false,
+                "fill": {
+                  "hex": "#DBEAFE",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 700,
+                  "italic": false,
+                  "color": "#1E3A8A",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 15,
+                    "right": 14,
+                    "bottom": 15,
+                    "left": 14
+                  }
+                }
+              },
+              {
+                "text": "99.6%",
+                "is_header": false,
+                "fill": {
+                  "hex": "#DBEAFE",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 700,
+                  "italic": false,
+                  "color": "#1E3A8A",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 15,
+                    "right": 14,
+                    "bottom": 15,
+                    "left": 14
+                  }
+                }
+              },
+              {
+                "text": "3.1 s",
+                "is_header": false,
+                "fill": {
+                  "hex": "#DBEAFE",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 700,
+                  "italic": false,
+                  "color": "#1E3A8A",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 15,
+                    "right": 14,
+                    "bottom": 15,
+                    "left": 14
+                  }
+                }
+              },
+              {
+                "text": "+21.5%",
+                "is_header": false,
+                "fill": {
+                  "hex": "#DBEAFE",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 700,
+                  "italic": false,
+                  "color": "#1E3A8A",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 15,
+                    "right": 14,
+                    "bottom": 15,
+                    "left": 14
+                  }
+                }
+              }
+            ]
+          ]
+        },
+        {
+          "id": "s01/tbl-note",
+          "kind": "text",
+          "role": "label",
+          "bbox": {
+            "x": 502,
+            "y": 492,
+            "w": 684,
+            "h": 20.14
+          },
+          "text": "注：加粗行表示最优结果（p < 0.01，配对 t 检验）；格式合规率按确定性 Schema + 覆盖率双重通过计。",
+          "lines": [
+            "注：加粗行表示最优结果（p < 0.01，配对 t 检验）；格式合规率按确定性 Schema + 覆盖率双重通过计。"
+          ],
+          "line_count": 1,
+          "measured_text_w": 615.14,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 13,
+            "font_weight": 400,
+            "italic": false,
+            "color": "#64748B",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 0,
+            "line_height_px": 20.15,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s01/takeaway",
+          "kind": "card",
+          "role": "banner",
+          "bbox": {
+            "x": 480,
+            "y": 566,
+            "w": 728,
+            "h": 74
+          },
+          "baked_panel": false,
+          "bake_reason": null,
+          "box_style": {
+            "fill": {
+              "hex": "#0F172A",
+              "alpha": 1
+            },
+            "gradient": null,
+            "border": null,
+            "radius_px": 10,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s01/takeaway/text",
+              "kind": "text",
+              "role": "banner",
+              "bbox": {
+                "x": 480,
+                "y": 566,
+                "w": 728,
+                "h": 74
+              },
+              "text": "核心结论：把“生成”与“校验”解耦到显式 IR 上，可在几乎不增延迟的前提下显著压低幻觉率。",
+              "lines": [
+                "核心结论：把“生成”与“校验”解耦到显式 IR 上，可在几乎不增延迟的前提下显著压低幻觉率。"
+              ],
+              "line_count": 1,
+              "measured_text_w": 654.45,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 15,
+                "font_weight": 600,
+                "italic": false,
+                "color": "#F8FAFC",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 21.75,
+                "padding": {
+                  "top": 16,
+                  "right": 22,
+                  "bottom": 16,
+                  "left": 22
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s01/footer",
+          "kind": "text",
+          "role": "footer",
+          "bbox": {
+            "x": 928,
+            "y": 668,
+            "w": 280,
+            "h": 16
+          },
+          "text": "Genre Benchmark · 科研（Research）",
+          "lines": [
+            "Genre Benchmark · 科研（Research）"
+          ],
+          "line_count": 1,
+          "measured_text_w": 211.13,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 12,
+            "font_weight": 400,
+            "italic": false,
+            "color": "#64748B",
+            "alpha": 1,
+            "align": "right",
+            "letter_spacing_px": 0,
+            "line_height_px": 15,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "page": 2,
+      "source_html": "02_bp.html",
+      "source_sha256": "d7ea15f5e080a89e5c9793d5b0d60c822a0f3b1cf4fa71a0a656fe955fae8291",
+      "ref_image": "ref/ref_02.png",
+      "background": {
+        "path": "backgrounds/bg_d07a9a98a085.jpg",
+        "sha256": "d07a9a98a08566f7e3b36cdb155c63f2fe13ab95435ac397004796f2e92b354b",
+        "size_kb": 46.3,
+        "width": 1920,
+        "height": 1080,
+        "format": "jpeg"
+      },
+      "elements": [
+        {
+          "id": "s02/eyebrow",
+          "kind": "text",
+          "role": "eyebrow",
+          "bbox": {
+            "x": 76,
+            "y": 36,
+            "w": 368.25,
+            "h": 17
+          },
+          "text": "02 · SERIES A PITCH · TRACTION & ASK",
+          "lines": [
+            "02 · SERIES A PITCH · TRACTION & ASK"
+          ],
+          "line_count": 1,
+          "measured_text_w": 368.25,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 13,
+            "font_weight": 700,
+            "italic": false,
+            "color": "#A78BFA",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 3,
+            "line_height_px": 16.25,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s02/headline",
+          "kind": "text",
+          "role": "title",
+          "bbox": {
+            "x": 76,
+            "y": 64,
+            "w": 1128,
+            "h": 45
+          },
+          "text": "12 个月 ARR 增长 4.6 倍，净留存率 138% 验证企业级 PMF",
+          "lines": [
+            "12 个月 ARR 增长 4.6 倍，净留存率 138% 验证企业级 PMF"
+          ],
+          "line_count": 1,
+          "measured_text_w": 928.5,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 34,
+            "font_weight": 800,
+            "italic": false,
+            "color": "#FFFFFF",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 0,
+            "line_height_px": 42.5,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s02/kpi-arr",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 76,
+            "y": 134,
+            "w": 356,
+            "h": 146
+          },
+          "baked_panel": false,
+          "bake_reason": null,
+          "box_style": {
+            "fill": {
+              "hex": "#FFFFFF",
+              "alpha": 0.07
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#A78BFA",
+              "alpha": 0.24
+            },
+            "radius_px": 14,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s02/kpi-arr/label-1",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 101,
+                "y": 155,
+                "w": 306,
+                "h": 17
+              },
+              "text": "当前年化经常性收入 (ARR)",
+              "lines": [
+                "当前年化经常性收入 (ARR)"
+              ],
+              "line_count": 1,
+              "measured_text_w": 155.66,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 13,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#C4B5FD",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 16.25,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s02/kpi-arr/kpi-2",
+              "kind": "text",
+              "role": "kpi",
+              "bbox": {
+                "x": 101,
+                "y": 180,
+                "w": 306,
+                "h": 50.59
+              },
+              "text": "$4.2M",
+              "lines": [
+                "$4.2M"
+              ],
+              "line_count": 1,
+              "measured_text_w": 145.55,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 46,
+                "font_weight": 800,
+                "italic": false,
+                "color": "#FFFFFF",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 50.6,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s02/kpi-arr/body-3",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 101,
+                "y": 236.59,
+                "w": 306,
+                "h": 17
+              },
+              "text": "同比 +360%，82% 为年付合同",
+              "lines": [
+                "同比 +360%，82% 为年付合同"
+              ],
+              "line_count": 1,
+              "measured_text_w": 182.59,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 13,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#CBD5E1",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 16.25,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s02/kpi-ndr",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 462,
+            "y": 134,
+            "w": 356,
+            "h": 146
+          },
+          "baked_panel": false,
+          "bake_reason": null,
+          "box_style": {
+            "fill": {
+              "hex": "#FFFFFF",
+              "alpha": 0.07
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#A78BFA",
+              "alpha": 0.24
+            },
+            "radius_px": 14,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s02/kpi-ndr/label-1",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 487,
+                "y": 155,
+                "w": 306,
+                "h": 17
+              },
+              "text": "大客户净金额留存 (NDR)",
+              "lines": [
+                "大客户净金额留存 (NDR)"
+              ],
+              "line_count": 1,
+              "measured_text_w": 145.5,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 13,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#C4B5FD",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 16.25,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s02/kpi-ndr/kpi-2",
+              "kind": "text",
+              "role": "kpi",
+              "bbox": {
+                "x": 487,
+                "y": 180,
+                "w": 306,
+                "h": 50.59
+              },
+              "text": "138%",
+              "lines": [
+                "138%"
+              ],
+              "line_count": 1,
+              "measured_text_w": 127.94,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 46,
+                "font_weight": 800,
+                "italic": false,
+                "color": "#FFFFFF",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 50.6,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s02/kpi-ndr/body-3",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 487,
+                "y": 236.59,
+                "w": 306,
+                "h": 17
+              },
+              "text": "付费企业 146 家，月流失率 < 0.8%",
+              "lines": [
+                "付费企业 146 家，月流失率 < 0.8%"
+              ],
+              "line_count": 1,
+              "measured_text_w": 207.84,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 13,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#CBD5E1",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 16.25,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s02/kpi-margin",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 848,
+            "y": 134,
+            "w": 356,
+            "h": 146
+          },
+          "baked_panel": false,
+          "bake_reason": null,
+          "box_style": {
+            "fill": {
+              "hex": "#7C3AED",
+              "alpha": 0.2
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#A78BFA",
+              "alpha": 0.5
+            },
+            "radius_px": 14,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s02/kpi-margin/label-1",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 873,
+                "y": 155,
+                "w": 306,
+                "h": 17
+              },
+              "text": "软件订阅毛利率",
+              "lines": [
+                "软件订阅毛利率"
+              ],
+              "line_count": 1,
+              "measured_text_w": 91,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 13,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#C4B5FD",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 16.25,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s02/kpi-margin/kpi-2",
+              "kind": "text",
+              "role": "kpi",
+              "bbox": {
+                "x": 873,
+                "y": 180,
+                "w": 306,
+                "h": 50.59
+              },
+              "text": "81.5%",
+              "lines": [
+                "81.5%"
+              ],
+              "line_count": 1,
+              "measured_text_w": 141.08,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 46,
+                "font_weight": 800,
+                "italic": false,
+                "color": "#38BDF8",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 50.6,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s02/kpi-margin/body-3",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 873,
+                "y": 236.59,
+                "w": 306,
+                "h": 17
+              },
+              "text": "LTV / CAC = 5.4x，回本周期 9 个月",
+              "lines": [
+                "LTV / CAC = 5.4x，回本周期 9 个月"
+              ],
+              "line_count": 1,
+              "measured_text_w": 210.66,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 13,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#CBD5E1",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 16.25,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s02/arr-growth-chart",
+          "kind": "chart",
+          "role": "chart",
+          "bbox": {
+            "x": 76,
+            "y": 306,
+            "w": 700,
+            "h": 342
+          },
+          "chart_type": "column",
+          "title": "季度 ARR 增长曲线（单位：百万美元）",
+          "categories": [
+            "25Q1",
+            "25Q2",
+            "25Q3",
+            "25Q4",
+            "26Q1"
+          ],
+          "series": [
+            {
+              "name": "新签 ARR",
+              "values": [
+                0.4,
+                0.6,
+                0.8,
+                1.1,
+                1.3
+              ],
+              "color": "#8B5CF6"
+            },
+            {
+              "name": "累计 ARR",
+              "values": [
+                0.9,
+                1.5,
+                2.3,
+                3.2,
+                4.2
+              ],
+              "color": "#38BDF8"
+            }
+          ],
+          "style": {
+            "text_color": "#E2E8F0",
+            "font_family": "Microsoft YaHei"
+          }
+        },
+        {
+          "id": "s02/funding-ask",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 804,
+            "y": 306,
+            "w": 400,
+            "h": 342
+          },
+          "baked_panel": true,
+          "bake_reason": "backdrop-filter",
+          "box_style": {
+            "fill": {
+              "hex": "#FFFFFF",
+              "alpha": 0.07
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#38BDF8",
+              "alpha": 0.3
+            },
+            "radius_px": 14,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s02/funding-ask/label-1",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 833,
+                "y": 333,
+                "w": 342,
+                "h": 17
+              },
+              "text": "本轮融资计划 · SERIES A",
+              "lines": [
+                "本轮融资计划 · SERIES A"
+              ],
+              "line_count": 1,
+              "measured_text_w": 149.06,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 13,
+                "font_weight": 700,
+                "italic": false,
+                "color": "#38BDF8",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 16.25,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s02/funding-ask/subtitle-2",
+              "kind": "text",
+              "role": "subtitle",
+              "bbox": {
+                "x": 833,
+                "y": 360,
+                "w": 342,
+                "h": 31
+              },
+              "text": "拟融资 $12M（18 个月跑道）",
+              "lines": [
+                "拟融资 $12M（18 个月跑道）"
+              ],
+              "line_count": 1,
+              "measured_text_w": 328.98,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 24,
+                "font_weight": 800,
+                "italic": false,
+                "color": "#FFFFFF",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 30,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s02/funding-ask/body-3",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 833,
+                "y": 407,
+                "w": 342,
+                "h": 46.19
+              },
+              "text": "• 50% 核心研发：多智能体工作流引擎与私有化部署能力建设",
+              "lines": [
+                "• 50% 核心研发：多智能体工作流引擎与私有化部署能力建设"
+              ],
+              "line_count": 2,
+              "measured_text_w": 337.31,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 14,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#E2E8F0",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 23.1,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s02/funding-ask/body-4",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 833,
+                "y": 465.19,
+                "w": 342,
+                "h": 46.19
+              },
+              "text": "• 35% 商业化扩张：组建华东/北美直销团队与渠道生态伙伴",
+              "lines": [
+                "• 35% 商业化扩张：组建华东/北美直销团队与渠道生态伙伴"
+              ],
+              "line_count": 2,
+              "measured_text_w": 329.3,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 14,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#E2E8F0",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 23.1,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s02/funding-ask/body-5",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 833,
+                "y": 523.38,
+                "w": 342,
+                "h": 46.19
+              },
+              "text": "• 15% 算力与合规：ISO27001 / SOC2 Type II 安全认证",
+              "lines": [
+                "• 15% 算力与合规：ISO27001 / SOC2 Type II 安全认证"
+              ],
+              "line_count": 2,
+              "measured_text_w": 337.45,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 14,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#E2E8F0",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 23.1,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s02/footer",
+          "kind": "text",
+          "role": "footer",
+          "bbox": {
+            "x": 924,
+            "y": 672,
+            "w": 280,
+            "h": 16
+          },
+          "text": "Genre Benchmark · 融资 BP（Pitch）",
+          "lines": [
+            "Genre Benchmark · 融资 BP（Pitch）"
+          ],
+          "line_count": 1,
+          "measured_text_w": 206.69,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 12,
+            "font_weight": 400,
+            "italic": false,
+            "color": "#94A3B8",
+            "alpha": 1,
+            "align": "right",
+            "letter_spacing_px": 0,
+            "line_height_px": 15,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "page": 3,
+      "source_html": "03_report.html",
+      "source_sha256": "92e2174816c2ba4691663fc4b7f8a74388eb3e4ae4fa581d2206bf8d2f285fff",
+      "ref_image": "ref/ref_03.png",
+      "background": {
+        "path": "backgrounds/bg_99b0d14b6d9c.jpg",
+        "sha256": "99b0d14b6d9c867e31528a13ea9ee85f72ce27bd818d86313928eb0297b5ffca",
+        "size_kb": 28.4,
+        "width": 1920,
+        "height": 1080,
+        "format": "jpeg"
+      },
+      "elements": [
+        {
+          "id": "s03/eyebrow",
+          "kind": "text",
+          "role": "eyebrow",
+          "bbox": {
+            "x": 68,
+            "y": 24,
+            "w": 407.88,
+            "h": 16
+          },
+          "text": "03 · QUARTERLY EXECUTIVE REVIEW · Q4 STATUS",
+          "lines": [
+            "03 · QUARTERLY EXECUTIVE REVIEW · Q4 STATUS"
+          ],
+          "line_count": 1,
+          "measured_text_w": 407.88,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 12,
+            "font_weight": 700,
+            "italic": false,
+            "color": "#93C5FD",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 2.5,
+            "line_height_px": 15,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s03/headline",
+          "kind": "text",
+          "role": "title",
+          "bbox": {
+            "x": 68,
+            "y": 50,
+            "w": 1144,
+            "h": 37
+          },
+          "text": "Q4 核心营收超额达成 108%，需优先解除交付排队与大客回款瓶颈",
+          "lines": [
+            "Q4 核心营收超额达成 108%，需优先解除交付排队与大客回款瓶颈"
+          ],
+          "line_count": 1,
+          "measured_text_w": 834.75,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 28,
+            "font_weight": 800,
+            "italic": false,
+            "color": "#FFFFFF",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 0,
+            "line_height_px": 35,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s03/kpi-rev",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 68,
+            "y": 136,
+            "w": 268,
+            "h": 112
+          },
+          "baked_panel": false,
+          "bake_reason": null,
+          "box_style": {
+            "fill": {
+              "hex": "#F8FAFC",
+              "alpha": 1
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#E2E8F0",
+              "alpha": 1
+            },
+            "radius_px": 10,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s03/kpi-rev/label-1",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 89,
+                "y": 153,
+                "w": 226,
+                "h": 17
+              },
+              "text": "Q4 确认营收",
+              "lines": [
+                "Q4 确认营收"
+              ],
+              "line_count": 1,
+              "measured_text_w": 74.08,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 13,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#64748B",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 16.25,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s03/kpi-rev/kpi-2",
+              "kind": "text",
+              "role": "kpi",
+              "bbox": {
+                "x": 89,
+                "y": 176,
+                "w": 226,
+                "h": 39.59
+              },
+              "text": "¥6,840万",
+              "lines": [
+                "¥6,840万"
+              ],
+              "line_count": 1,
+              "measured_text_w": 157.3,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 36,
+                "font_weight": 800,
+                "italic": false,
+                "color": "#0F2744",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 39.6,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s03/kpi-rev/label-3",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 89,
+                "y": 221.59,
+                "w": 226,
+                "h": 16
+              },
+              "text": "目标达成率 108.2% ▲",
+              "lines": [
+                "目标达成率 108.2% ▲"
+              ],
+              "line_count": 1,
+              "measured_text_w": 123.23,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 12,
+                "font_weight": 600,
+                "italic": false,
+                "color": "#059669",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 15,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s03/kpi-sla",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 360,
+            "y": 136,
+            "w": 268,
+            "h": 112
+          },
+          "baked_panel": false,
+          "bake_reason": null,
+          "box_style": {
+            "fill": {
+              "hex": "#F8FAFC",
+              "alpha": 1
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#E2E8F0",
+              "alpha": 1
+            },
+            "radius_px": 10,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s03/kpi-sla/label-1",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 381,
+                "y": 153,
+                "w": 226,
+                "h": 17
+              },
+              "text": "核心系统可用性",
+              "lines": [
+                "核心系统可用性"
+              ],
+              "line_count": 1,
+              "measured_text_w": 91,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 13,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#64748B",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 16.25,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s03/kpi-sla/kpi-2",
+              "kind": "text",
+              "role": "kpi",
+              "bbox": {
+                "x": 381,
+                "y": 176,
+                "w": 226,
+                "h": 39.59
+              },
+              "text": "99.97%",
+              "lines": [
+                "99.97%"
+              ],
+              "line_count": 1,
+              "measured_text_w": 132.61,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 36,
+                "font_weight": 800,
+                "italic": false,
+                "color": "#0F2744",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 39.6,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s03/kpi-sla/label-3",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 381,
+                "y": 221.59,
+                "w": 226,
+                "h": 17
+              },
+              "text": "全年零 P0 故障 ✓",
+              "lines": [
+                "全年零 P0 故障 ✓"
+              ],
+              "line_count": 1,
+              "measured_text_w": 94.69,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 12,
+                "font_weight": 600,
+                "italic": false,
+                "color": "#059669",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 15,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s03/kpi-cost",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 652,
+            "y": 136,
+            "w": 268,
+            "h": 112
+          },
+          "baked_panel": false,
+          "bake_reason": null,
+          "box_style": {
+            "fill": {
+              "hex": "#F8FAFC",
+              "alpha": 1
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#E2E8F0",
+              "alpha": 1
+            },
+            "radius_px": 10,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s03/kpi-cost/label-1",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 673,
+                "y": 153,
+                "w": 226,
+                "h": 17
+              },
+              "text": "单客交付人天",
+              "lines": [
+                "单客交付人天"
+              ],
+              "line_count": 1,
+              "measured_text_w": 78,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 13,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#64748B",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 16.25,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s03/kpi-cost/kpi-2",
+              "kind": "text",
+              "role": "kpi",
+              "bbox": {
+                "x": 673,
+                "y": 176,
+                "w": 226,
+                "h": 39.59
+              },
+              "text": "4.2 天",
+              "lines": [
+                "4.2 天"
+              ],
+              "line_count": 1,
+              "measured_text_w": 101.42,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 36,
+                "font_weight": 800,
+                "italic": false,
+                "color": "#0F2744",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 39.6,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s03/kpi-cost/label-3",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 673,
+                "y": 221.59,
+                "w": 226,
+                "h": 16
+              },
+              "text": "环比压降 31% ▲",
+              "lines": [
+                "环比压降 31% ▲"
+              ],
+              "line_count": 1,
+              "measured_text_w": 93,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 12,
+                "font_weight": 600,
+                "italic": false,
+                "color": "#059669",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 15,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s03/kpi-risk",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 944,
+            "y": 136,
+            "w": 268,
+            "h": 112
+          },
+          "baked_panel": false,
+          "bake_reason": null,
+          "box_style": {
+            "fill": {
+              "hex": "#FEF2F2",
+              "alpha": 1
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#FECACA",
+              "alpha": 1
+            },
+            "radius_px": 10,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s03/kpi-risk/label-1",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 965,
+                "y": 153,
+                "w": 226,
+                "h": 17
+              },
+              "text": "超期未回款占比",
+              "lines": [
+                "超期未回款占比"
+              ],
+              "line_count": 1,
+              "measured_text_w": 91,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 13,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#64748B",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 16.25,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s03/kpi-risk/kpi-2",
+              "kind": "text",
+              "role": "kpi",
+              "bbox": {
+                "x": 965,
+                "y": 176,
+                "w": 226,
+                "h": 39.59
+              },
+              "text": "14.6%",
+              "lines": [
+                "14.6%"
+              ],
+              "line_count": 1,
+              "measured_text_w": 110.42,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 36,
+                "font_weight": 800,
+                "italic": false,
+                "color": "#DC2626",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 39.6,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s03/kpi-risk/label-3",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 965,
+                "y": 221.59,
+                "w": 226,
+                "h": 16
+              },
+              "text": "超红线 +4.6pct 需督办",
+              "lines": [
+                "超红线 +4.6pct 需督办"
+              ],
+              "line_count": 1,
+              "measured_text_w": 125.67,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 12,
+                "font_weight": 600,
+                "italic": false,
+                "color": "#B91C1C",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 15,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s03/sec-title",
+          "kind": "text",
+          "role": "subtitle",
+          "bbox": {
+            "x": 68,
+            "y": 274,
+            "w": 600,
+            "h": 21
+          },
+          "text": "重点专项进度与 Q1 行动项（责任人到岗）",
+          "lines": [
+            "重点专项进度与 Q1 行动项（责任人到岗）"
+          ],
+          "line_count": 1,
+          "measured_text_w": 304.5,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 16,
+            "font_weight": 700,
+            "italic": false,
+            "color": "#0F2744",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 0,
+            "line_height_px": 20,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s03/okr-table",
+          "kind": "table",
+          "role": "table",
+          "bbox": {
+            "x": 68,
+            "y": 310,
+            "w": 1144,
+            "h": 227
+          },
+          "col_widths_px": [
+            240,
+            130,
+            454,
+            180,
+            140
+          ],
+          "row_heights_px": [
+            43,
+            45.5,
+            46,
+            46,
+            46
+          ],
+          "rows": [
+            [
+              {
+                "text": "重点专项",
+                "is_header": true,
+                "fill": {
+                  "hex": "#0F2744",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 700,
+                  "italic": false,
+                  "color": "#FFFFFF",
+                  "alpha": 1,
+                  "align": "left",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 12,
+                    "right": 16,
+                    "bottom": 12,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "当前状态",
+                "is_header": true,
+                "fill": {
+                  "hex": "#0F2744",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 700,
+                  "italic": false,
+                  "color": "#FFFFFF",
+                  "alpha": 1,
+                  "align": "left",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 12,
+                    "right": 16,
+                    "bottom": 12,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "关键卡点与根因诊断",
+                "is_header": true,
+                "fill": {
+                  "hex": "#0F2744",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 700,
+                  "italic": false,
+                  "color": "#FFFFFF",
+                  "alpha": 1,
+                  "align": "left",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 12,
+                    "right": 16,
+                    "bottom": 12,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "Q1 纠偏动作",
+                "is_header": true,
+                "fill": {
+                  "hex": "#0F2744",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 700,
+                  "italic": false,
+                  "color": "#FFFFFF",
+                  "alpha": 1,
+                  "align": "left",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 12,
+                    "right": 16,
+                    "bottom": 12,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "截止节点",
+                "is_header": true,
+                "fill": {
+                  "hex": "#0F2744",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 700,
+                  "italic": false,
+                  "color": "#FFFFFF",
+                  "alpha": 1,
+                  "align": "left",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 12,
+                    "right": 16,
+                    "bottom": 12,
+                    "left": 16
+                  }
+                }
+              }
+            ],
+            [
+              {
+                "text": "华东大客户私有化交付",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 13,
+                    "right": 16,
+                    "bottom": 13,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "正常推进",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 13,
+                    "right": 16,
+                    "bottom": 13,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "首批 6 家已完成验收，剩余 2 家等待客户机房审批",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 13,
+                    "right": 16,
+                    "bottom": 13,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "交付团队驻场收口",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 13,
+                    "right": 16,
+                    "bottom": 13,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "01 月 20 日",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 13,
+                    "right": 16,
+                    "bottom": 13,
+                    "left": 16
+                  }
+                }
+              }
+            ],
+            [
+              {
+                "text": "自动化报价与合同审批",
+                "is_header": false,
+                "fill": {
+                  "hex": "#F8FAFC",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 13,
+                    "right": 16,
+                    "bottom": 13,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "提前上线",
+                "is_header": false,
+                "fill": {
+                  "hex": "#F8FAFC",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 13,
+                    "right": 16,
+                    "bottom": 13,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "审批时长由 3.5 天缩短至 6 小时，商机转化提升 12%",
+                "is_header": false,
+                "fill": {
+                  "hex": "#F8FAFC",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 13,
+                    "right": 16,
+                    "bottom": 13,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "全区域推广复用",
+                "is_header": false,
+                "fill": {
+                  "hex": "#F8FAFC",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 13,
+                    "right": 16,
+                    "bottom": 13,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "已完成",
+                "is_header": false,
+                "fill": {
+                  "hex": "#F8FAFC",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 13,
+                    "right": 16,
+                    "bottom": 13,
+                    "left": 16
+                  }
+                }
+              }
+            ],
+            [
+              {
+                "text": "KA 应收账款专项清理",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 13,
+                    "right": 16,
+                    "bottom": 13,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "红灯预警",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 13,
+                    "right": 16,
+                    "bottom": 13,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "3 笔超 90 天尾款卡在验收单补签与开票对账环节",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 13,
+                    "right": 16,
+                    "bottom": 13,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "销售+法务联合清收",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 13,
+                    "right": 16,
+                    "bottom": 13,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "01 月 15 日",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 13,
+                    "right": 16,
+                    "bottom": 13,
+                    "left": 16
+                  }
+                }
+              }
+            ],
+            [
+              {
+                "text": "渠道伙伴认证体系 2.0",
+                "is_header": false,
+                "fill": {
+                  "hex": "#F8FAFC",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 13,
+                    "right": 16,
+                    "bottom": 13,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "轻度延期",
+                "is_header": false,
+                "fill": {
+                  "hex": "#F8FAFC",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 13,
+                    "right": 16,
+                    "bottom": 13,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "实操考核题库缺 2 个行业案例，计划本周补齐",
+                "is_header": false,
+                "fill": {
+                  "hex": "#F8FAFC",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 13,
+                    "right": 16,
+                    "bottom": 13,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "产研协同补录样题",
+                "is_header": false,
+                "fill": {
+                  "hex": "#F8FAFC",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 13,
+                    "right": 16,
+                    "bottom": 13,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "01 月 28 日",
+                "is_header": false,
+                "fill": {
+                  "hex": "#F8FAFC",
+                  "alpha": 1
+                },
+                "border": {
+                  "hex": "#E2E8F0",
+                  "alpha": 1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 14,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#1E293B",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 17.5,
+                  "padding": {
+                    "top": 13,
+                    "right": 16,
+                    "bottom": 13,
+                    "left": 16
+                  }
+                }
+              }
+            ]
+          ]
+        },
+        {
+          "id": "s03/decision-ask",
+          "kind": "card",
+          "role": "banner",
+          "bbox": {
+            "x": 68,
+            "y": 584,
+            "w": 1144,
+            "h": 64
+          },
+          "baked_panel": false,
+          "bake_reason": null,
+          "box_style": {
+            "fill": {
+              "hex": "#EFF6FF",
+              "alpha": 1
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#BFDBFE",
+              "alpha": 1
+            },
+            "radius_px": 8,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s03/decision-ask/text",
+              "kind": "text",
+              "role": "banner",
+              "bbox": {
+                "x": 68,
+                "y": 584,
+                "w": 1144,
+                "h": 64
+              },
+              "text": "需管理层拍板：批准 Q1 增配 2 名交付实施工程师，并将回款完成率纳入销售团队 Q1 权重考核（30%）。",
+              "lines": [
+                "需管理层拍板：批准 Q1 增配 2 名交付实施工程师，并将回款完成率纳入销售团队 Q1 权重考核（30%）。"
+              ],
+              "line_count": 1,
+              "measured_text_w": 711.58,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 15,
+                "font_weight": 700,
+                "italic": false,
+                "color": "#1E3A8A",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 18.75,
+                "padding": {
+                  "top": 18,
+                  "right": 24,
+                  "bottom": 18,
+                  "left": 24
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s03/footer",
+          "kind": "text",
+          "role": "footer",
+          "bbox": {
+            "x": 932,
+            "y": 670,
+            "w": 280,
+            "h": 16
+          },
+          "text": "Genre Benchmark · 内部汇报（Report）",
+          "lines": [
+            "Genre Benchmark · 内部汇报（Report）"
+          ],
+          "line_count": 1,
+          "measured_text_w": 223.03,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 12,
+            "font_weight": 400,
+            "italic": false,
+            "color": "#64748B",
+            "alpha": 1,
+            "align": "right",
+            "letter_spacing_px": 0,
+            "line_height_px": 15,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "page": 4,
+      "source_html": "04_promo.html",
+      "source_sha256": "eb7993ae58c8d39bb8a086ac21258da31c37528207352b56c543a96ccfb39f2c",
+      "ref_image": "ref/ref_04.png",
+      "background": {
+        "path": "backgrounds/bg_1678a2938d8c.jpg",
+        "sha256": "1678a2938d8cd4d3b1daee19df895b7164f38394c2bab6d4f523593caa499ff6",
+        "size_kb": 64.7,
+        "width": 1920,
+        "height": 1080,
+        "format": "jpeg"
+      },
+      "elements": [
+        {
+          "id": "s04/launch-badge",
+          "kind": "card",
+          "role": "label",
+          "bbox": {
+            "x": 450,
+            "y": 64,
+            "w": 380,
+            "h": 34
+          },
+          "baked_panel": false,
+          "bake_reason": null,
+          "box_style": {
+            "fill": {
+              "hex": "#F97316",
+              "alpha": 0.18
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#FB923C",
+              "alpha": 0.45
+            },
+            "radius_px": 17,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s04/launch-badge/text",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 450,
+                "y": 64,
+                "w": 380,
+                "h": 34
+              },
+              "text": "NOVA ENGINE 4.0 · GLOBAL LAUNCH",
+              "lines": [
+                "NOVA ENGINE 4.0 · GLOBAL LAUNCH"
+              ],
+              "line_count": 1,
+              "measured_text_w": 308.67,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 13,
+                "font_weight": 700,
+                "italic": false,
+                "color": "#FDBA74",
+                "alpha": 1,
+                "align": "center",
+                "letter_spacing_px": 2,
+                "line_height_px": 16.25,
+                "padding": {
+                  "top": 7,
+                  "right": 18,
+                  "bottom": 7,
+                  "left": 18
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s04/hero-title",
+          "kind": "text",
+          "role": "title",
+          "bbox": {
+            "x": 100,
+            "y": 124,
+            "w": 1080,
+            "h": 147.19
+          },
+          "text": "把十小时的创作\n压缩进一次呼吸",
+          "lines": [
+            "把十小时的创作",
+            "压缩进一次呼吸"
+          ],
+          "line_count": 2,
+          "measured_text_w": 448,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 64,
+            "font_weight": 900,
+            "italic": false,
+            "color": "#FFFFFF",
+            "alpha": 1,
+            "align": "center",
+            "letter_spacing_px": 0,
+            "line_height_px": 73.6,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s04/hero-sub",
+          "kind": "text",
+          "role": "subtitle",
+          "bbox": {
+            "x": 170,
+            "y": 294,
+            "w": 940,
+            "h": 28.5
+          },
+          "text": "专为下一代创作者打造的实时空间渲染引擎，零插件开箱即用，让每一帧都直达影院级光影质感。",
+          "lines": [
+            "专为下一代创作者打造的实时空间渲染引擎，零插件开箱即用，让每一帧都直达影院级光影质感。"
+          ],
+          "line_count": 1,
+          "measured_text_w": 817,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 19,
+            "font_weight": 400,
+            "italic": false,
+            "color": "#E2E8F0",
+            "alpha": 1,
+            "align": "center",
+            "letter_spacing_px": 0,
+            "line_height_px": 28.5,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s04/feat-speed",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 76,
+            "y": 404,
+            "w": 356,
+            "h": 214
+          },
+          "baked_panel": true,
+          "bake_reason": "backdrop-filter",
+          "box_style": {
+            "fill": {
+              "hex": "#FFFFFF",
+              "alpha": 0.07
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#FFFFFF",
+              "alpha": 0.18
+            },
+            "radius_px": 18,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s04/feat-speed/kpi-1",
+              "kind": "text",
+              "role": "kpi",
+              "bbox": {
+                "x": 105,
+                "y": 431,
+                "w": 298,
+                "h": 44
+              },
+              "text": "120 fps",
+              "lines": [
+                "120 fps"
+              ],
+              "line_count": 1,
+              "measured_text_w": 148.52,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 40,
+                "font_weight": 900,
+                "italic": false,
+                "color": "#FB923C",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 44,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s04/feat-speed/subtitle-2",
+              "kind": "text",
+              "role": "subtitle",
+              "bbox": {
+                "x": 105,
+                "y": 485,
+                "w": 298,
+                "h": 24
+              },
+              "text": "实时全局光照",
+              "lines": [
+                "实时全局光照"
+              ],
+              "line_count": 1,
+              "measured_text_w": 108,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 18,
+                "font_weight": 700,
+                "italic": false,
+                "color": "#FFFFFF",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 22.5,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s04/feat-speed/body-3",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 105,
+                "y": 517,
+                "w": 298,
+                "h": 43.38
+              },
+              "text": "自研硬件光追管线，4K 视口拖拽零等待，所见即最终成片。",
+              "lines": [
+                "自研硬件光追管线，4K 视口拖拽零等待，所见即最终成片。"
+              ],
+              "line_count": 2,
+              "measured_text_w": 287.25,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 14,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#CBD5E1",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 21.7,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s04/feat-color",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 462,
+            "y": 404,
+            "w": 356,
+            "h": 214
+          },
+          "baked_panel": true,
+          "bake_reason": "backdrop-filter",
+          "box_style": {
+            "fill": {
+              "hex": "#FFFFFF",
+              "alpha": 0.07
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#FFFFFF",
+              "alpha": 0.18
+            },
+            "radius_px": 18,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s04/feat-color/kpi-1",
+              "kind": "text",
+              "role": "kpi",
+              "bbox": {
+                "x": 491,
+                "y": 431,
+                "w": 298,
+                "h": 44
+              },
+              "text": "10-bit",
+              "lines": [
+                "10-bit"
+              ],
+              "line_count": 1,
+              "measured_text_w": 121.84,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 40,
+                "font_weight": 900,
+                "italic": false,
+                "color": "#F472B6",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 44,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s04/feat-color/subtitle-2",
+              "kind": "text",
+              "role": "subtitle",
+              "bbox": {
+                "x": 491,
+                "y": 485,
+                "w": 298,
+                "h": 24
+              },
+              "text": "广色域电影调色",
+              "lines": [
+                "广色域电影调色"
+              ],
+              "line_count": 1,
+              "measured_text_w": 126,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 18,
+                "font_weight": 700,
+                "italic": false,
+                "color": "#FFFFFF",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 22.5,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s04/feat-color/body-3",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 491,
+                "y": 517,
+                "w": 298,
+                "h": 43.38
+              },
+              "text": "内置 ACEScg 色彩科学，一键匹配主流摄影机 LOG 曲线。",
+              "lines": [
+                "内置 ACEScg 色彩科学，一键匹配主流摄影机 LOG 曲线。"
+              ],
+              "line_count": 2,
+              "measured_text_w": 283.06,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 14,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#CBD5E1",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 21.7,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s04/feat-sync",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 848,
+            "y": 404,
+            "w": 356,
+            "h": 214
+          },
+          "baked_panel": true,
+          "bake_reason": "backdrop-filter",
+          "box_style": {
+            "fill": {
+              "hex": "#FFFFFF",
+              "alpha": 0.07
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#FFFFFF",
+              "alpha": 0.18
+            },
+            "radius_px": 18,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s04/feat-sync/kpi-1",
+              "kind": "text",
+              "role": "kpi",
+              "bbox": {
+                "x": 877,
+                "y": 431,
+                "w": 298,
+                "h": 44
+              },
+              "text": "0.3 s",
+              "lines": [
+                "0.3 s"
+              ],
+              "line_count": 1,
+              "measured_text_w": 92.42,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 40,
+                "font_weight": 900,
+                "italic": false,
+                "color": "#60A5FA",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 44,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s04/feat-sync/subtitle-2",
+              "kind": "text",
+              "role": "subtitle",
+              "bbox": {
+                "x": 877,
+                "y": 485,
+                "w": 298,
+                "h": 24
+              },
+              "text": "跨端云端协作",
+              "lines": [
+                "跨端云端协作"
+              ],
+              "line_count": 1,
+              "measured_text_w": 108,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 18,
+                "font_weight": 700,
+                "italic": false,
+                "color": "#FFFFFF",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 22.5,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s04/feat-sync/body-3",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 877,
+                "y": 517,
+                "w": 298,
+                "h": 43.38
+              },
+              "text": "增量场景同步协议，异地团队毫秒级共审同一套镜头资产。",
+              "lines": [
+                "增量场景同步协议，异地团队毫秒级共审同一套镜头资产。"
+              ],
+              "line_count": 2,
+              "measured_text_w": 294,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 14,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#CBD5E1",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 21.7,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s04/footer",
+          "kind": "text",
+          "role": "footer",
+          "bbox": {
+            "x": 924,
+            "y": 668,
+            "w": 280,
+            "h": 16
+          },
+          "text": "Genre Benchmark · 品牌宣传（Keynote）",
+          "lines": [
+            "Genre Benchmark · 品牌宣传（Keynote）"
+          ],
+          "line_count": 1,
+          "measured_text_w": 230.84,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 12,
+            "font_weight": 400,
+            "italic": false,
+            "color": "#94A3B8",
+            "alpha": 1,
+            "align": "right",
+            "letter_spacing_px": 0,
+            "line_height_px": 15,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "page": 5,
+      "source_html": "05_commercial.html",
+      "source_sha256": "5d647c8cadd3d5393a303da394518f68c54b9328b9fb487aa16c246cddf556ad",
+      "ref_image": "ref/ref_05.png",
+      "background": {
+        "path": "backgrounds/bg_49af8d5a82f8.jpg",
+        "sha256": "49af8d5a82f8ee92bb685ee3a6a02794f3d40638e7d9d44d4b2004192ca7b044",
+        "size_kb": 34.2,
+        "width": 1920,
+        "height": 1080,
+        "format": "jpeg"
+      },
+      "elements": [
+        {
+          "id": "s05/eyebrow",
+          "kind": "text",
+          "role": "eyebrow",
+          "bbox": {
+            "x": 128,
+            "y": 30,
+            "w": 485.59,
+            "h": 17
+          },
+          "text": "05 · COMMERCIAL STRATEGY · CHANNEL RESTRUCTURING",
+          "lines": [
+            "05 · COMMERCIAL STRATEGY · CHANNEL RESTRUCTURING"
+          ],
+          "line_count": 1,
+          "measured_text_w": 485.59,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 13,
+            "font_weight": 700,
+            "italic": false,
+            "color": "#B45309",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 2,
+            "line_height_px": 16.25,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s05/headline",
+          "kind": "text",
+          "role": "title",
+          "bbox": {
+            "x": 72,
+            "y": 58,
+            "w": 1136,
+            "h": 40
+          },
+          "text": "从纯经销转向“直营标杆 + 区域合伙”双轮模式，三年净利预计翻番",
+          "lines": [
+            "从纯经销转向“直营标杆 + 区域合伙”双轮模式，三年净利预计翻番"
+          ],
+          "line_count": 1,
+          "measured_text_w": 910.72,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 30,
+            "font_weight": 800,
+            "italic": false,
+            "color": "#1C1917",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 0,
+            "line_height_px": 37.5,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s05/strat-current",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 72,
+            "y": 126,
+            "w": 552,
+            "h": 344
+          },
+          "baked_panel": false,
+          "bake_reason": null,
+          "box_style": {
+            "fill": {
+              "hex": "#FFFFFF",
+              "alpha": 1
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#E7E5E4",
+              "alpha": 1
+            },
+            "radius_px": 12,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s05/strat-current/label-1",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 101,
+                "y": 153,
+                "w": 494,
+                "h": 17
+              },
+              "text": "现状路径 · 纯多级经销（面临增长天花板）",
+              "lines": [
+                "现状路径 · 纯多级经销（面临增长天花板）"
+              ],
+              "line_count": 1,
+              "measured_text_w": 247.47,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 13,
+                "font_weight": 700,
+                "italic": false,
+                "color": "#78716C",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 16.25,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s05/strat-current/subtitle-2",
+              "kind": "text",
+              "role": "subtitle",
+              "bbox": {
+                "x": 101,
+                "y": 180,
+                "w": 494,
+                "h": 29
+              },
+              "text": "价格体系失控，终端客户数据完全断层",
+              "lines": [
+                "价格体系失控，终端客户数据完全断层"
+              ],
+              "line_count": 1,
+              "measured_text_w": 374,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 22,
+                "font_weight": 800,
+                "italic": false,
+                "color": "#1C1917",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 27.5,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s05/strat-current/body-3",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 101,
+                "y": 225,
+                "w": 494,
+                "h": 49.5
+              },
+              "text": "1. 渠道加价链条长达 3 层，终端溢价被中间商吞噬，品牌净利率停留在 11%。",
+              "lines": [
+                "1. 渠道加价链条长达 3 层，终端溢价被中间商吞噬，品牌净利率停留在 11%。"
+              ],
+              "line_count": 2,
+              "measured_text_w": 469.53,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 15,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#44403C",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 24.75,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s05/strat-current/body-4",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 101,
+                "y": 286.5,
+                "w": 494,
+                "h": 49.5
+              },
+              "text": "2. 无法触达一线复购数据，新品上市冷启动周期长达 6 个月，库存周转慢。",
+              "lines": [
+                "2. 无法触达一线复购数据，新品上市冷启动周期长达 6 个月，库存周转慢。"
+              ],
+              "line_count": 2,
+              "measured_text_w": 469.53,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 15,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#44403C",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 24.75,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s05/strat-current/body-5",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 101,
+                "y": 348,
+                "w": 494,
+                "h": 24.75
+              },
+              "text": "3. 区域窜货频发，核心高价值门店缺乏标准化服务体验支撑。",
+              "lines": [
+                "3. 区域窜货频发，核心高价值门店缺乏标准化服务体验支撑。"
+              ],
+              "line_count": 1,
+              "measured_text_w": 406.86,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 15,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#44403C",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 24.75,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s05/strat-current/label-6",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 101,
+                "y": 386.75,
+                "w": 494,
+                "h": 20
+              },
+              "text": "当前单店年均产出：¥48 万 · 复购率 24%",
+              "lines": [
+                "当前单店年均产出：¥48 万 · 复购率 24%"
+              ],
+              "line_count": 1,
+              "measured_text_w": 279.69,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 15,
+                "font_weight": 700,
+                "italic": false,
+                "color": "#B45309",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 18.75,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s05/strat-target",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 656,
+            "y": 126,
+            "w": 552,
+            "h": 344
+          },
+          "baked_panel": false,
+          "bake_reason": null,
+          "box_style": {
+            "fill": {
+              "hex": "#1C1917",
+              "alpha": 1
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#44403C",
+              "alpha": 1
+            },
+            "radius_px": 12,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s05/strat-target/label-1",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 685,
+                "y": 153,
+                "w": 494,
+                "h": 17
+              },
+              "text": "推荐路径 · 直营样板 + 数字化合伙人（推荐）",
+              "lines": [
+                "推荐路径 · 直营样板 + 数字化合伙人（推荐）"
+              ],
+              "line_count": 1,
+              "measured_text_w": 265.11,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 13,
+                "font_weight": 700,
+                "italic": false,
+                "color": "#F59E0B",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 16.25,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s05/strat-target/subtitle-2",
+              "kind": "text",
+              "role": "subtitle",
+              "bbox": {
+                "x": 685,
+                "y": 180,
+                "w": 494,
+                "h": 29
+              },
+              "text": "直控核心城市定价权，以数字化系统赋能区域扩张",
+              "lines": [
+                "直控核心城市定价权，以数字化系统赋能区域扩张"
+              ],
+              "line_count": 1,
+              "measured_text_w": 484,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 22,
+                "font_weight": 800,
+                "italic": false,
+                "color": "#FFFFFF",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 27.5,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s05/strat-target/body-3",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 685,
+                "y": 225,
+                "w": 494,
+                "h": 24.75
+              },
+              "text": "1. 一线城市自建 12 家标杆旗舰店，锚定高端心智与统一零售价盘。",
+              "lines": [
+                "1. 一线城市自建 12 家标杆旗舰店，锚定高端心智与统一零售价盘。"
+              ],
+              "line_count": 1,
+              "measured_text_w": 448.33,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 15,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#E7E5E4",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 24.75,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s05/strat-target/body-4",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 685,
+                "y": 261.75,
+                "w": 494,
+                "h": 49.5
+              },
+              "text": "2. 二三线全面推行单层合伙人制，统仓统配 + 会员私域全量回流总部中台。",
+              "lines": [
+                "2. 二三线全面推行单层合伙人制，统仓统配 + 会员私域全量回流总部中台。"
+              ],
+              "line_count": 2,
+              "measured_text_w": 471.86,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 15,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#E7E5E4",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 24.75,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s05/strat-target/body-5",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 685,
+                "y": 323.25,
+                "w": 494,
+                "h": 24.75
+              },
+              "text": "3. 供应链按周动态补货，滞销 SKU 淘汰周期由季度压缩至 14 天。",
+              "lines": [
+                "3. 供应链按周动态补货，滞销 SKU 淘汰周期由季度压缩至 14 天。"
+              ],
+              "line_count": 1,
+              "measured_text_w": 441.58,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 15,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#E7E5E4",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 24.75,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s05/strat-target/label-6",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 685,
+                "y": 362,
+                "w": 494,
+                "h": 20
+              },
+              "text": "目标单店年均产出：¥92 万 · 复购率 46%",
+              "lines": [
+                "目标单店年均产出：¥92 万 · 复购率 46%"
+              ],
+              "line_count": 1,
+              "measured_text_w": 279.69,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 15,
+                "font_weight": 700,
+                "italic": false,
+                "color": "#FBBF24",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 18.75,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s05/roi-capex",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 72,
+            "y": 496,
+            "w": 358,
+            "h": 138
+          },
+          "baked_panel": false,
+          "bake_reason": null,
+          "box_style": {
+            "fill": {
+              "hex": "#FFFFFF",
+              "alpha": 1
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#D6D3D1",
+              "alpha": 1
+            },
+            "radius_px": 10,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s05/roi-capex/label-1",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 95,
+                "y": 515,
+                "w": 312,
+                "h": 17
+              },
+              "text": "首年转型资本投入",
+              "lines": [
+                "首年转型资本投入"
+              ],
+              "line_count": 1,
+              "measured_text_w": 104,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 13,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#78716C",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 16.25,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s05/roi-capex/kpi-2",
+              "kind": "text",
+              "role": "kpi",
+              "bbox": {
+                "x": 95,
+                "y": 538,
+                "w": 312,
+                "h": 41.8
+              },
+              "text": "¥1,800万",
+              "lines": [
+                "¥1,800万"
+              ],
+              "line_count": 1,
+              "measured_text_w": 166.03,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 38,
+                "font_weight": 800,
+                "italic": false,
+                "color": "#1C1917",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 41.8,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s05/roi-capex/body-3",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 95,
+                "y": 585.8,
+                "w": 312,
+                "h": 17
+              },
+              "text": "旗舰店改造 + 中台系统部署",
+              "lines": [
+                "旗舰店改造 + 中台系统部署"
+              ],
+              "line_count": 1,
+              "measured_text_w": 160.34,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 13,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#57534E",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 16.25,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s05/roi-payback",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 461,
+            "y": 496,
+            "w": 358,
+            "h": 138
+          },
+          "baked_panel": false,
+          "bake_reason": null,
+          "box_style": {
+            "fill": {
+              "hex": "#FFFFFF",
+              "alpha": 1
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#D6D3D1",
+              "alpha": 1
+            },
+            "radius_px": 10,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s05/roi-payback/label-1",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 484,
+                "y": 515,
+                "w": 312,
+                "h": 17
+              },
+              "text": "单店静态回本周期",
+              "lines": [
+                "单店静态回本周期"
+              ],
+              "line_count": 1,
+              "measured_text_w": 104,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 13,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#78716C",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 16.25,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s05/roi-payback/kpi-2",
+              "kind": "text",
+              "role": "kpi",
+              "bbox": {
+                "x": 484,
+                "y": 538,
+                "w": 312,
+                "h": 41.8
+              },
+              "text": "11 个月",
+              "lines": [
+                "11 个月"
+              ],
+              "line_count": 1,
+              "measured_text_w": 134.19,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 38,
+                "font_weight": 800,
+                "italic": false,
+                "color": "#1C1917",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 41.8,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s05/roi-payback/body-3",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 484,
+                "y": 585.8,
+                "w": 312,
+                "h": 17
+              },
+              "text": "较原经销补贴模式快 5 个月",
+              "lines": [
+                "较原经销补贴模式快 5 个月"
+              ],
+              "line_count": 1,
+              "measured_text_w": 158.33,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 13,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#57534E",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 16.25,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s05/roi-npv",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 850,
+            "y": 496,
+            "w": 358,
+            "h": 138
+          },
+          "baked_panel": false,
+          "bake_reason": null,
+          "box_style": {
+            "fill": {
+              "hex": "#FEF3C7",
+              "alpha": 1
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#F59E0B",
+              "alpha": 1
+            },
+            "radius_px": 10,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s05/roi-npv/label-1",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 873,
+                "y": 515,
+                "w": 312,
+                "h": 17
+              },
+              "text": "三年累计增量净利",
+              "lines": [
+                "三年累计增量净利"
+              ],
+              "line_count": 1,
+              "measured_text_w": 104,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 13,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#78716C",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 16.25,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s05/roi-npv/kpi-2",
+              "kind": "text",
+              "role": "kpi",
+              "bbox": {
+                "x": 873,
+                "y": 538,
+                "w": 312,
+                "h": 41.8
+              },
+              "text": "+¥1.15亿",
+              "lines": [
+                "+¥1.15亿"
+              ],
+              "line_count": 1,
+              "measured_text_w": 171.53,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 38,
+                "font_weight": 800,
+                "italic": false,
+                "color": "#92400E",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 41.8,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s05/roi-npv/body-3",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 873,
+                "y": 585.8,
+                "w": 312,
+                "h": 17
+              },
+              "text": "综合净利率由 11% 提升至 21%",
+              "lines": [
+                "综合净利率由 11% 提升至 21%"
+              ],
+              "line_count": 1,
+              "measured_text_w": 182.17,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 13,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#57534E",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 16.25,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s05/footer",
+          "kind": "text",
+          "role": "footer",
+          "bbox": {
+            "x": 928,
+            "y": 668,
+            "w": 280,
+            "h": 16
+          },
+          "text": "Genre Benchmark · 商业咨询（Commercial）",
+          "lines": [
+            "Genre Benchmark · 商业咨询（Commercial）"
+          ],
+          "line_count": 1,
+          "measured_text_w": 252.42,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 12,
+            "font_weight": 400,
+            "italic": false,
+            "color": "#78716C",
+            "alpha": 1,
+            "align": "right",
+            "letter_spacing_px": 0,
+            "line_height_px": 15,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "page": 6,
+      "source_html": "06_tech.html",
+      "source_sha256": "2ee87da93670d1431d5dbc17f4ec80e315f3e9c025da73d5ea6106ec3fa8dd73",
+      "ref_image": "ref/ref_06.png",
+      "background": {
+        "path": "backgrounds/bg_54b5a1b820b8.jpg",
+        "sha256": "54b5a1b820b8a283280dc2ca4df1ec8c604f5d00e2f50d076d02eb4f5bcc64fb",
+        "size_kb": 103.0,
+        "width": 1920,
+        "height": 1080,
+        "format": "jpeg"
+      },
+      "elements": [
+        {
+          "id": "s06/eyebrow",
+          "kind": "text",
+          "role": "eyebrow",
+          "bbox": {
+            "x": 72,
+            "y": 34,
+            "w": 488.31,
+            "h": 17
+          },
+          "text": "06 · TECHNICAL ARCHITECTURE · ZERO-COPY GATEWAY",
+          "lines": [
+            "06 · TECHNICAL ARCHITECTURE · ZERO-COPY GATEWAY"
+          ],
+          "line_count": 1,
+          "measured_text_w": 488.31,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 13,
+            "font_weight": 700,
+            "italic": false,
+            "color": "#22D3EE",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 2.5,
+            "line_height_px": 16.25,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s06/headline",
+          "kind": "text",
+          "role": "title",
+          "bbox": {
+            "x": 72,
+            "y": 60,
+            "w": 1136,
+            "h": 42
+          },
+          "text": "Rust 零拷贝推理网关：P99 尾延迟压降 68%，单核吞吐达 18K RPS",
+          "lines": [
+            "Rust 零拷贝推理网关：P99 尾延迟压降 68%，单核吞吐达 18K RPS"
+          ],
+          "line_count": 1,
+          "measured_text_w": 981.81,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 32,
+            "font_weight": 800,
+            "italic": false,
+            "color": "#F8FAFC",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 0,
+            "line_height_px": 40,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s06/diag-title",
+          "kind": "text",
+          "role": "subtitle",
+          "bbox": {
+            "x": 96,
+            "y": 146,
+            "w": 500,
+            "h": 20
+          },
+          "text": "核心数据面流水线（SVG 矢量图示轨）",
+          "lines": [
+            "核心数据面流水线（SVG 矢量图示轨）"
+          ],
+          "line_count": 1,
+          "measured_text_w": 260.39,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 15,
+            "font_weight": 700,
+            "italic": false,
+            "color": "#22D3EE",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 0,
+            "line_height_px": 18.75,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s06/gateway-diagram",
+          "kind": "diagram",
+          "role": "diagram",
+          "bbox": {
+            "x": 92,
+            "y": 184,
+            "w": 512,
+            "h": 438
+          },
+          "svg_markup": "<svg class=\"arch-svg\" data-ppt=\"diagram\" data-ppt-name=\"gateway-diagram\" viewBox=\"0 0 512 438\" xmlns=\"http://www.w3.org/2000/svg\">\n    <defs>\n      <marker id=\"arr\" viewBox=\"0 0 10 10\" refX=\"8\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto-start-reverse\">\n        <path d=\"M 0 1 L 10 5 L 0 9 z\" fill=\"#22D3EE\"></path>\n      </marker>\n    </defs>\n    <!-- Layer 1 -->\n    <rect x=\"26\" y=\"16\" width=\"460\" height=\"68\" rx=\"10\" fill=\"#1E293B\" stroke=\"#38BDF8\" stroke-width=\"1.5\"></rect>\n    <text x=\"256\" y=\"45\" fill=\"#F8FAFC\" font-size=\"15\" font-weight=\"bold\" text-anchor=\"middle\">Edge Ingress (QUIC / HTTP3 + TLS 1.3)</text>\n    <text x=\"256\" y=\"67\" fill=\"#94A3B8\" font-size=\"12\" text-anchor=\"middle\">io_uring 异步收包 · 零分配路由匹配</text>\n    <line x1=\"256\" y1=\"84\" x2=\"256\" y2=\"118\" stroke=\"#22D3EE\" stroke-width=\"2\" marker-end=\"url(#arr)\"></line>\n    <!-- Layer 2 -->\n    <rect x=\"26\" y=\"122\" width=\"460\" height=\"74\" rx=\"10\" fill=\"#164E63\" stroke=\"#22D3EE\" stroke-width=\"1.5\"></rect>\n    <text x=\"256\" y=\"152\" fill=\"#FFFFFF\" font-size=\"15\" font-weight=\"bold\" text-anchor=\"middle\">Prefix-Aware Router &amp; KV-Cache Scheduler</text>\n    <text x=\"256\" y=\"175\" fill=\"#CFFAFE\" font-size=\"12\" text-anchor=\"middle\">一致性哈希 + RadixTree 前缀亲和调度</text>\n    <line x1=\"140\" y1=\"196\" x2=\"140\" y2=\"232\" stroke=\"#22D3EE\" stroke-width=\"2\" marker-end=\"url(#arr)\"></line>\n    <line x1=\"372\" y1=\"196\" x2=\"372\" y2=\"232\" stroke=\"#22D3EE\" stroke-width=\"2\" marker-end=\"url(#arr)\"></line>\n    <!-- Layer 3 -->\n    <rect x=\"26\" y=\"236\" width=\"218\" height=\"72\" rx=\"10\" fill=\"#1E293B\" stroke=\"#34D399\" stroke-width=\"1.5\"></rect>\n    <text x=\"135\" y=\"266\" fill=\"#6EE7B7\" font-size=\"14\" font-weight=\"bold\" text-anchor=\"middle\">GPU Worker Pool A</text>\n    <text x=\"135\" y=\"288\" fill=\"#CBD5E1\" font-size=\"12\" text-anchor=\"middle\">Continuous Batching</text>\n    <rect x=\"268\" y=\"236\" width=\"218\" height=\"72\" rx=\"10\" fill=\"#1E293B\" stroke=\"#34D399\" stroke-width=\"1.5\"></rect>\n    <text x=\"377\" y=\"266\" fill=\"#6EE7B7\" font-size=\"14\" font-weight=\"bold\" text-anchor=\"middle\">GPU Worker Pool B</text>\n    <text x=\"377\" y=\"288\" fill=\"#CBD5E1\" font-size=\"12\" text-anchor=\"middle\">Speculative Decoding</text>\n    <line x1=\"140\" y1=\"308\" x2=\"210\" y2=\"346\" stroke=\"#22D3EE\" stroke-width=\"2\" marker-end=\"url(#arr)\"></line>\n    <line x1=\"372\" y1=\"308\" x2=\"302\" y2=\"346\" stroke=\"#22D3EE\" stroke-width=\"2\" marker-end=\"url(#arr)\"></line>\n    <!-- Layer 4 -->\n    <rect x=\"26\" y=\"350\" width=\"460\" height=\"68\" rx=\"10\" fill=\"#0F172A\" stroke=\"#818CF8\" stroke-width=\"1.5\"></rect>\n    <text x=\"256\" y=\"380\" fill=\"#C7D2FE\" font-size=\"15\" font-weight=\"bold\" text-anchor=\"middle\">OpenTelemetry RingBuffer + 熔断降级旁路</text>\n    <text x=\"256\" y=\"402\" fill=\"#94A3B8\" font-size=\"12\" text-anchor=\"middle\">无锁指标采集 &lt; 80ns · 异常实例 200ms 自动摘除</text>\n  </svg>",
+          "image_path": "diagrams/s06_s06_gateway-diagram.png"
+        },
+        {
+          "id": "s06/latency-chart",
+          "kind": "chart",
+          "role": "chart",
+          "bbox": {
+            "x": 652,
+            "y": 128,
+            "w": 556,
+            "h": 326
+          },
+          "chart_type": "bar",
+          "title": "网关转发层延迟对比（单位：ms，越低越好）",
+          "categories": [
+            "P50 延迟",
+            "P95 延迟",
+            "P99 延迟"
+          ],
+          "series": [
+            {
+              "name": "旧 Python 网关",
+              "values": [
+                14.2,
+                38.5,
+                84
+              ],
+              "color": "#64748B"
+            },
+            {
+              "name": "新 Rust 零拷贝网关",
+              "values": [
+                3.1,
+                11.4,
+                26.8
+              ],
+              "color": "#22D3EE"
+            }
+          ],
+          "style": {
+            "text_color": "#E2E8F0",
+            "font_family": "Microsoft YaHei"
+          }
+        },
+        {
+          "id": "s06/eng-rps",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 652,
+            "y": 478,
+            "w": 266,
+            "h": 166
+          },
+          "baked_panel": false,
+          "bake_reason": null,
+          "box_style": {
+            "fill": {
+              "hex": "#22D3EE",
+              "alpha": 0.09
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#22D3EE",
+              "alpha": 0.28
+            },
+            "radius_px": 12,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s06/eng-rps/label-1",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 673,
+                "y": 497,
+                "w": 224,
+                "h": 17
+              },
+              "text": "单核峰值吞吐",
+              "lines": [
+                "单核峰值吞吐"
+              ],
+              "line_count": 1,
+              "measured_text_w": 78,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 13,
+                "font_weight": 700,
+                "italic": false,
+                "color": "#67E8F9",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 16.25,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s06/eng-rps/kpi-2",
+              "kind": "text",
+              "role": "kpi",
+              "bbox": {
+                "x": 673,
+                "y": 522,
+                "w": 224,
+                "h": 39.59
+              },
+              "text": "18.4K",
+              "lines": [
+                "18.4K"
+              ],
+              "line_count": 1,
+              "measured_text_w": 101.84,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 36,
+                "font_weight": 800,
+                "italic": false,
+                "color": "#FFFFFF",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 39.6,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s06/eng-rps/body-3",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 673,
+                "y": 569.59,
+                "w": 224,
+                "h": 19.5
+              },
+              "text": "RSS 内存占用仅 42 MB，无 GC 抖动",
+              "lines": [
+                "RSS 内存占用仅 42 MB，无 GC 抖动"
+              ],
+              "line_count": 1,
+              "measured_text_w": 214.2,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 13,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#CBD5E1",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 19.5,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s06/eng-cache",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 942,
+            "y": 478,
+            "w": 266,
+            "h": 166
+          },
+          "baked_panel": false,
+          "bake_reason": null,
+          "box_style": {
+            "fill": {
+              "hex": "#10B981",
+              "alpha": 0.1
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#34D399",
+              "alpha": 0.3
+            },
+            "radius_px": 12,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s06/eng-cache/label-1",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 963,
+                "y": 497,
+                "w": 224,
+                "h": 17
+              },
+              "text": "KV 前缀命中率",
+              "lines": [
+                "KV 前缀命中率"
+              ],
+              "line_count": 1,
+              "measured_text_w": 87.19,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 13,
+                "font_weight": 700,
+                "italic": false,
+                "color": "#6EE7B7",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 16.25,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s06/eng-cache/kpi-2",
+              "kind": "text",
+              "role": "kpi",
+              "bbox": {
+                "x": 963,
+                "y": 522,
+                "w": 224,
+                "h": 39.59
+              },
+              "text": "76.5%",
+              "lines": [
+                "76.5%"
+              ],
+              "line_count": 1,
+              "measured_text_w": 110.42,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 36,
+                "font_weight": 800,
+                "italic": false,
+                "color": "#FFFFFF",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 39.6,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s06/eng-cache/body-3",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 963,
+                "y": 569.59,
+                "w": 224,
+                "h": 19.5
+              },
+              "text": "首 Token 延迟（TTFT）再降 41%",
+              "lines": [
+                "首 Token 延迟（TTFT）再降 41%"
+              ],
+              "line_count": 1,
+              "measured_text_w": 195.44,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 13,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#CBD5E1",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 19.5,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s06/footer",
+          "kind": "text",
+          "role": "footer",
+          "bbox": {
+            "x": 928,
+            "y": 670,
+            "w": 280,
+            "h": 16
+          },
+          "text": "Genre Benchmark · 技术架构（Tech）",
+          "lines": [
+            "Genre Benchmark · 技术架构（Tech）"
+          ],
+          "line_count": 1,
+          "measured_text_w": 209.78,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 12,
+            "font_weight": 400,
+            "italic": false,
+            "color": "#64748B",
+            "alpha": 1,
+            "align": "right",
+            "letter_spacing_px": 0,
+            "line_height_px": 15,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

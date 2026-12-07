@@ -1,0 +1,141 @@
+{
+  "tool": "pptx_package_guard",
+  "version": "2.0.0",
+  "status": "passed",
+  "problems": [],
+  "warnings": [
+    {
+      "code": "height_overflow_risk",
+      "page": 1,
+      "shape": "s01/headline",
+      "text": "AI Accelerator SoC Die Floorplan & Inter",
+      "reason": "estimated text height (67.3pt for 2 lines) exceeds box usable height (33.6pt)"
+    },
+    {
+      "code": "height_overflow_risk",
+      "page": 1,
+      "shape": "s01/subtitle",
+      "text": "A 4×4 tensor tile mesh links the shared ",
+      "reason": "estimated text height (29.3pt for 2 lines) exceeds box usable height (15.0pt)"
+    },
+    {
+      "code": "height_overflow_risk",
+      "page": 1,
+      "shape": "s01/footer",
+      "text": "Reference design · synthetic benchmark a",
+      "reason": "estimated text height (20.7pt for 2 lines) exceeds box usable height (10.5pt)"
+    },
+    {
+      "code": "height_overflow_risk",
+      "page": 2,
+      "shape": "s02/subtitle",
+      "text": "Synthetic scores compare visual fidelity",
+      "reason": "estimated text height (29.3pt for 2 lines) exceeds box usable height (15.0pt)"
+    },
+    {
+      "code": "height_overflow_risk",
+      "page": 2,
+      "shape": "s02/footer",
+      "text": "Illustrative scoring · bubble sizes are ",
+      "reason": "estimated text height (20.7pt for 2 lines) exceeds box usable height (10.5pt)"
+    }
+  ],
+  "metrics": {
+    "slides": 2,
+    "notes": 0,
+    "size": {
+      "cx": "12192000",
+      "cy": "6858000",
+      "type": "screen16x9"
+    },
+    "xml_parsed": 40,
+    "media_mb": 0.244,
+    "media_count": 5,
+    "fonts_used": [
+      "Microsoft YaHei"
+    ]
+  },
+  "missing_relationships": [],
+  "tiny_text_frames": [],
+  "media_files": [
+    {
+      "part": "ppt/media/image1.jpg",
+      "kb": 44.3,
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "part": "ppt/media/image2.png",
+      "kb": 63.8,
+      "width": 1116,
+      "height": 768
+    },
+    {
+      "part": "ppt/media/image3.jpg",
+      "kb": 36.4,
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "part": "ppt/media/image4.png",
+      "kb": 58.4,
+      "width": 1116,
+      "height": 768
+    },
+    {
+      "part": "ppt/media/image5.png",
+      "kb": 47.4,
+      "width": 642,
+      "height": 437
+    }
+  ],
+  "pages": [
+    {
+      "page": 1,
+      "part": "ppt/slides/slide1.xml",
+      "visual_fingerprint": "1d7a342d3312d29057b88cda0587c4773cff5b8fade707d4d698c2d2aef30775",
+      "sha256": "2d59bd9fc84146bdabff64cb0fb57bd735e1c993b4b2d2f83c2a07c32ae4598c",
+      "text_shapes": 10,
+      "tables": 0,
+      "images": 2,
+      "text_units": [
+        "HARDWARE / SYSTEM ARCHITECTURE",
+        "AI Accelerator SoC Die Floorplan & Interconnect",
+        "A 4×4 tensor tile mesh links the shared SRAM fabric, HBM stacks and host I/O.",
+        "MEMORY BANDWIDTH",
+        "4.8 TB/s",
+        "Aggregate HBM3e design target",
+        "PACKAGE POWER",
+        "285 W",
+        "Illustrative package design budget",
+        "Reference design · synthetic benchmark and telemetry",
+        "Benchmark index · baseline = 100",
+        "Baseline",
+        "Throughput",
+        "Efficiency",
+        "Reference SoC"
+      ],
+      "text": "HARDWARE / SYSTEM ARCHITECTURE AI Accelerator SoC Die Floorplan & Interconnect A 4×4 tensor tile mesh links the shared SRAM fabric, HBM stacks and host I/O. MEMORY BANDWIDTH 4.8 TB/s Aggregate HBM3e design target PACKAGE POWER 285 W Illustrative package design budget Reference design · synthetic benchmark and telemetry Benchmark index · baseline = 100 Baseline Throughput Efficiency Reference SoC"
+    },
+    {
+      "page": 2,
+      "part": "ppt/slides/slide2.xml",
+      "visual_fingerprint": "3ebc6b27711983037cfbf4dbaaf151ac578f6d4f797f6a940f9d76eb7f2a6f8d",
+      "sha256": "5a3c39662945f8d272e4bd146788cdf87ef884651210c12f70b69fcd7d8d4222",
+      "text_shapes": 8,
+      "tables": 0,
+      "images": 3,
+      "text_units": [
+        "STRATEGY / WORKFLOW COMPARISON",
+        "Competitive Landscape & Capability Radar",
+        "Synthetic scores compare visual fidelity, native editability and four operating capabilities.",
+        "FIDELITY AND EDITABILITY",
+        "Pure raster leads on fidelity. The hybrid scores highest for native editability.",
+        "Use the hybrid when presentation fidelity and editable handoff both matter.",
+        "Illustrative scoring · bubble sizes are synthetic adoption values"
+      ],
+      "text": "STRATEGY / WORKFLOW COMPARISON Competitive Landscape & Capability Radar Synthetic scores compare visual fidelity, native editability and four operating capabilities. FIDELITY AND EDITABILITY Pure raster leads on fidelity. The hybrid scores highest for native editability. Use the hybrid when presentation fidelity and editable handoff both matter. Illustrative scoring · bubble sizes are synthetic adoption values"
+    }
+  ],
+  "visual_review_required": true
+}

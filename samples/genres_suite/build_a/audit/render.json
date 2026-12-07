@@ -1,0 +1,20 @@
+{
+  "tool": "render_pptx",
+  "version": "2.0.0",
+  "status": "skipped",
+  "problems": [],
+  "warnings": [
+    {
+      "code": "no_renderer_available",
+      "details": [
+        "powerpoint_com unavailable: (-2147221164, '没有注册类', None, None)",
+        "libreoffice unavailable: soffice/libreoffice not found on PATH"
+      ]
+    }
+  ],
+  "metrics": {
+    "renderer": "none",
+    "smoke_only": true,
+    "slides_rendered": 0
+  }
+}

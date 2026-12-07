@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Genre 05 — 商业 / Commercial Strategy</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1280px; height: 720px; overflow: hidden;
+    font-family: "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    color: #1C1917; background: #FAF8F5;
+  }
+  .slide {
+    position: relative; width: 1280px; height: 720px;
+    background: linear-gradient(180deg, #FAF8F5 0%, #F3EFE8 100%);
+  }
+  .accent-line {
+    position: absolute; left: 72px; top: 38px; width: 44px; height: 4px;
+    background: #B45309;
+  }
+  .eyebrow {
+    position: absolute; left: 128px; top: 30px;
+    font-size: 13px; font-weight: 700; letter-spacing: 2px;
+    text-transform: uppercase; color: #B45309;
+  }
+  .headline {
+    position: absolute; left: 72px; top: 58px; width: 1136px;
+    font-size: 30px; font-weight: 800; color: #1C1917;
+  }
+  /* 50/50 Strategic Comparison Cards + Bottom ROI Comparison Bar */
+  .strat-card {
+    position: absolute; top: 126px; width: 552px; height: 344px;
+    border-radius: 12px; padding: 26px 28px;
+    background: #FFFFFF; border: 1px solid #E7E5E4;
+  }
+  .s-left { left: 72px; }
+  .s-right { left: 656px; background: #1C1917; border-color: #44403C; }
+  .s-tag { font-size: 13px; font-weight: 700; color: #78716C; margin-bottom: 10px; }
+  .s-right .s-tag { color: #F59E0B; }
+  .s-title { font-size: 22px; font-weight: 800; color: #1C1917; margin-bottom: 16px; }
+  .s-right .s-title { color: #FFFFFF; }
+  .s-p { font-size: 15px; line-height: 1.65; color: #44403C; margin-bottom: 12px; }
+  .s-right .s-p { color: #E7E5E4; }
+  .s-metric { font-size: 15px; font-weight: 700; color: #B45309; margin-top: 14px; }
+  .s-right .s-metric { color: #FBBF24; }
+
+  .roi-card {
+    position: absolute; top: 496px; width: 358px; height: 138px;
+    border-radius: 10px; padding: 18px 22px;
+    background: #FFFFFF; border: 1px solid #D6D3D1;
+  }
+  .r1 { left: 72px; } .r2 { left: 461px; } .r3 { left: 850px; background: #FEF3C7; border-color: #F59E0B; }
+  .rl { font-size: 13px; color: #78716C; margin-bottom: 6px; }
+  .rv { font-size: 38px; font-weight: 800; color: #1C1917; line-height: 1.1; }
+  .r3 .rv { color: #92400E; }
+  .rd { font-size: 13px; color: #57534E; margin-top: 6px; }
+
+  .footer {
+    position: absolute; right: 72px; top: 668px; width: 280px;
+    text-align: right; font-size: 12px; color: #78716C;
+  }
+</style>
+</head>
+<body>
+<div class="slide" data-ppt-slide="5">
+  <div class="accent-line" data-ppt="bake"></div>
+  <div class="eyebrow" data-ppt-role="eyebrow" data-ppt-name="eyebrow">05 · commercial strategy · channel restructuring</div>
+  <h1 class="headline" data-ppt-role="title" data-ppt-name="headline">从纯经销转向“直营标杆 + 区域合伙”双轮模式，三年净利预计翻番</h1>
+
+  <div class="strat-card s-left" data-ppt="card" data-ppt-name="strat-current">
+    <div class="s-tag" data-ppt-role="label">现状路径 · 纯多级经销（面临增长天花板）</div>
+    <div class="s-title" data-ppt-role="subtitle">价格体系失控，终端客户数据完全断层</div>
+    <div class="s-p" data-ppt-role="body">1. 渠道加价链条长达 3 层，终端溢价被中间商吞噬，品牌净利率停留在 11%。</div>
+    <div class="s-p" data-ppt-role="body">2. 无法触达一线复购数据，新品上市冷启动周期长达 6 个月，库存周转慢。</div>
+    <div class="s-p" data-ppt-role="body">3. 区域窜货频发，核心高价值门店缺乏标准化服务体验支撑。</div>
+    <div class="s-metric" data-ppt-role="label">当前单店年均产出：¥48 万 · 复购率 24%</div>
+  </div>
+
+  <div class="strat-card s-right" data-ppt="card" data-ppt-name="strat-target">
+    <div class="s-tag" data-ppt-role="label">推荐路径 · 直营样板 + 数字化合伙人（推荐）</div>
+    <div class="s-title" data-ppt-role="subtitle">直控核心城市定价权，以数字化系统赋能区域扩张</div>
+    <div class="s-p" data-ppt-role="body">1. 一线城市自建 12 家标杆旗舰店，锚定高端心智与统一零售价盘。</div>
+    <div class="s-p" data-ppt-role="body">2. 二三线全面推行单层合伙人制，统仓统配 + 会员私域全量回流总部中台。</div>
+    <div class="s-p" data-ppt-role="body">3. 供应链按周动态补货，滞销 SKU 淘汰周期由季度压缩至 14 天。</div>
+    <div class="s-metric" data-ppt-role="label">目标单店年均产出：¥92 万 · 复购率 46%</div>
+  </div>
+
+  <div class="roi-card r1" data-ppt="card" data-ppt-name="roi-capex">
+    <div class="rl" data-ppt-role="label">首年转型资本投入</div>
+    <div class="rv" data-ppt-role="kpi">¥1,800万</div>
+    <div class="rd" data-ppt-role="body">旗舰店改造 + 中台系统部署</div>
+  </div>
+  <div class="roi-card r2" data-ppt="card" data-ppt-name="roi-payback">
+    <div class="rl" data-ppt-role="label">单店静态回本周期</div>
+    <div class="rv" data-ppt-role="kpi">11 个月</div>
+    <div class="rd" data-ppt-role="body">较原经销补贴模式快 5 个月</div>
+  </div>
+  <div class="roi-card r3" data-ppt="card" data-ppt-name="roi-npv">
+    <div class="rl" data-ppt-role="label">三年累计增量净利</div>
+    <div class="rv" data-ppt-role="kpi">+¥1.15亿</div>
+    <div class="rd" data-ppt-role="body">综合净利率由 11% 提升至 21%</div>
+  </div>
+
+  <div class="footer" data-ppt-role="footer" data-ppt-name="footer">Genre Benchmark · 商业咨询（Commercial）</div>
+</div>
+</body>
+</html>

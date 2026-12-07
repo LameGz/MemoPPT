@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Genre 04 — 宣传 / Product Launch Keynote</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1280px; height: 720px; overflow: hidden;
+    font-family: "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    color: #FFFFFF; background: #050508;
+  }
+  .slide {
+    position: relative; width: 1280px; height: 720px;
+    background:
+      radial-gradient(circle 420px at 50% 34%, rgba(249, 115, 22, 0.34), transparent 65%),
+      radial-gradient(circle 340px at 78% 72%, rgba(236, 72, 153, 0.24), transparent 68%),
+      radial-gradient(circle 300px at 22% 70%, rgba(59, 130, 246, 0.22), transparent 68%),
+      linear-gradient(180deg, #07070C 0%, #0E0B14 100%);
+  }
+  .glow-ring {
+    position: absolute; left: 440px; top: 88px; width: 400px; height: 400px;
+    border-radius: 50%;
+    border: 1px solid rgba(251, 146, 60, 0.24);
+    box-shadow: 0 0 120px rgba(249, 115, 22, 0.22), inset 0 0 80px rgba(236, 72, 153, 0.14);
+  }
+  .badge {
+    position: absolute; left: 450px; top: 64px; width: 380px; height: 34px;
+    border-radius: 17px; padding: 7px 18px; text-align: center;
+    background: rgba(249, 115, 22, 0.18); border: 1px solid rgba(251, 146, 60, 0.45);
+    font-size: 13px; font-weight: 700; letter-spacing: 2px; color: #FDBA74;
+  }
+  .hero-title {
+    position: absolute; left: 100px; top: 124px; width: 1080px; text-align: center;
+    font-size: 64px; font-weight: 900; line-height: 1.15; color: #FFFFFF;
+  }
+  .hero-sub {
+    position: absolute; left: 170px; top: 294px; width: 940px; text-align: center;
+    font-size: 19px; line-height: 1.5; color: #E2E8F0;
+  }
+  /* 3-Column Glass Feature Bento Cards */
+  .feat {
+    position: absolute; top: 404px; width: 356px; height: 214px;
+    border-radius: 18px; padding: 26px 28px;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    backdrop-filter: blur(20px);
+    box-shadow: 0 20px 44px rgba(0, 0, 0, 0.45);
+  }
+  .f1 { left: 76px; } .f2 { left: 462px; } .f3 { left: 848px; }
+  .f-num { font-size: 40px; font-weight: 900; color: #FB923C; margin-bottom: 10px; line-height: 1.1; }
+  .f2 .f-num { color: #F472B6; }
+  .f3 .f-num { color: #60A5FA; }
+  .f-title { font-size: 18px; font-weight: 700; color: #FFFFFF; margin-bottom: 8px; }
+  .f-desc { font-size: 14px; line-height: 1.55; color: #CBD5E1; }
+  .footer {
+    position: absolute; right: 76px; top: 668px; width: 280px;
+    text-align: right; font-size: 12px; color: #94A3B8;
+  }
+</style>
+</head>
+<body>
+<div class="slide" data-ppt-slide="4">
+  <div class="glow-ring" data-ppt="bake"></div>
+
+  <div class="badge" data-ppt="card" data-ppt-role="label" data-ppt-name="launch-badge">NOVA ENGINE 4.0 · GLOBAL LAUNCH</div>
+  <h1 class="hero-title" data-ppt-role="title" data-ppt-name="hero-title">把十小时的创作<br>压缩进一次呼吸</h1>
+  <div class="hero-sub" data-ppt-role="subtitle" data-ppt-name="hero-sub">专为下一代创作者打造的实时空间渲染引擎，零插件开箱即用，让每一帧都直达影院级光影质感。</div>
+
+  <div class="feat f1" data-ppt="card" data-ppt-name="feat-speed">
+    <div class="f-num" data-ppt-role="kpi">120 fps</div>
+    <div class="f-title" data-ppt-role="subtitle">实时全局光照</div>
+    <div class="f-desc" data-ppt-role="body">自研硬件光追管线，4K 视口拖拽零等待，所见即最终成片。</div>
+  </div>
+  <div class="feat f2" data-ppt="card" data-ppt-name="feat-color">
+    <div class="f-num" data-ppt-role="kpi">10-bit</div>
+    <div class="f-title" data-ppt-role="subtitle">广色域电影调色</div>
+    <div class="f-desc" data-ppt-role="body">内置 ACEScg 色彩科学，一键匹配主流摄影机 LOG 曲线。</div>
+  </div>
+  <div class="feat f3" data-ppt="card" data-ppt-name="feat-sync">
+    <div class="f-num" data-ppt-role="kpi">0.3 s</div>
+    <div class="f-title" data-ppt-role="subtitle">跨端云端协作</div>
+    <div class="f-desc" data-ppt-role="body">增量场景同步协议，异地团队毫秒级共审同一套镜头资产。</div>
+  </div>
+
+  <div class="footer" data-ppt-role="footer" data-ppt-name="footer">Genre Benchmark · 品牌宣传（Keynote）</div>
+</div>
+</body>
+</html>

@@ -1,0 +1,46 @@
+{
+  "tool": "deck_lint",
+  "version": "2.0.0",
+  "status": "passed",
+  "problems": [],
+  "warnings": [
+    {
+      "code": "font_below_role_min",
+      "page": 1,
+      "element": "s01/subtitle",
+      "role": "subtitle",
+      "actual_pt": 12.75,
+      "min_pt": 14.0
+    },
+    {
+      "code": "font_below_role_min",
+      "page": 1,
+      "element": "s01/memory-bandwidth/kpi-2",
+      "role": "kpi",
+      "actual_pt": 25.5,
+      "min_pt": 28.0
+    },
+    {
+      "code": "font_below_role_min",
+      "page": 1,
+      "element": "s01/package-power/kpi-2",
+      "role": "kpi",
+      "actual_pt": 25.5,
+      "min_pt": 28.0
+    },
+    {
+      "code": "font_below_role_min",
+      "page": 2,
+      "element": "s02/subtitle",
+      "role": "subtitle",
+      "actual_pt": 12.75,
+      "min_pt": 14.0
+    }
+  ],
+  "metrics": {
+    "slides": 2,
+    "text_boxes_checked": 17,
+    "overlaps_found": 0,
+    "warnings_count": 4
+  }
+}

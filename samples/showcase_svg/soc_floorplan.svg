@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="744" height="512" viewBox="0 0 744 512" lang="en" role="img" aria-label="AI accelerator SoC floorplan and interconnect topology" font-family="Aptos, Arial, sans-serif" data-ppt="diagram" data-ppt-name="soc-floorplan">
+<rect x="0.5" y="0.5" width="743" height="511" rx="16" fill="#101c32" stroke="#29415d"/>
+<text x="23" y="31" font-size="15" fill="#51dfef" text-anchor="start" font-weight="700">PACKAGE FLOORPLAN</text>
+<text x="720" y="31" font-size="13" fill="#a5b8d0" text-anchor="end" font-weight="400">16 TILES  /  4 HBM STACKS</text>
+<rect x="23" y="51" width="698" height="406" rx="13" fill="#0c1528" stroke="#3e5574"/>
+<rect x="171" y="63" width="402" height="378" rx="10" fill="#101e35" stroke="#385879"/>
+<rect x="182" y="116" width="380" height="263" rx="15" fill="none" stroke="#ffcb79"/>
+<rect x="196" y="76" width="352" height="30" rx="5" fill="#25325a" stroke="#a9aaff"/>
+<text x="372" y="96" font-size="13" fill="#a9aaff" text-anchor="middle" font-weight="700">L2 SRAM FABRIC · 4 BANK GROUPS</text>
+<rect x="196" y="392" width="352" height="35" rx="5" fill="#23334e" stroke="#6d91bf"/>
+<text x="372" y="414" font-size="14" fill="#edf6ff" text-anchor="middle" font-weight="700">PCIe Gen6 / CXL HOST I/O</text>
+<path d="M238.0 106 L238.0 392" stroke="#51dfef" fill="none" stroke-opacity=".65" stroke-width="2"/>
+<path d="M327.0 106 L327.0 392" stroke="#51dfef" fill="none" stroke-opacity=".65" stroke-width="2"/>
+<path d="M416.0 106 L416.0 392" stroke="#51dfef" fill="none" stroke-opacity=".65" stroke-width="2"/>
+<path d="M505.0 106 L505.0 392" stroke="#51dfef" fill="none" stroke-opacity=".65" stroke-width="2"/>
+<path d="M158 157.0 L586 157.0" stroke="#51dfef" fill="none" stroke-opacity=".7" stroke-width="2"/>
+<path d="M158 217.0 L586 217.0" stroke="#51dfef" fill="none" stroke-opacity=".7" stroke-width="2"/>
+<path d="M158 277.0 L586 277.0" stroke="#51dfef" fill="none" stroke-opacity=".7" stroke-width="2"/>
+<path d="M158 337.0 L586 337.0" stroke="#51dfef" fill="none" stroke-opacity=".7" stroke-width="2"/>
+<rect x="201" y="135" width="74" height="44" rx="6" fill="#173654" stroke="#3b80a1"/>
+<rect x="208" y="143" width="3" height="27" rx="1" fill="#51dfef" stroke="none"/>
+<text x="219" y="153" font-size="12" fill="#edf6ff" text-anchor="start" font-weight="700">NPU 00</text>
+<text x="219" y="169" font-size="11" fill="#a5b8d0" text-anchor="start" font-weight="400">Tensor</text>
+<rect x="290" y="135" width="74" height="44" rx="6" fill="#173654" stroke="#3b80a1"/>
+<rect x="297" y="143" width="3" height="27" rx="1" fill="#51dfef" stroke="none"/>
+<text x="308" y="153" font-size="12" fill="#edf6ff" text-anchor="start" font-weight="700">NPU 01</text>
+<text x="308" y="169" font-size="11" fill="#a5b8d0" text-anchor="start" font-weight="400">Tensor</text>
+<rect x="379" y="135" width="74" height="44" rx="6" fill="#173654" stroke="#3b80a1"/>
+<rect x="386" y="143" width="3" height="27" rx="1" fill="#51dfef" stroke="none"/>
+<text x="397" y="153" font-size="12" fill="#edf6ff" text-anchor="start" font-weight="700">NPU 02</text>
+<text x="397" y="169" font-size="11" fill="#a5b8d0" text-anchor="start" font-weight="400">Tensor</text>
+<rect x="468" y="135" width="74" height="44" rx="6" fill="#173654" stroke="#3b80a1"/>
+<rect x="475" y="143" width="3" height="27" rx="1" fill="#51dfef" stroke="none"/>
+<text x="486" y="153" font-size="12" fill="#edf6ff" text-anchor="start" font-weight="700">NPU 03</text>
+<text x="486" y="169" font-size="11" fill="#a5b8d0" text-anchor="start" font-weight="400">Tensor</text>
+<rect x="201" y="195" width="74" height="44" rx="6" fill="#173654" stroke="#3b80a1"/>
+<rect x="208" y="203" width="3" height="27" rx="1" fill="#51dfef" stroke="none"/>
+<text x="219" y="213" font-size="12" fill="#edf6ff" text-anchor="start" font-weight="700">NPU 04</text>
+<text x="219" y="229" font-size="11" fill="#a5b8d0" text-anchor="start" font-weight="400">Tensor</text>
+<rect x="290" y="195" width="74" height="44" rx="6" fill="#173654" stroke="#3b80a1"/>
+<rect x="297" y="203" width="3" height="27" rx="1" fill="#51dfef" stroke="none"/>
+<text x="308" y="213" font-size="12" fill="#edf6ff" text-anchor="start" font-weight="700">NPU 05</text>
+<text x="308" y="229" font-size="11" fill="#a5b8d0" text-anchor="start" font-weight="400">Tensor</text>
+<rect x="379" y="195" width="74" height="44" rx="6" fill="#173654" stroke="#3b80a1"/>
+<rect x="386" y="203" width="3" height="27" rx="1" fill="#51dfef" stroke="none"/>
+<text x="397" y="213" font-size="12" fill="#edf6ff" text-anchor="start" font-weight="700">NPU 06</text>
+<text x="397" y="229" font-size="11" fill="#a5b8d0" text-anchor="start" font-weight="400">Tensor</text>
+<rect x="468" y="195" width="74" height="44" rx="6" fill="#173654" stroke="#3b80a1"/>
+<rect x="475" y="203" width="3" height="27" rx="1" fill="#51dfef" stroke="none"/>
+<text x="486" y="213" font-size="12" fill="#edf6ff" text-anchor="start" font-weight="700">NPU 07</text>
+<text x="486" y="229" font-size="11" fill="#a5b8d0" text-anchor="start" font-weight="400">Tensor</text>
+<rect x="201" y="255" width="74" height="44" rx="6" fill="#173654" stroke="#3b80a1"/>
+<rect x="208" y="263" width="3" height="27" rx="1" fill="#51dfef" stroke="none"/>
+<text x="219" y="273" font-size="12" fill="#edf6ff" text-anchor="start" font-weight="700">NPU 08</text>
+<text x="219" y="289" font-size="11" fill="#a5b8d0" text-anchor="start" font-weight="400">Tensor</text>
+<rect x="290" y="255" width="74" height="44" rx="6" fill="#173654" stroke="#3b80a1"/>
+<rect x="297" y="263" width="3" height="27" rx="1" fill="#51dfef" stroke="none"/>
+<text x="308" y="273" font-size="12" fill="#edf6ff" text-anchor="start" font-weight="700">NPU 09</text>
+<text x="308" y="289" font-size="11" fill="#a5b8d0" text-anchor="start" font-weight="400">Tensor</text>
+<rect x="379" y="255" width="74" height="44" rx="6" fill="#173654" stroke="#3b80a1"/>
+<rect x="386" y="263" width="3" height="27" rx="1" fill="#51dfef" stroke="none"/>
+<text x="397" y="273" font-size="12" fill="#edf6ff" text-anchor="start" font-weight="700">NPU 10</text>
+<text x="397" y="289" font-size="11" fill="#a5b8d0" text-anchor="start" font-weight="400">Tensor</text>
+<rect x="468" y="255" width="74" height="44" rx="6" fill="#173654" stroke="#3b80a1"/>
+<rect x="475" y="263" width="3" height="27" rx="1" fill="#51dfef" stroke="none"/>
+<text x="486" y="273" font-size="12" fill="#edf6ff" text-anchor="start" font-weight="700">NPU 11</text>
+<text x="486" y="289" font-size="11" fill="#a5b8d0" text-anchor="start" font-weight="400">Tensor</text>
+<rect x="201" y="315" width="74" height="44" rx="6" fill="#173654" stroke="#3b80a1"/>
+<rect x="208" y="323" width="3" height="27" rx="1" fill="#51dfef" stroke="none"/>
+<text x="219" y="333" font-size="12" fill="#edf6ff" text-anchor="start" font-weight="700">NPU 12</text>
+<text x="219" y="349" font-size="11" fill="#a5b8d0" text-anchor="start" font-weight="400">Tensor</text>
+<rect x="290" y="315" width="74" height="44" rx="6" fill="#173654" stroke="#3b80a1"/>
+<rect x="297" y="323" width="3" height="27" rx="1" fill="#51dfef" stroke="none"/>
+<text x="308" y="333" font-size="12" fill="#edf6ff" text-anchor="start" font-weight="700">NPU 13</text>
+<text x="308" y="349" font-size="11" fill="#a5b8d0" text-anchor="start" font-weight="400">Tensor</text>
+<rect x="379" y="315" width="74" height="44" rx="6" fill="#173654" stroke="#3b80a1"/>
+<rect x="386" y="323" width="3" height="27" rx="1" fill="#51dfef" stroke="none"/>
+<text x="397" y="333" font-size="12" fill="#edf6ff" text-anchor="start" font-weight="700">NPU 14</text>
+<text x="397" y="349" font-size="11" fill="#a5b8d0" text-anchor="start" font-weight="400">Tensor</text>
+<rect x="468" y="315" width="74" height="44" rx="6" fill="#173654" stroke="#3b80a1"/>
+<rect x="475" y="323" width="3" height="27" rx="1" fill="#51dfef" stroke="none"/>
+<text x="486" y="333" font-size="12" fill="#edf6ff" text-anchor="start" font-weight="700">NPU 15</text>
+<text x="486" y="349" font-size="11" fill="#a5b8d0" text-anchor="start" font-weight="400">Tensor</text>
+<rect x="45" y="129" width="113" height="97" rx="8" fill="#151f3b" stroke="#777fc0"/>
+<text x="101.5" y="151" font-size="13" fill="#a9aaff" text-anchor="middle" font-weight="700">HBM3e 01</text>
+<rect x="60" y="161" width="83" height="6" rx="2" fill="#7c78bc" stroke="none"/>
+<rect x="62" y="171" width="79" height="6" rx="2" fill="#464975" stroke="none"/>
+<rect x="64" y="181" width="75" height="6" rx="2" fill="#7c78bc" stroke="none"/>
+<rect x="66" y="191" width="71" height="6" rx="2" fill="#464975" stroke="none"/>
+<rect x="68" y="201" width="67" height="6" rx="2" fill="#7c78bc" stroke="none"/>
+<rect x="45" y="249" width="113" height="97" rx="8" fill="#151f3b" stroke="#777fc0"/>
+<text x="101.5" y="271" font-size="13" fill="#a9aaff" text-anchor="middle" font-weight="700">HBM3e 02</text>
+<rect x="60" y="281" width="83" height="6" rx="2" fill="#7c78bc" stroke="none"/>
+<rect x="62" y="291" width="79" height="6" rx="2" fill="#464975" stroke="none"/>
+<rect x="64" y="301" width="75" height="6" rx="2" fill="#7c78bc" stroke="none"/>
+<rect x="66" y="311" width="71" height="6" rx="2" fill="#464975" stroke="none"/>
+<rect x="68" y="321" width="67" height="6" rx="2" fill="#7c78bc" stroke="none"/>
+<rect x="586" y="129" width="113" height="97" rx="8" fill="#151f3b" stroke="#777fc0"/>
+<text x="642.5" y="151" font-size="13" fill="#a9aaff" text-anchor="middle" font-weight="700">HBM3e 03</text>
+<rect x="601" y="161" width="83" height="6" rx="2" fill="#7c78bc" stroke="none"/>
+<rect x="603" y="171" width="79" height="6" rx="2" fill="#464975" stroke="none"/>
+<rect x="605" y="181" width="75" height="6" rx="2" fill="#7c78bc" stroke="none"/>
+<rect x="607" y="191" width="71" height="6" rx="2" fill="#464975" stroke="none"/>
+<rect x="609" y="201" width="67" height="6" rx="2" fill="#7c78bc" stroke="none"/>
+<rect x="586" y="249" width="113" height="97" rx="8" fill="#151f3b" stroke="#777fc0"/>
+<text x="642.5" y="271" font-size="13" fill="#a9aaff" text-anchor="middle" font-weight="700">HBM3e 04</text>
+<rect x="601" y="281" width="83" height="6" rx="2" fill="#7c78bc" stroke="none"/>
+<rect x="603" y="291" width="79" height="6" rx="2" fill="#464975" stroke="none"/>
+<rect x="605" y="301" width="75" height="6" rx="2" fill="#7c78bc" stroke="none"/>
+<rect x="607" y="311" width="71" height="6" rx="2" fill="#464975" stroke="none"/>
+<rect x="609" y="321" width="67" height="6" rx="2" fill="#7c78bc" stroke="none"/>
+<circle cx="32" cy="486" r="4" fill="#51dfef" stroke="none"/>
+<text x="44" y="491" font-size="13" fill="#a5b8d0" text-anchor="start" font-weight="400">NoC mesh · bandwidth</text>
+<circle cx="264" cy="486" r="4" fill="#ffcb79" stroke="none"/>
+<text x="276" y="491" font-size="13" fill="#a5b8d0" text-anchor="start" font-weight="400">Power ring · distribution</text>
+<circle cx="522" cy="486" r="4" fill="#a9aaff" stroke="none"/>
+<text x="534" y="491" font-size="13" fill="#a5b8d0" text-anchor="start" font-weight="400">HBM3e · memory stacks</text>
+</svg>

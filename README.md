@@ -7,7 +7,7 @@
 [![Version](https://img.shields.io/badge/version-2.0.0-4DA3FF)](./CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-2DD4BF.svg)](./LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](./pyproject.toml)
-[![Tests](https://img.shields.io/badge/pytest-16%20passed-brightgreen.svg)](./tests/test_kit_v2.py)
+[![Tests](https://img.shields.io/badge/pytest-18%20passed-brightgreen.svg)](./tests/test_kit_v2.py)
 
 ---
 
@@ -23,11 +23,30 @@
 
 ---
 
-## 先看效果（3 页原创 MIT 样稿）
+## 先看实测效果
 
-下面 3 页覆盖了真实汇报里最容易翻车的三种版式：**KPI 对比卡、多行正文 + 原生表格、毛玻璃（`backdrop-filter`）+ 原生可编辑图表**。
+### 1. 六大体裁全链路压测（科研 / BP / 汇报 / 宣传 / 商业 / 技术）
 
-走完 v2 混合活字轨（Track B2）后，3 页整包 `.pptx` 只有 **128.3 KB**（对比 v1 单页 PNG 底图 1.72 MB、Track A 3 页 2.94 MB），字符原生可编辑比 **`native_char_ratio = 1.0`**：
+不预设模板，按题材动态切换浅色学术、深紫创投、藏青汇报、暖光发布会、暖石咨询、暗青工程 6 套风格与 Bento 组合；6 页导出 Track B2 可编辑 PPTX 仅 **357.7 KB**（Track A 光栅包 3,092.7 KB，缩小 8.6×），全套 **`native_char_ratio = 1.0`**、包级体检 0 报错 0 警告：
+
+![6-Genre Benchmark Gallery](samples/genres_suite/genres_6_gallery.png)
+
+> 源码与产物：[`samples/genres_suite/html/`](./samples/genres_suite/html/) · 可编辑 B2 成品 [`genres_6_track_b2.pptx`](./samples/genres_suite/genres_6_track_b2.pptx)
+
+### 2. 复杂工程图示 & 脚本精确计算 SVG 样片
+
+验证硬核技术/战略场景（脚本从结构化数据算坐标，禁止 LLM 手敲坐标），全数通过 `ppt_gate.py`（2 页 B2 成品 [`complex_showcase_b2.pptx`](./samples/showcase_svg/complex_showcase_b2.pptx) 仅 **263.1 KB**，`native_char_ratio = 1.0`）：
+
+| AI 加速 SoC 芯片拓扑 + 吞吐图 + 毛玻璃遥测 | 竞争象限气泡矩阵 + 六维能力雷达图 + Bento 洞察 |
+| :---: | :---: |
+| ![SoC Architecture](samples/showcase_svg/build_b2/ref/ref_01.png) | ![Quadrant & Radar](samples/showcase_svg/build_b2/ref/ref_02.png) |
+| 独立矢量图：[`soc_floorplan.svg`](./samples/showcase_svg/soc_floorplan.svg) | 独立矢量图：[`market_radar_matrix.svg`](./samples/showcase_svg/market_radar_matrix.svg) |
+
+> 复现脚本：[`samples/showcase_svg/generate_showcase.py`](./samples/showcase_svg/generate_showcase.py)
+
+### 3. 基础三场景对比样稿（KPI 卡 / 原生表 / 毛玻璃 + 原生柱状图）
+
+3 页 B2 整包仅 **128.3 KB**（对比 v1 单页 PNG 底图 1.72 MB、Track A 3 页 2.94 MB），**`native_char_ratio = 1.0`**：
 
 | Slide 01 · KPI 对比卡 | Slide 02 · 多行正文 + 原生表格 | Slide 03 · 毛玻璃 + 原生图表 |
 | :---: | :---: | :---: |
@@ -37,19 +56,9 @@
 
 ## 整体怎么运作：分工、管线与持续学习
 
-我们放弃了“用一个大 Prompt 既写文案又排布局又画图”的做法，把整条产线拆成了**职责清晰的分工环节**和**顺序不可调换的十二工位**：
+我们放弃了“用一个大 Prompt 既写文案又排布局又画图”的做法，把整条产线拆成了**职责清晰的分工环节**和**顺序不可调换的十二工位**（独立高清矢量版：[`architecture_blueprint.svg`](./samples/showcase_svg/architecture_blueprint.svg)）：
 
-```mermaid
-flowchart LR
-    A["一句话需求<br/>建项 + 判体裁"] --> B["内容与结构职责<br/>调研反问 / 资料检索<br/>金字塔大纲 / 数字白名单"]
-    B --> C["素材与出图职责<br/>先检本地向量库<br/>缺图再走生图提示词 + 视觉审"]
-    C --> D["版面研判闸<br/>散/挤/失衡预检<br/>输出各模块 px 预算表"]
-    D --> E["双轨出片<br/>HTML 自绘主轨 (Track A)<br/>DOM 混合活字轨 (Track B2)"]
-    E --> F["确定性审计闸<br/>代码 Lint -> 包体检<br/>-> 多重集覆盖率 -> 字体槽"]
-    F --> G["真机渲染 & 视觉闸<br/>PowerPoint COM 真渲<br/>全局/逐框 SSIM + 终审"]
-    G --> H["判例法写回<br/>人工拍板记入判例<br/>蒸馏进规则库 & 题材库"]
-    H -.持续进化.-> A
-```
+![Agent-to-PPT System Blueprint](samples/showcase_svg/renders/architecture_blueprint.png)
 
 ### 1. 不同职责独立分工（不靠单一 Prompt 糊一切）
 
@@ -114,7 +123,7 @@ flowchart LR
 | 东亚字体管理 | [`tools/pptx_fonts.py`](./tools/pptx_fonts.py) | `lxml` 写主题与局部 `a:ea`（附 [`fix_ea_fonts.py`](./tools/fix_ea_fonts.py) v1 兼容壳） |
 | 真机渲染 & 视觉闸 | [`tools/render_pptx.py`](./tools/render_pptx.py) / [`tools/visual_diff.py`](./tools/visual_diff.py) | Windows PowerPoint COM（支持 `--embed-fonts`）+ LibreOffice smoke 回退 + SSIM 热力图 |
 | 防篡改清单 | [`tools/export_manifest.py`](./tools/export_manifest.py) | `write` / `verify` 全链路 SHA-256 校验 |
-| 样稿与对抗测试 | [`samples/`](./samples/) · [`tests/test_kit_v2.py`](./tests/test_kit_v2.py) | 3 页原创 HTML/PPTX 样稿 + 16 项畸形 PPTX 自动化回归测试 |
+| 样稿与对抗测试 | [`samples/`](./samples/) · [`tests/test_kit_v2.py`](./tests/test_kit_v2.py) | 6 大体裁压测套 + 复杂 SVG 样片 + 3 页基础样稿 + 18 项畸形 PPTX 回归测试 |
 | 规范与复盘文档 | [`SKILL.md`](./SKILL.md) · [`docs/`](./docs/) | 原则 ADR、Scene 契约、DrawingML 规则、SVG 图示契约、A/B 实测复盘、排障手册 |
 
 ---
@@ -136,7 +145,7 @@ python tools/ppt_gate.py samples/html \
 
 # 无桌面版 PowerPoint 的环境可加 --allow-render-skip 先跑完其余全部确定性护栏
 
-# 3. 跑一遍 16 项对抗回归测试
+# 3. 跑一遍 18 项对抗回归测试
 pytest -v tests/test_kit_v2.py
 ```
 
