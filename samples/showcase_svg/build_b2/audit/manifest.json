@@ -1,13 +1,14 @@
 {
   "schema_version": "2.0.0",
-  "generated_at": "2026-12-07T07:17:08.913903+00:00",
-  "pptx_path": "C:\\Users\\gongz\\.t3\\scratch\\2026-12-07-agent-to-ppt-kit-v1-d2a7dc09\\agent-to-ppt-kit-v2\\samples\\showcase_svg\\complex_showcase_b2.pptx",
+  "generated_at": "2026-12-07T07:57:13.504140+00:00",
+  "path_mode": "relative_to_manifest",
+  "pptx_path": "../../complex_showcase_b2.pptx",
   "pptx": {
-    "sha256": "f63cecaa591fd1852fe7d3b839186d2e89d0fbfff0bf2f78172c80c55ad40854",
+    "sha256": "f77c0b806dd29dbacccd9b5f45f61cc946bd5f18920355d91cbe1251374aeafa",
     "slides": 2,
     "slide_fingerprints": {
-      "1": "1d7a342d3312d29057b88cda0587c4773cff5b8fade707d4d698c2d2aef30775",
-      "2": "3ebc6b27711983037cfbf4dbaaf151ac578f6d4f797f6a940f9d76eb7f2a6f8d"
+      "1": "ac15fa0d7331f58892292ed589adf649c6f9e2bf13b613842d1ba20c4218d794",
+      "2": "c774b4e3f7ad7472b75eb1c0f54c70988efe93d8e5c2f2c3ab499d8073a6c4f1"
     }
   },
   "sources": {
@@ -15,11 +16,12 @@
     "02_quadrant_radar.html": "17d61300e3b0fa91b5e3ac83d52fd94ca1935291966af3427bc2285d5d6ca665"
   },
   "backgrounds": {
-    "backgrounds/bg_183c53451b4c.jpg": "183c53451b4c02c03fc9f70b4a99a7ad7a7486dc35124183b717e7c133d1fad9",
-    "backgrounds/bg_cfb3010bb53a.jpg": "cfb3010bb53a6d8a61d6f2553d73a3e6862dcb98eb06f34dd89be9013c8f685d"
+    "backgrounds/bg_21db21125f4e.jpg": "21db21125f4e183a221893bfec5defde0759811d4d9d2505195924b448af3783",
+    "backgrounds/bg_8f35519e12c1.jpg": "8f35519e12c1a9d15d2eec6141dfc6bec936627edace5a734e9df5d15fd314c9"
   },
-  "scene_path": "C:\\Users\\gongz\\.t3\\scratch\\2026-12-07-agent-to-ppt-kit-v1-d2a7dc09\\agent-to-ppt-kit-v2\\samples\\showcase_svg\\build_b2\\scene.json",
-  "scene_sha256": "3f3dca3cdb96f1b91f44e2bab0fb05ea697a40d3835a3eee70f0667127e394f5",
-  "fonts_path": "C:\\Users\\gongz\\.t3\\scratch\\2026-12-07-agent-to-ppt-kit-v1-d2a7dc09\\agent-to-ppt-kit-v2\\samples\\fonts.json",
+  "scene_path": "../scene.json",
+  "scene_sha256": "2610b1f8e186e553549f3961929e64e0e16e66be5e7cf9246a1d27c13be7dbb8",
+  "html_dir": "../../html",
+  "fonts_path": "../../../fonts.json",
   "fonts_sha256": "a3d0008211318830a0da3c57b5d7528592e12169ec20d3971c48be7fd4f8fd26"
 }

@@ -7,7 +7,7 @@
 [![Version](https://img.shields.io/badge/version-2.0.0-4DA3FF)](./CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-2DD4BF.svg)](./LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](./pyproject.toml)
-[![Tests](https://img.shields.io/badge/pytest-18%20passed-brightgreen.svg)](./tests/test_kit_v2.py)
+[![Tests](https://img.shields.io/badge/pytest-20%20passed-brightgreen.svg)](./tests/test_kit_v2.py)
 
 ---
 
@@ -123,7 +123,7 @@
 | 东亚字体管理 | [`tools/pptx_fonts.py`](./tools/pptx_fonts.py) | `lxml` 写主题与局部 `a:ea`（附 [`fix_ea_fonts.py`](./tools/fix_ea_fonts.py) v1 兼容壳） |
 | 真机渲染 & 视觉闸 | [`tools/render_pptx.py`](./tools/render_pptx.py) / [`tools/visual_diff.py`](./tools/visual_diff.py) | Windows PowerPoint COM（支持 `--embed-fonts`）+ LibreOffice smoke 回退 + SSIM 热力图 |
 | 防篡改清单 | [`tools/export_manifest.py`](./tools/export_manifest.py) | `write` / `verify` 全链路 SHA-256 校验 |
-| 样稿与对抗测试 | [`samples/`](./samples/) · [`tests/test_kit_v2.py`](./tests/test_kit_v2.py) | 6 大体裁压测套 + 复杂 SVG 样片 + 3 页基础样稿 + 18 项畸形 PPTX 回归测试 |
+| 样稿与对抗测试 | [`samples/`](./samples/) · [`tests/test_kit_v2.py`](./tests/test_kit_v2.py) | 6 大体裁压测套 + 复杂 SVG 样片 + 3 页基础样稿 + 20 项自包含对抗回归测试 |
 | 规范与复盘文档 | [`SKILL.md`](./SKILL.md) · [`docs/`](./docs/) | 原则 ADR、Scene 契约、DrawingML 规则、SVG 图示契约、A/B 实测复盘、排障手册 |
 
 ---
@@ -145,7 +145,7 @@ python tools/ppt_gate.py samples/html \
 
 # 无桌面版 PowerPoint 的环境可加 --allow-render-skip 先跑完其余全部确定性护栏
 
-# 3. 跑一遍 18 项对抗回归测试
+# 3. 跑一遍 20 项对抗回归测试
 pytest -v tests/test_kit_v2.py
 ```
 

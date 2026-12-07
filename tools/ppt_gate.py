@@ -148,7 +148,7 @@ def run_pipeline(
         problems=problems,
         metrics={
             "track": track,
-            "output_pptx": str(out_pptx),
+            "output_pptx": out_pptx.name,
             "slides": expected_slides,
             "pptx_size_kb": st_emit["metrics"]["size_kb"],
             "native_char_ratio": st_cov["metrics"]["native_char_ratio"],

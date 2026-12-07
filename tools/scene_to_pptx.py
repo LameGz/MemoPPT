@@ -707,7 +707,7 @@ def build_pptx(
         "passed",
         metrics={
             "track": track,
-            "output": str(out_file),
+            "output": out_file.name,
             "size_kb": round(out_file.stat().st_size / 1024.0, 1),
             "slides": len(scene.get("slides", [])),
             "shapes": emitted_shapes,

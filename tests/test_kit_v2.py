@@ -26,6 +26,7 @@ from make_fixtures import (  # noqa: E402
     make_base_pptx,
     make_blank_slide_pptx,
     make_dup_id_and_tiny_mixed_sz_pptx,
+    make_raster_pptx,
     make_rtl_and_table_and_bare_run_pptx,
     rewrite_pptx_member,
 )
@@ -102,19 +103,19 @@ def test_coverage_rejects_blank_slide_and_allows_explicit_override(tmp_path: Pat
     assert data2["status"] == "passed"
 
 
-def test_coverage_raster_fails_b2_passes_a() -> None:
-    """Track A raster deck fails --track b2 coverage gate and passes --track a."""
-    scene = SAMPLES / "build_a" / "scene.json"
-    pptx_a = SAMPLES / "sample_track_a.pptx"
-    assert scene.is_file() and pptx_a.is_file()
+def test_coverage_raster_fails_b2_passes_a(tmp_path: Path) -> None:
+    """Raster-only PPTX fails --track b2 coverage gate and passes --track a (self-contained)."""
+    pptx_a = make_raster_pptx(tmp_path / "raster.pptx", tmp_path)
+    src_json = tmp_path / "exp.json"
+    src_json.write_text(json.dumps({"1": ["标题文案", "卡片指标"]}, ensure_ascii=False), encoding="utf-8")
 
-    rc_b2, data_b2 = run_tool("pptx_text_coverage.py", str(pptx_a), "--scene", str(scene), "--track", "b2")
+    rc_b2, data_b2 = run_tool("pptx_text_coverage.py", str(pptx_a), "--src-json", str(src_json), "--track", "b2")
     assert rc_b2 == 1
     assert data_b2["status"] == "failed"
     assert data_b2["metrics"]["native_char_ratio"] == 0.0
-    assert data_b2["metrics"]["image_embedded_pages"] == [1, 2, 3]
+    assert data_b2["metrics"]["image_embedded_pages"] == [1]
 
-    rc_a, data_a = run_tool("pptx_text_coverage.py", str(pptx_a), "--scene", str(scene), "--track", "a")
+    rc_a, data_a = run_tool("pptx_text_coverage.py", str(pptx_a), "--src-json", str(src_json), "--track", "a")
     assert rc_a == 0
     assert data_a["status"] == "passed"
 
@@ -166,6 +167,10 @@ def test_coverage_strict_extension_and_last_number_sorting(tmp_path: Path) -> No
     assert any(s["file"] == "preview.html" for s in data["skipped_files"])
 
 
+@pytest.mark.skipif(
+    not (SAMPLES / "sample_track_b2.pptx").is_file(),
+    reason="optional prebuilt sample omitted in install-only package",
+)
 def test_coverage_b2_sample_includes_tables_and_charts() -> None:
     """Full 3-slide Track B2 sample passes with native_char_ratio=1.0 across cards, table, chart."""
     scene = SAMPLES / "build_b2" / "scene.json"
@@ -182,12 +187,12 @@ def test_coverage_b2_sample_includes_tables_and_charts() -> None:
 
 def test_guard_broken_rel_returns_failed_json_without_crashing(tmp_path: Path) -> None:
     """Deleting a referenced image must return status=failed JSON (exit 1), NOT crash with KeyError."""
-    b2 = SAMPLES / "sample_track_b2.pptx"
+    base = make_raster_pptx(tmp_path / "with_img.pptx", tmp_path)
     broken = tmp_path / "broken_rel.pptx"
-    with zipfile.ZipFile(b2, "r") as z:
+    with zipfile.ZipFile(base, "r") as z:
         media_names = [n for n in z.namelist() if n.startswith("ppt/media/")]
     assert media_names
-    rewrite_pptx_member(b2, broken, {media_names[0]: None})
+    rewrite_pptx_member(base, broken, {media_names[0]: None})
 
     report_path = tmp_path / "nested_audit" / "guard.json"
     rc, data = run_tool("pptx_package_guard.py", str(broken), "--report", str(report_path))
@@ -412,6 +417,10 @@ def test_deck_lint_catches_bento_card_overlap_and_tight_gap(tmp_path: Path) -> N
     assert any(w["code"] == "bento_card_gap_tight" for w in data["warnings"])
 
 
+@pytest.mark.skipif(
+    not (SAMPLES / "genres_suite" / "genres_6_track_b2.pptx").is_file(),
+    reason="optional 6-genre prebuilt sample omitted in install-only package",
+)
 def test_six_genre_benchmark_suite_passes_all_gates() -> None:
     """All 6 genres (科研/BP/汇报/宣传/商业/技术) pass lint, package_guard, coverage=1.0, and manifest."""
     suite = SAMPLES / "genres_suite"
@@ -431,4 +440,56 @@ def test_six_genre_benchmark_suite_passes_all_gates() -> None:
 
     rc_m, data_m = run_tool("export_manifest.py", "verify", "--manifest", str(manifest), "--html-dir", str(suite / "html"))
     assert rc_m == 0 and data_m["status"] == "passed"
+
+
+def test_export_manifest_portable_across_machine_relocation(tmp_path: Path) -> None:
+    """M1 regression: manifest stores only relative paths and verifies cleanly after directory move."""
+    orig = tmp_path / "machine_a" / "proj"
+    (orig / "audit").mkdir(parents=True)
+    pptx = make_base_pptx(orig / "deck.pptx", ["跨机可移植测试"])
+    manifest = orig / "audit" / "manifest.json"
+
+    rc_w, _ = run_tool("export_manifest.py", "write", "--manifest", str(manifest), "--pptx", str(pptx))
+    assert rc_w == 0
+
+    raw = manifest.read_text(encoding="utf-8")
+    parsed = json.loads(raw)
+    assert not Path(parsed["pptx_path"]).is_absolute(), f"leaked absolute path: {parsed['pptx_path']}"
+    assert ":\\" not in raw and not parsed["pptx_path"].startswith("/")
+
+    # Relocate project to a completely different path and delete original (simulates another machine)
+    moved = tmp_path / "machine_b" / "copied_proj"
+    shutil.copytree(orig, moved)
+    shutil.rmtree(tmp_path / "machine_a")
+
+    rc_v, data_v = run_tool("export_manifest.py", "verify", "--manifest", str(moved / "audit" / "manifest.json"))
+    assert rc_v == 0, f"relocated manifest failed: {data_v}"
+    assert data_v["status"] == "passed"
+
+
+def test_html_to_scene_preserves_unannotated_gradient_banner_and_card(tmp_path: Path) -> None:
+    """Legacy HTML without data-ppt attributes preserves gradient banners and styled cards natively."""
+    hdir = tmp_path / "legacy_html"
+    hdir.mkdir()
+    (hdir / "01.html").write_text(
+        """<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
+        *{box-sizing:border-box;margin:0;padding:0;}
+        body{width:1280px;height:720px;background:#081222;color:#fff;font-family:"Microsoft YaHei",sans-serif;}
+        .card{position:absolute;left:96px;top:180px;width:460px;height:220px;border-radius:14px;padding:24px;background:rgba(77,163,255,0.16);}
+        .banner{position:absolute;left:0;bottom:0;width:1280px;height:60px;padding:18px 48px;background:linear-gradient(90deg, rgba(77,163,255,0.9), rgba(77,163,255,0));font-size:18px;font-weight:700;color:#0C1626;}
+        </style></head><body>
+        <div class="card"><div style="font-size:14px">生物进化</div><div style="font-size:64px;font-weight:700">百万年</div></div>
+        <div class="banner">间隔在坍缩：变革的节奏只会越来越快</div>
+        </body></html>""",
+        encoding="utf-8",
+    )
+    out = tmp_path / "work"
+    rc, _ = run_tool("html_to_scene.py", str(hdir), "-o", str(out))
+    assert rc == 0
+    scene = json.loads((out / "scene.json").read_text(encoding="utf-8"))
+    els = scene["slides"][0]["elements"]
+    cards = [e for e in els if e["kind"] == "card"]
+    assert len(cards) == 2, f"expected both unannotated .card and .banner as native cards, got: {els}"
+    assert any((c.get("box_style") or {}).get("gradient") for c in cards), "banner linear-gradient lost!"
+
 

@@ -8,7 +8,7 @@
     "slides_extracted": 6,
     "unique_backgrounds": 6,
     "total_elements": 50,
-    "scene_path": "C:\\Users\\gongz\\.t3\\scratch\\2026-12-07-agent-to-ppt-kit-v1-d2a7dc09\\agent-to-ppt-kit-v2\\samples\\genres_suite\\build_a\\scene.json",
-    "avg_bg_kb": 53.3
+    "scene_path": "scene.json",
+    "avg_bg_kb": 133.1
   }
 }

@@ -6,8 +6,8 @@
   "warnings": [],
   "metrics": {
     "track": "a",
-    "output": "C:\\Users\\gongz\\.t3\\scratch\\2026-12-07-agent-to-ppt-kit-v1-d2a7dc09\\agent-to-ppt-kit-v2\\samples\\sample_track_a.pptx",
-    "size_kb": 2943.3,
+    "output": "sample_track_a.pptx",
+    "size_kb": 4557.6,
     "slides": 3,
     "shapes": 3,
     "tables": 0,

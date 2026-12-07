@@ -5,8 +5,22 @@ from __future__ import annotations
 
 import zipfile
 from pathlib import Path
+from PIL import Image
 from pptx import Presentation
 from pptx.util import Emu, Pt
+
+
+def make_raster_pptx(path: Path, tmp_dir: Path) -> Path:
+    """Create a minimal 1-slide raster-only PPTX (1 full-bleed PNG, 0 text)."""
+    img_path = tmp_dir / "_fixture_raster.png"
+    Image.new("RGB", (128, 72), (12, 24, 42)).save(img_path, format="PNG")
+    prs = Presentation()
+    prs.slide_width = Emu(12192000)
+    prs.slide_height = Emu(6858000)
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    slide.shapes.add_picture(str(img_path), Emu(0), Emu(0), Emu(12192000), Emu(6858000))
+    prs.save(str(path))
+    return path
 
 
 def make_base_pptx(path: Path, texts: list[str] | None = None) -> Path:

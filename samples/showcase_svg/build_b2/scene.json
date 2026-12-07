@@ -3,7 +3,7 @@
   "viewport": {
     "width": 1280,
     "height": 720,
-    "scale": 1.5
+    "scale": 2.0
   },
   "unique_backgrounds": 2,
   "slides": [
@@ -13,11 +13,11 @@
       "source_sha256": "a422373580e6a96eb02e7e23ee6079bb63ed0e75d643869c2a79ce4ede510a65",
       "ref_image": "ref/ref_01.png",
       "background": {
-        "path": "backgrounds/bg_183c53451b4c.jpg",
-        "sha256": "183c53451b4c02c03fc9f70b4a99a7ad7a7486dc35124183b717e7c133d1fad9",
-        "size_kb": 44.3,
-        "width": 1920,
-        "height": 1080,
+        "path": "backgrounds/bg_21db21125f4e.jpg",
+        "sha256": "21db21125f4e183a221893bfec5defde0759811d4d9d2505195924b448af3783",
+        "size_kb": 118.2,
+        "width": 2560,
+        "height": 1440,
         "format": "jpeg"
       },
       "elements": [
@@ -513,11 +513,11 @@
       "source_sha256": "17d61300e3b0fa91b5e3ac83d52fd94ca1935291966af3427bc2285d5d6ca665",
       "ref_image": "ref/ref_02.png",
       "background": {
-        "path": "backgrounds/bg_cfb3010bb53a.jpg",
-        "sha256": "cfb3010bb53a6d8a61d6f2553d73a3e6862dcb98eb06f34dd89be9013c8f685d",
-        "size_kb": 36.4,
-        "width": 1920,
-        "height": 1080,
+        "path": "backgrounds/bg_8f35519e12c1.jpg",
+        "sha256": "8f35519e12c1a9d15d2eec6141dfc6bec936627edace5a734e9df5d15fd314c9",
+        "size_kb": 106.7,
+        "width": 2560,
+        "height": 1440,
         "format": "jpeg"
       },
       "elements": [

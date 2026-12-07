@@ -372,8 +372,19 @@ _EXTRACT_JS = r"""
       continue;
     }
 
-    // 4. Card container (explicit data-ppt="card")
-    if (directive === 'card') {
+    // 4. Card container (explicit data-ppt="card" OR unannotated styled card box on legacy HTML)
+    const isFullSlideBox = (r.width >= SLIDE_W - 20 && r.height >= SLIDE_H - 20);
+    const autoBoxStyle = (!directive && !isFullSlideBox && ['div', 'section', 'article', 'aside', 'header', 'footer'].includes(tag)) ? boxStyle(el) : null;
+    const autoBakeReason = autoBoxStyle ? hasBakeOnlyVisuals(cs) : null;
+    const hasAutoSurface = Boolean(
+      autoBoxStyle && (autoBoxStyle.fill || autoBoxStyle.gradient || autoBoxStyle.border || autoBakeReason)
+    );
+    const hasInnerTextBlocks = hasAutoSurface && Array.from(el.children).some(
+      sub => isVisible(sub) && (sub.innerText || '').trim().length > 0 &&
+             ['div', 'p', 'h1', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'section', 'article'].includes(sub.tagName.toLowerCase())
+    );
+
+    if (directive === 'card' || (hasAutoSurface && hasInnerTextBlocks)) {
       autoId += 1;
       const name = el.getAttribute('data-ppt-name') || `card-${autoId}`;
       const bakeReason = hasBakeOnlyVisuals(cs);
@@ -505,7 +516,7 @@ _EXTRACT_JS = r"""
       continue;
     }
 
-    // 6. Standalone leaf text block
+    // 6. Standalone leaf text block (preserve native or baked surface on unannotated legacy HTML!)
     const hasChildElementWithText = Array.from(el.children).some(
       sub => isVisible(sub) && (sub.innerText || '').trim().length > 0 &&
              !['span', 'strong', 'em', 'b', 'i', 'code', 'br', 'small', 'sup', 'sub'].includes(sub.tagName.toLowerCase())
@@ -517,18 +528,46 @@ _EXTRACT_JS = r"""
         const ts = styleForText(el);
         const role = inferRole(el, ts.font_size_px, m.line_count);
         const name = el.getAttribute('data-ppt-name') || `${role}-${autoId}`;
-        elements.push({
-          id: name,
-          kind: 'text',
-          role,
-          bbox: rectObj(r),
-          text: m.text,
-          lines: m.lines,
-          line_count: m.line_count,
-          measured_text_w: m.measured_text_w,
-          text_style: ts,
-        });
-        tagForBakeHide(el, 'all');
+        const leafBox = !isFullSlideBox ? boxStyle(el) : null;
+        const leafBake = leafBox ? hasBakeOnlyVisuals(cs) : null;
+        const hasLeafSurface = Boolean(leafBox && (leafBox.fill || leafBox.gradient || leafBox.border || leafBake));
+
+        if (hasLeafSurface) {
+          elements.push({
+            id: name,
+            kind: 'card',
+            role,
+            bbox: rectObj(r),
+            baked_panel: Boolean(leafBake),
+            bake_reason: leafBake,
+            box_style: leafBox,
+            children: [{
+              id: `${name}/text`,
+              kind: 'text',
+              role,
+              bbox: rectObj(r),
+              text: m.text,
+              lines: m.lines,
+              line_count: m.line_count,
+              measured_text_w: m.measured_text_w,
+              text_style: ts,
+            }],
+          });
+          tagForBakeHide(el, leafBake ? 'text-only' : 'all');
+        } else {
+          elements.push({
+            id: name,
+            kind: 'text',
+            role,
+            bbox: rectObj(r),
+            text: m.text,
+            lines: m.lines,
+            line_count: m.line_count,
+            measured_text_w: m.measured_text_w,
+            text_style: ts,
+          });
+          tagForBakeHide(el, 'all');
+        }
         markConsumed(el);
       }
     }
@@ -597,8 +636,8 @@ def extract_deck(
     input_path: str | Path,
     out_dir: str | Path,
     pattern: str | None = None,
-    scale: float = 1.5,
-    jpeg_quality: int = 88,
+    scale: float = 2.0,
+    jpeg_quality: int = 92,
 ) -> dict[str, Any]:
     from playwright.sync_api import sync_playwright
 
@@ -705,7 +744,7 @@ def extract_deck(
             "slides_extracted": len(slides_ir),
             "unique_backgrounds": len(bg_registry),
             "total_elements": sum(len(s["elements"]) for s in slides_ir),
-            "scene_path": str(scene_path),
+            "scene_path": scene_path.name,
             "avg_bg_kb": round(
                 sum(s["background"]["size_kb"] for s in slides_ir) / max(1, len(slides_ir)), 1
             ),
@@ -718,8 +757,8 @@ def main() -> None:
     ap.add_argument("input", help="HTML slide file or directory of HTML slides")
     ap.add_argument("-o", "--out-dir", required=True, help="Output work directory for scene.json + assets")
     ap.add_argument("--pattern", help=r"Optional filename regex with (?P<page>\d+)")
-    ap.add_argument("--scale", type=float, default=1.5, help="Capture scale factor (1.5 -> 1920x1080, default 1.5)")
-    ap.add_argument("--jpeg-quality", type=int, default=88, help="JPEG quality for baked backgrounds (default 88)")
+    ap.add_argument("--scale", type=float, default=2.0, help="Capture scale factor (2.0 -> 2560x1440 crisp 1px dot-grid, default 2.0)")
+    ap.add_argument("--jpeg-quality", type=int, default=92, help="JPEG quality for baked backgrounds (default 92)")
     ap.add_argument("--report", help="Optional JSON report path")
     args = ap.parse_args()
 

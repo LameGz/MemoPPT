@@ -6,9 +6,9 @@
   "warnings": [],
   "metrics": {
     "track": "b2",
-    "output_pptx": "C:\\Users\\gongz\\.t3\\scratch\\2026-12-07-agent-to-ppt-kit-v1-d2a7dc09\\agent-to-ppt-kit-v2\\samples\\showcase_svg\\complex_showcase_b2.pptx",
+    "output_pptx": "complex_showcase_b2.pptx",
     "slides": 2,
-    "pptx_size_kb": 263.1,
+    "pptx_size_kb": 474.3,
     "native_char_ratio": 1.0,
     "renderer": "none",
     "visual_verified": false
@@ -24,8 +24,8 @@
         "slides_extracted": 2,
         "unique_backgrounds": 2,
         "total_elements": 16,
-        "scene_path": "C:\\Users\\gongz\\.t3\\scratch\\2026-12-07-agent-to-ppt-kit-v1-d2a7dc09\\agent-to-ppt-kit-v2\\samples\\showcase_svg\\build_b2\\scene.json",
-        "avg_bg_kb": 40.3
+        "scene_path": "scene.json",
+        "avg_bg_kb": 112.5
       }
     },
     "deck_lint": {
@@ -82,8 +82,8 @@
       "warnings": [],
       "metrics": {
         "track": "b2",
-        "output": "C:\\Users\\gongz\\.t3\\scratch\\2026-12-07-agent-to-ppt-kit-v1-d2a7dc09\\agent-to-ppt-kit-v2\\samples\\showcase_svg\\complex_showcase_b2.pptx",
-        "size_kb": 263.1,
+        "output": "complex_showcase_b2.pptx",
+        "size_kb": 474.3,
         "slides": 2,
         "shapes": 21,
         "tables": 0,
@@ -141,7 +141,7 @@
           "type": "screen16x9"
         },
         "xml_parsed": 40,
-        "media_mb": 0.244,
+        "media_mb": 0.452,
         "media_count": 5,
         "fonts_used": [
           "Microsoft YaHei"
@@ -212,8 +212,8 @@
       "warnings": [],
       "metrics": {
         "action": "write",
-        "manifest": "C:\\Users\\gongz\\.t3\\scratch\\2026-12-07-agent-to-ppt-kit-v1-d2a7dc09\\agent-to-ppt-kit-v2\\samples\\showcase_svg\\build_b2\\audit\\manifest.json",
-        "pptx_sha256": "f63cecaa591fd1852fe7d3b839186d2e89d0fbfff0bf2f78172c80c55ad40854",
+        "manifest": "manifest.json",
+        "pptx_sha256": "f77c0b806dd29dbacccd9b5f45f61cc946bd5f18920355d91cbe1251374aeafa",
         "slides": 2
       }
     }

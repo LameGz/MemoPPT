@@ -6,9 +6,9 @@
   "warnings": [],
   "metrics": {
     "track": "a",
-    "output_pptx": "C:\\Users\\gongz\\.t3\\scratch\\2026-12-07-agent-to-ppt-kit-v1-d2a7dc09\\agent-to-ppt-kit-v2\\samples\\sample_track_a.pptx",
+    "output_pptx": "sample_track_a.pptx",
     "slides": 3,
-    "pptx_size_kb": 2943.3,
+    "pptx_size_kb": 4557.6,
     "native_char_ratio": 0.0,
     "renderer": "none",
     "visual_verified": false
@@ -24,8 +24,8 @@
         "slides_extracted": 3,
         "unique_backgrounds": 2,
         "total_elements": 20,
-        "scene_path": "C:\\Users\\gongz\\.t3\\scratch\\2026-12-07-agent-to-ppt-kit-v1-d2a7dc09\\agent-to-ppt-kit-v2\\samples\\build_a\\scene.json",
-        "avg_bg_kb": 54.5
+        "scene_path": "scene.json",
+        "avg_bg_kb": 131.5
       }
     },
     "deck_lint": {
@@ -121,8 +121,8 @@
       "warnings": [],
       "metrics": {
         "track": "a",
-        "output": "C:\\Users\\gongz\\.t3\\scratch\\2026-12-07-agent-to-ppt-kit-v1-d2a7dc09\\agent-to-ppt-kit-v2\\samples\\sample_track_a.pptx",
-        "size_kb": 2943.3,
+        "output": "sample_track_a.pptx",
+        "size_kb": 4557.6,
         "slides": 3,
         "shapes": 3,
         "tables": 0,
@@ -138,19 +138,19 @@
         {
           "code": "large_media_file",
           "part": "ppt/media/image1.png",
-          "kb": 1078.4,
+          "kb": 1709.3,
           "reason": "media file exceeds 600 KB budget (consider JPEG Q88 4:4:4 for opaque backgrounds)"
         },
         {
           "code": "large_media_file",
           "part": "ppt/media/image2.png",
-          "kb": 1106.1,
+          "kb": 1723.9,
           "reason": "media file exceeds 600 KB budget (consider JPEG Q88 4:4:4 for opaque backgrounds)"
         },
         {
           "code": "large_media_file",
           "part": "ppt/media/image3.png",
-          "kb": 783.8,
+          "kb": 1182.1,
           "reason": "media file exceeds 600 KB budget (consider JPEG Q88 4:4:4 for opaque backgrounds)"
         }
       ],
@@ -163,7 +163,7 @@
           "type": "screen16x9"
         },
         "xml_parsed": 40,
-        "media_mb": 2.899,
+        "media_mb": 4.507,
         "media_count": 3,
         "fonts_used": []
       }
@@ -236,8 +236,8 @@
       "warnings": [],
       "metrics": {
         "action": "write",
-        "manifest": "C:\\Users\\gongz\\.t3\\scratch\\2026-12-07-agent-to-ppt-kit-v1-d2a7dc09\\agent-to-ppt-kit-v2\\samples\\build_a\\audit\\manifest.json",
-        "pptx_sha256": "b62805889cf9ec4a4feb0e67d61e4f658aefe7dc79000505777b45796db38920",
+        "manifest": "manifest.json",
+        "pptx_sha256": "6e90bdee2725b1cd429b8ff060c6f47a84b876456be24eb708e6485545dfe39d",
         "slides": 3
       }
     }

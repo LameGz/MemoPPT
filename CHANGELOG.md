@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.1
+
+### Portability, Compliance & Legacy HTML Fixes
+- **M1 (Portable Manifests & Zero Path Leaks)**: `export_manifest.py` now stores POSIX paths relative to the manifest directory (`path_mode: "relative_to_manifest"`) and resolves them cleanly on any machine; all `audit/*.json` reports emit relative/basename paths with zero absolute drive or username leaks.
+- **M2 (Self-Contained Out-of-the-Box Tests)**: Refactored `tests/test_kit_v2.py` so all core guardrail and adversarial tests synthesize fixtures in `tmp_path` (zero failures in slim/install-only packages) and added cross-machine relocation & unannotated legacy HTML regression tests (20 tests total).
+- **Unannotated Legacy HTML & Crisp Dot-Grid Baking**: `html_to_scene.py` now automatically detects styled cards and gradient banners even on legacy HTML without `data-ppt` attributes, and defaults to integer `2.0×` capture (`2560×1440`, JPEG Q92 4:4:4) so 1px CSS dot grids stay sharp without fractional subpixel blur.
+- **Bento Card Spacing Lint**: `deck_lint.py` now fails on overlapping Bento cards and warns on `< 16px` card gaps.
+
 ## 2.0.0
 
 ### Architecture & Pipeline
