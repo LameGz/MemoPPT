@@ -1,0 +1,245 @@
+{
+  "tool": "ppt_gate",
+  "version": "2.0.0",
+  "status": "passed",
+  "problems": [],
+  "warnings": [],
+  "metrics": {
+    "track": "a",
+    "output_pptx": "C:\\Users\\gongz\\.t3\\scratch\\2026-12-07-agent-to-ppt-kit-v1-d2a7dc09\\agent-to-ppt-kit-v2\\samples\\sample_track_a.pptx",
+    "slides": 3,
+    "pptx_size_kb": 2943.3,
+    "native_char_ratio": 0.0,
+    "renderer": "none",
+    "visual_verified": false
+  },
+  "stages": {
+    "html_to_scene": {
+      "tool": "html_to_scene",
+      "version": "2.0.0",
+      "status": "passed",
+      "problems": [],
+      "warnings": [],
+      "metrics": {
+        "slides_extracted": 3,
+        "unique_backgrounds": 2,
+        "total_elements": 20,
+        "scene_path": "C:\\Users\\gongz\\.t3\\scratch\\2026-12-07-agent-to-ppt-kit-v1-d2a7dc09\\agent-to-ppt-kit-v2\\samples\\build_a\\scene.json",
+        "avg_bg_kb": 54.5
+      }
+    },
+    "deck_lint": {
+      "tool": "deck_lint",
+      "version": "2.0.0",
+      "status": "passed",
+      "problems": [],
+      "warnings": [
+        {
+          "code": "heavy_weight_degrades_to_bold",
+          "page": 1,
+          "element": "s01/headline",
+          "font_weight": 800,
+          "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+        },
+        {
+          "code": "heavy_weight_degrades_to_bold",
+          "page": 1,
+          "element": "s01/card-track-a/kpi-2",
+          "font_weight": 800,
+          "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+        },
+        {
+          "code": "font_below_role_min",
+          "page": 1,
+          "element": "s01/vs-mark",
+          "role": "kpi",
+          "actual_pt": 25.5,
+          "min_pt": 28.0
+        },
+        {
+          "code": "heavy_weight_degrades_to_bold",
+          "page": 1,
+          "element": "s01/vs-mark",
+          "font_weight": 800,
+          "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+        },
+        {
+          "code": "heavy_weight_degrades_to_bold",
+          "page": 1,
+          "element": "s01/card-track-b2/kpi-2",
+          "font_weight": 800,
+          "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+        },
+        {
+          "code": "heavy_weight_degrades_to_bold",
+          "page": 1,
+          "element": "s01/card-bg-old/kpi-2",
+          "font_weight": 800,
+          "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+        },
+        {
+          "code": "heavy_weight_degrades_to_bold",
+          "page": 1,
+          "element": "s01/card-bg-new/kpi-2",
+          "font_weight": 800,
+          "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+        },
+        {
+          "code": "heavy_weight_degrades_to_bold",
+          "page": 2,
+          "element": "s02/headline",
+          "font_weight": 800,
+          "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+        },
+        {
+          "code": "heavy_weight_degrades_to_bold",
+          "page": 3,
+          "element": "s03/headline",
+          "font_weight": 800,
+          "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+        },
+        {
+          "code": "heavy_weight_degrades_to_bold",
+          "page": 3,
+          "element": "s03/glass-summary/subtitle-2",
+          "font_weight": 800,
+          "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+        }
+      ],
+      "metrics": {
+        "slides": 3,
+        "text_boxes_checked": 47,
+        "overlaps_found": 0,
+        "warnings_count": 10
+      }
+    },
+    "scene_to_pptx": {
+      "tool": "scene_to_pptx",
+      "version": "2.0.0",
+      "status": "passed",
+      "problems": [],
+      "warnings": [],
+      "metrics": {
+        "track": "a",
+        "output": "C:\\Users\\gongz\\.t3\\scratch\\2026-12-07-agent-to-ppt-kit-v1-d2a7dc09\\agent-to-ppt-kit-v2\\samples\\sample_track_a.pptx",
+        "size_kb": 2943.3,
+        "slides": 3,
+        "shapes": 3,
+        "tables": 0,
+        "charts": 0
+      }
+    },
+    "pptx_package_guard": {
+      "tool": "pptx_package_guard",
+      "version": "2.0.0",
+      "status": "passed",
+      "problems": [],
+      "warnings": [
+        {
+          "code": "large_media_file",
+          "part": "ppt/media/image1.png",
+          "kb": 1078.4,
+          "reason": "media file exceeds 600 KB budget (consider JPEG Q88 4:4:4 for opaque backgrounds)"
+        },
+        {
+          "code": "large_media_file",
+          "part": "ppt/media/image2.png",
+          "kb": 1106.1,
+          "reason": "media file exceeds 600 KB budget (consider JPEG Q88 4:4:4 for opaque backgrounds)"
+        },
+        {
+          "code": "large_media_file",
+          "part": "ppt/media/image3.png",
+          "kb": 783.8,
+          "reason": "media file exceeds 600 KB budget (consider JPEG Q88 4:4:4 for opaque backgrounds)"
+        }
+      ],
+      "metrics": {
+        "slides": 3,
+        "notes": 0,
+        "size": {
+          "cx": "12192000",
+          "cy": "6858000",
+          "type": "screen16x9"
+        },
+        "xml_parsed": 40,
+        "media_mb": 2.899,
+        "media_count": 3,
+        "fonts_used": []
+      }
+    },
+    "pptx_text_coverage": {
+      "tool": "pptx_text_coverage",
+      "version": "2.0.0",
+      "status": "passed",
+      "problems": [],
+      "warnings": [],
+      "metrics": {
+        "track": "a",
+        "pages_checked": 3,
+        "pptx_pages": 3,
+        "total_source_chars": 944,
+        "matched_native_chars": 0,
+        "char_coverage": 0.0,
+        "native_char_ratio": 0.0,
+        "min_native_ratio": 0.0,
+        "blank_pages": [],
+        "image_embedded_pages": [
+          1,
+          2,
+          3
+        ],
+        "pages_without_source": []
+      },
+      "missing": [],
+      "extra_pptx_texts": [],
+      "skipped_files": []
+    },
+    "render_pptx": {
+      "tool": "render_pptx",
+      "version": "2.0.0",
+      "status": "skipped",
+      "problems": [],
+      "warnings": [
+        {
+          "code": "no_renderer_available",
+          "details": [
+            "powerpoint_com unavailable: (-2147221164, '没有注册类', None, None)",
+            "libreoffice unavailable: soffice/libreoffice not found on PATH"
+          ]
+        }
+      ],
+      "metrics": {
+        "renderer": "none",
+        "smoke_only": true,
+        "slides_rendered": 0
+      }
+    },
+    "visual_diff": {
+      "tool": "visual_diff",
+      "version": "2.0.0",
+      "status": "skipped",
+      "problems": [],
+      "warnings": [
+        {
+          "code": "visual_gate_unverified",
+          "reason": "no desktop PPTX renderer available in this environment"
+        }
+      ],
+      "metrics": {}
+    },
+    "export_manifest": {
+      "tool": "export_manifest",
+      "version": "2.0.0",
+      "status": "passed",
+      "problems": [],
+      "warnings": [],
+      "metrics": {
+        "action": "write",
+        "manifest": "C:\\Users\\gongz\\.t3\\scratch\\2026-12-07-agent-to-ppt-kit-v1-d2a7dc09\\agent-to-ppt-kit-v2\\samples\\build_a\\audit\\manifest.json",
+        "pptx_sha256": "b62805889cf9ec4a4feb0e67d61e4f658aefe7dc79000505777b45796db38920",
+        "slides": 3
+      }
+    }
+  }
+}

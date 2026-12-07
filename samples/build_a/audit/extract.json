@@ -1,0 +1,14 @@
+{
+  "tool": "html_to_scene",
+  "version": "2.0.0",
+  "status": "passed",
+  "problems": [],
+  "warnings": [],
+  "metrics": {
+    "slides_extracted": 3,
+    "unique_backgrounds": 2,
+    "total_elements": 20,
+    "scene_path": "C:\\Users\\gongz\\.t3\\scratch\\2026-12-07-agent-to-ppt-kit-v1-d2a7dc09\\agent-to-ppt-kit-v2\\samples\\build_a\\scene.json",
+    "avg_bg_kb": 54.5
+  }
+}

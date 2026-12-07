@@ -1,0 +1,27 @@
+{
+  "tool": "pptx_text_coverage",
+  "version": "2.0.0",
+  "status": "passed",
+  "problems": [],
+  "warnings": [],
+  "metrics": {
+    "track": "a",
+    "pages_checked": 3,
+    "pptx_pages": 3,
+    "total_source_chars": 944,
+    "matched_native_chars": 0,
+    "char_coverage": 0.0,
+    "native_char_ratio": 0.0,
+    "min_native_ratio": 0.0,
+    "blank_pages": [],
+    "image_embedded_pages": [
+      1,
+      2,
+      3
+    ],
+    "pages_without_source": []
+  },
+  "missing": [],
+  "extra_pptx_texts": [],
+  "skipped_files": []
+}

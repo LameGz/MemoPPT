@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+.DS_Store
+Thumbs.db
+
+# Avoid committing redundant duplicate reference/background PNGs from Track A build
+samples/build_a/ref/
+samples/build_a/backgrounds/
+samples/build_a/diagrams/
+samples/build_b2/diagrams/

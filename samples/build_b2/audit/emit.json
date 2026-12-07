@@ -1,0 +1,16 @@
+{
+  "tool": "scene_to_pptx",
+  "version": "2.0.0",
+  "status": "passed",
+  "problems": [],
+  "warnings": [],
+  "metrics": {
+    "track": "b2",
+    "output": "C:\\Users\\gongz\\.t3\\scratch\\2026-12-07-agent-to-ppt-kit-v1-d2a7dc09\\agent-to-ppt-kit-v2\\samples\\sample_track_b2.pptx",
+    "size_kb": 128.3,
+    "slides": 3,
+    "shapes": 31,
+    "tables": 1,
+    "charts": 1
+  }
+}

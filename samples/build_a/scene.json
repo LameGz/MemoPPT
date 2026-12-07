@@ -1,0 +1,2116 @@
+{
+  "schema_version": "2.0.0",
+  "viewport": {
+    "width": 1280,
+    "height": 720,
+    "scale": 1.5
+  },
+  "unique_backgrounds": 2,
+  "slides": [
+    {
+      "page": 1,
+      "source_html": "slide_01_kpi.html",
+      "source_sha256": "5de7a058ef3fe36860a448ed984b3f7adc06264ff7c7026689d27a949162cb13",
+      "ref_image": "ref/ref_01.png",
+      "background": {
+        "path": "backgrounds/bg_b3f16fdb42b6.jpg",
+        "sha256": "b3f16fdb42b6db4ac7d887b7f7cfa1294243ad8d6e4f10416d3ea4affed065cb",
+        "size_kb": 57.5,
+        "width": 1920,
+        "height": 1080,
+        "format": "jpeg"
+      },
+      "elements": [
+        {
+          "id": "s01/eyebrow",
+          "kind": "text",
+          "role": "eyebrow",
+          "bbox": {
+            "x": 88,
+            "y": 40,
+            "w": 244.17,
+            "h": 17
+          },
+          "text": "TWO TRACKS OF DELIVERY",
+          "lines": [
+            "TWO TRACKS OF DELIVERY"
+          ],
+          "line_count": 1,
+          "measured_text_w": 244.17,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "PingFang SC",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 13,
+            "font_weight": 700,
+            "italic": false,
+            "color": "#7DB4F0",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 3,
+            "line_height_px": 16.25,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s01/headline",
+          "kind": "text",
+          "role": "title",
+          "bbox": {
+            "x": 88,
+            "y": 68,
+            "w": 1104,
+            "h": 45
+          },
+          "text": "从整页贴图到 DOM 混合活字：保留质感同时恢复编辑力",
+          "lines": [
+            "从整页贴图到 DOM 混合活字：保留质感同时恢复编辑力"
+          ],
+          "line_count": 1,
+          "measured_text_w": 908.42,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "PingFang SC",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 36,
+            "font_weight": 800,
+            "italic": false,
+            "color": "#FFFFFF",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 0,
+            "line_height_px": 45,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s01/card-track-a",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 88,
+            "y": 158,
+            "w": 484,
+            "h": 252
+          },
+          "baked_panel": false,
+          "bake_reason": null,
+          "box_style": {
+            "fill": {
+              "hex": "#FFFFFF",
+              "alpha": 0.08
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#FFFFFF",
+              "alpha": 0.14
+            },
+            "radius_px": 16,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s01/card-track-a/label-1",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 121,
+                "y": 187,
+                "w": 418,
+                "h": 19
+              },
+              "text": "Track A · 整页光栅交付",
+              "lines": [
+                "Track A · 整页光栅交付"
+              ],
+              "line_count": 1,
+              "measured_text_w": 150.39,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "PingFang SC",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 14,
+                "font_weight": 600,
+                "italic": false,
+                "color": "#9EB7D4",
+                "alpha": 1,
+                "align": "center",
+                "letter_spacing_px": 0,
+                "line_height_px": 17.5,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s01/card-track-a/kpi-2",
+              "kind": "text",
+              "role": "kpi",
+              "bbox": {
+                "x": 121,
+                "y": 224,
+                "w": 418,
+                "h": 79.19
+              },
+              "text": "0%",
+              "lines": [
+                "0%"
+              ],
+              "line_count": 1,
+              "measured_text_w": 111.45,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "PingFang SC",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 72,
+                "font_weight": 800,
+                "italic": false,
+                "color": "#FFFFFF",
+                "alpha": 1,
+                "align": "center",
+                "letter_spacing_px": 0,
+                "line_height_px": 79.2,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s01/card-track-a/body-3",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 121,
+                "y": 321.19,
+                "w": 418,
+                "h": 21
+              },
+              "text": "画质与浏览器完全一致，但正文不可编辑",
+              "lines": [
+                "画质与浏览器完全一致，但正文不可编辑"
+              ],
+              "line_count": 1,
+              "measured_text_w": 288,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "PingFang SC",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 16,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#E2ECF7",
+                "alpha": 1,
+                "align": "center",
+                "letter_spacing_px": 0,
+                "line_height_px": 20,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s01/vs-mark",
+          "kind": "text",
+          "role": "kpi",
+          "bbox": {
+            "x": 582,
+            "y": 236,
+            "w": 116,
+            "h": 45
+          },
+          "text": "VS",
+          "lines": [
+            "VS"
+          ],
+          "line_count": 1,
+          "measured_text_w": 44.36,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "PingFang SC",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 34,
+            "font_weight": 800,
+            "italic": false,
+            "color": "#56B2FF",
+            "alpha": 1,
+            "align": "center",
+            "letter_spacing_px": 0,
+            "line_height_px": 42.5,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s01/vs-sub",
+          "kind": "text",
+          "role": "label",
+          "bbox": {
+            "x": 582,
+            "y": 287,
+            "w": 116,
+            "h": 19
+          },
+          "text": "可编辑比",
+          "lines": [
+            "可编辑比"
+          ],
+          "line_count": 1,
+          "measured_text_w": 56,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "PingFang SC",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 14,
+            "font_weight": 400,
+            "italic": false,
+            "color": "#9EB7D4",
+            "alpha": 1,
+            "align": "center",
+            "letter_spacing_px": 0,
+            "line_height_px": 17.5,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s01/card-track-b2",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 708,
+            "y": 158,
+            "w": 484,
+            "h": 252
+          },
+          "baked_panel": false,
+          "bake_reason": null,
+          "box_style": {
+            "fill": {
+              "hex": "#4DA3FF",
+              "alpha": 0.15
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#4DA3FF",
+              "alpha": 0.34
+            },
+            "radius_px": 16,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s01/card-track-b2/label-1",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 741,
+                "y": 187,
+                "w": 418,
+                "h": 19
+              },
+              "text": "Track B2 · 混合活字交付",
+              "lines": [
+                "Track B2 · 混合活字交付"
+              ],
+              "line_count": 1,
+              "measured_text_w": 158.08,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "PingFang SC",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 14,
+                "font_weight": 600,
+                "italic": false,
+                "color": "#9EB7D4",
+                "alpha": 1,
+                "align": "center",
+                "letter_spacing_px": 0,
+                "line_height_px": 17.5,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s01/card-track-b2/kpi-2",
+              "kind": "text",
+              "role": "kpi",
+              "bbox": {
+                "x": 741,
+                "y": 224,
+                "w": 418,
+                "h": 79.19
+              },
+              "text": "100%",
+              "lines": [
+                "100%"
+              ],
+              "line_count": 1,
+              "measured_text_w": 200.25,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "PingFang SC",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 72,
+                "font_weight": 800,
+                "italic": false,
+                "color": "#56B2FF",
+                "alpha": 1,
+                "align": "center",
+                "letter_spacing_px": 0,
+                "line_height_px": 79.2,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s01/card-track-b2/body-3",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 741,
+                "y": 321.19,
+                "w": 418,
+                "h": 21
+              },
+              "text": "氛围层烘焙底图，前景卡片与文字全原生",
+              "lines": [
+                "氛围层烘焙底图，前景卡片与文字全原生"
+              ],
+              "line_count": 1,
+              "measured_text_w": 288,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "PingFang SC",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 16,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#E2ECF7",
+                "alpha": 1,
+                "align": "center",
+                "letter_spacing_px": 0,
+                "line_height_px": 20,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s01/card-bg-old",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 88,
+            "y": 444,
+            "w": 536,
+            "h": 124
+          },
+          "baked_panel": false,
+          "bake_reason": null,
+          "box_style": {
+            "fill": {
+              "hex": "#FFFFFF",
+              "alpha": 0.07
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#FFFFFF",
+              "alpha": 0.12
+            },
+            "radius_px": 14,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s01/card-bg-old/label-1",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 117,
+                "y": 465,
+                "w": 478,
+                "h": 19
+              },
+              "text": "未压缩 PNG 单页底图",
+              "lines": [
+                "未压缩 PNG 单页底图"
+              ],
+              "line_count": 1,
+              "measured_text_w": 136.66,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "PingFang SC",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 14,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#9EB7D4",
+                "alpha": 1,
+                "align": "center",
+                "letter_spacing_px": 0,
+                "line_height_px": 17.5,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s01/card-bg-old/kpi-2",
+              "kind": "text",
+              "role": "kpi",
+              "bbox": {
+                "x": 117,
+                "y": 492,
+                "w": 478,
+                "h": 59
+              },
+              "text": "1.72 MB",
+              "lines": [
+                "1.72 MB"
+              ],
+              "line_count": 1,
+              "measured_text_w": 182.41,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "PingFang SC",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 44,
+                "font_weight": 800,
+                "italic": false,
+                "color": "#FFFFFF",
+                "alpha": 1,
+                "align": "center",
+                "letter_spacing_px": 0,
+                "line_height_px": 55,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s01/card-bg-new",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 656,
+            "y": 444,
+            "w": 536,
+            "h": 124
+          },
+          "baked_panel": false,
+          "bake_reason": null,
+          "box_style": {
+            "fill": {
+              "hex": "#14B8A6",
+              "alpha": 0.14
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#2DD4BF",
+              "alpha": 0.3
+            },
+            "radius_px": 14,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s01/card-bg-new/label-1",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 685,
+                "y": 465,
+                "w": 478,
+                "h": 19
+              },
+              "text": "v2 抖动 JPEG 4:4:4 底图",
+              "lines": [
+                "v2 抖动 JPEG 4:4:4 底图"
+              ],
+              "line_count": 1,
+              "measured_text_w": 151.72,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "PingFang SC",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 14,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#9EB7D4",
+                "alpha": 1,
+                "align": "center",
+                "letter_spacing_px": 0,
+                "line_height_px": 17.5,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s01/card-bg-new/kpi-2",
+              "kind": "text",
+              "role": "kpi",
+              "bbox": {
+                "x": 685,
+                "y": 492,
+                "w": 478,
+                "h": 59
+              },
+              "text": "< 300 KB",
+              "lines": [
+                "< 300 KB"
+              ],
+              "line_count": 1,
+              "measured_text_w": 201.69,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "PingFang SC",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 44,
+                "font_weight": 800,
+                "italic": false,
+                "color": "#2DD4BF",
+                "alpha": 1,
+                "align": "center",
+                "letter_spacing_px": 0,
+                "line_height_px": 55,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s01/conclusion-banner",
+          "kind": "card",
+          "role": "banner",
+          "bbox": {
+            "x": 88,
+            "y": 604,
+            "w": 900,
+            "h": 52
+          },
+          "baked_panel": false,
+          "bake_reason": null,
+          "box_style": {
+            "fill": null,
+            "gradient": {
+              "angle": 90,
+              "stops": [
+                {
+                  "pos": 0,
+                  "hex": "#4DA3FF",
+                  "alpha": 0.88
+                },
+                {
+                  "pos": 0.75,
+                  "hex": "#4DA3FF",
+                  "alpha": 0.25
+                },
+                {
+                  "pos": 1,
+                  "hex": "#4DA3FF",
+                  "alpha": 0
+                }
+              ]
+            },
+            "border": null,
+            "radius_px": 10,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s01/conclusion-banner/text",
+              "kind": "text",
+              "role": "banner",
+              "bbox": {
+                "x": 88,
+                "y": 604,
+                "w": 900,
+                "h": 52
+              },
+              "text": "核心结论：HTML 为唯一真源，通过 scene.json 一次编译同时覆盖双轨",
+              "lines": [
+                "核心结论：HTML 为唯一真源，通过 scene.json 一次编译同时覆盖双轨"
+              ],
+              "line_count": 1,
+              "measured_text_w": 546.11,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "PingFang SC",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 17,
+                "font_weight": 700,
+                "italic": false,
+                "color": "#081220",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 21.25,
+                "padding": {
+                  "top": 13,
+                  "right": 24,
+                  "bottom": 13,
+                  "left": 24
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s01/footer",
+          "kind": "text",
+          "role": "footer",
+          "bbox": {
+            "x": 1012,
+            "y": 622,
+            "w": 180,
+            "h": 17
+          },
+          "text": "Agent-to-PPT Kit · 01",
+          "lines": [
+            "Agent-to-PPT Kit · 01"
+          ],
+          "line_count": 1,
+          "measured_text_w": 131,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "PingFang SC",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 13,
+            "font_weight": 400,
+            "italic": false,
+            "color": "#7A94B3",
+            "alpha": 1,
+            "align": "right",
+            "letter_spacing_px": 0,
+            "line_height_px": 16.25,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "page": 2,
+      "source_html": "slide_02_table.html",
+      "source_sha256": "4eab87e5fde8e28326134ddf461579804db8c565f9eef1578fad2e4d969ad421",
+      "ref_image": "ref/ref_02.png",
+      "background": {
+        "path": "backgrounds/bg_b3f16fdb42b6.jpg",
+        "sha256": "b3f16fdb42b6db4ac7d887b7f7cfa1294243ad8d6e4f10416d3ea4affed065cb",
+        "size_kb": 57.5,
+        "width": 1920,
+        "height": 1080,
+        "format": "jpeg"
+      },
+      "elements": [
+        {
+          "id": "s02/eyebrow",
+          "kind": "text",
+          "role": "eyebrow",
+          "bbox": {
+            "x": 88,
+            "y": 40,
+            "w": 231,
+            "h": 17
+          },
+          "text": "NATIVE TABLE & REFLOW",
+          "lines": [
+            "NATIVE TABLE & REFLOW"
+          ],
+          "line_count": 1,
+          "measured_text_w": 231,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "PingFang SC",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 13,
+            "font_weight": 700,
+            "italic": false,
+            "color": "#7DB4F0",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 3,
+            "line_height_px": 16.25,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s02/headline",
+          "kind": "text",
+          "role": "title",
+          "bbox": {
+            "x": 88,
+            "y": 68,
+            "w": 1104,
+            "h": 45
+          },
+          "text": "v2 工程护栏与渲染能力矩阵",
+          "lines": [
+            "v2 工程护栏与渲染能力矩阵"
+          ],
+          "line_count": 1,
+          "measured_text_w": 424.72,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "PingFang SC",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 34,
+            "font_weight": 800,
+            "italic": false,
+            "color": "#FFFFFF",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 0,
+            "line_height_px": 42.5,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s02/lead-paragraph",
+          "kind": "text",
+          "role": "body",
+          "bbox": {
+            "x": 88,
+            "y": 130,
+            "w": 1104,
+            "h": 51.19
+          },
+          "text": "段落正文采用 wrap=\"square\" 自动换行，并在导出时预留 6% + 2pt 宽度冗余以吸收 Chromium 与 PowerPoint 的字宽差异；下方对比表以原生 DrawingML 表格写入，支持直接在 PowerPoint 中增删行列与编辑单元格。",
+          "lines": [
+            "段落正文采用 wrap=\"square\" 自动换行，并在导出时预留 6% + 2pt 宽度冗余以吸收 Chromium 与 PowerPoint 的字宽差异；下方对比表以原生 DrawingML 表格写入，支持直接在 PowerPoint 中增删行列与编辑单元格。"
+          ],
+          "line_count": 2,
+          "measured_text_w": 1029.05,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "PingFang SC",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 16,
+            "font_weight": 400,
+            "italic": false,
+            "color": "#D2E0F0",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 0,
+            "line_height_px": 25.6,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s02/guard-matrix",
+          "kind": "table",
+          "role": "table",
+          "bbox": {
+            "x": 88,
+            "y": 224,
+            "w": 1104,
+            "h": 266
+          },
+          "col_widths_px": [
+            220,
+            310,
+            380,
+            194
+          ],
+          "row_heights_px": [
+            49,
+            49.5,
+            69,
+            49,
+            49
+          ],
+          "rows": [
+            [
+              {
+                "text": "护栏模块",
+                "is_header": true,
+                "fill": {
+                  "hex": "#4DA3FF",
+                  "alpha": 0.24
+                },
+                "border": {
+                  "hex": "#4DA3FF",
+                  "alpha": 0.55
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "PingFang SC",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 15,
+                  "font_weight": 700,
+                  "italic": false,
+                  "color": "#FFFFFF",
+                  "alpha": 1,
+                  "align": "left",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 18.75,
+                  "padding": {
+                    "top": 14,
+                    "right": 16,
+                    "bottom": 14,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "v1 痛点与漏报",
+                "is_header": true,
+                "fill": {
+                  "hex": "#4DA3FF",
+                  "alpha": 0.24
+                },
+                "border": {
+                  "hex": "#4DA3FF",
+                  "alpha": 0.55
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "PingFang SC",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 15,
+                  "font_weight": 700,
+                  "italic": false,
+                  "color": "#FFFFFF",
+                  "alpha": 1,
+                  "align": "left",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 18.75,
+                  "padding": {
+                    "top": 14,
+                    "right": 16,
+                    "bottom": 14,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "v2 确定性改进",
+                "is_header": true,
+                "fill": {
+                  "hex": "#4DA3FF",
+                  "alpha": 0.24
+                },
+                "border": {
+                  "hex": "#4DA3FF",
+                  "alpha": 0.55
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "PingFang SC",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 15,
+                  "font_weight": 700,
+                  "italic": false,
+                  "color": "#FFFFFF",
+                  "alpha": 1,
+                  "align": "left",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 18.75,
+                  "padding": {
+                    "top": 14,
+                    "right": 16,
+                    "bottom": 14,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "退出码策略",
+                "is_header": true,
+                "fill": {
+                  "hex": "#4DA3FF",
+                  "alpha": 0.24
+                },
+                "border": {
+                  "hex": "#4DA3FF",
+                  "alpha": 0.55
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "PingFang SC",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 15,
+                  "font_weight": 700,
+                  "italic": false,
+                  "color": "#FFFFFF",
+                  "alpha": 1,
+                  "align": "left",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 18.75,
+                  "padding": {
+                    "top": 14,
+                    "right": 16,
+                    "bottom": 14,
+                    "left": 16
+                  }
+                }
+              }
+            ],
+            [
+              {
+                "text": "deck_lint.py",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.06
+                },
+                "border": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "PingFang SC",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 15,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#E2ECF7",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 18.75,
+                  "padding": {
+                    "top": 14,
+                    "right": 16,
+                    "bottom": 14,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "缺失（横幅压页脚靠肉眼发现）",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.06
+                },
+                "border": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "PingFang SC",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 15,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#E2ECF7",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 18.75,
+                  "padding": {
+                    "top": 14,
+                    "right": 16,
+                    "bottom": 14,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "导出前检测文本框重叠、最小字号与禁用词",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.06
+                },
+                "border": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "PingFang SC",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 15,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#E2ECF7",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 18.75,
+                  "padding": {
+                    "top": 14,
+                    "right": 16,
+                    "bottom": 14,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "0 通过 / 1 阻断",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.06
+                },
+                "border": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "PingFang SC",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 15,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#E2ECF7",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 18.75,
+                  "padding": {
+                    "top": 14,
+                    "right": 16,
+                    "bottom": 14,
+                    "left": 16
+                  }
+                }
+              }
+            ],
+            [
+              {
+                "text": "pptx_package_guard.py",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.03
+                },
+                "border": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "PingFang SC",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 15,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#E2ECF7",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 18.75,
+                  "padding": {
+                    "top": 14,
+                    "right": 16,
+                    "bottom": 14,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "断链触发 KeyError 崩溃；漏查表格",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.03
+                },
+                "border": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "PingFang SC",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 15,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#E2ECF7",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 18.75,
+                  "padding": {
+                    "top": 14,
+                    "right": 16,
+                    "bottom": 14,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "安全输出失败 JSON；补查 Content_Types 与重复 ID",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.03
+                },
+                "border": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "PingFang SC",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 15,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#E2ECF7",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 18.75,
+                  "padding": {
+                    "top": 14,
+                    "right": 16,
+                    "bottom": 14,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "0 通过 / 1 失败 / 2 异常",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.03
+                },
+                "border": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "PingFang SC",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 15,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#E2ECF7",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 18.75,
+                  "padding": {
+                    "top": 14,
+                    "right": 16,
+                    "bottom": 14,
+                    "left": 16
+                  }
+                }
+              }
+            ],
+            [
+              {
+                "text": "pptx_text_coverage.py",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.06
+                },
+                "border": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "PingFang SC",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 15,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#E2ECF7",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 18.75,
+                  "padding": {
+                    "top": 14,
+                    "right": 16,
+                    "bottom": 14,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "子串碰撞漏报；空白页误判通过",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.06
+                },
+                "border": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "PingFang SC",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 15,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#E2ECF7",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 18.75,
+                  "padding": {
+                    "top": 14,
+                    "right": 16,
+                    "bottom": 14,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "单位消费多重集匹配；按字符算 native_char_ratio",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.06
+                },
+                "border": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "PingFang SC",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 15,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#E2ECF7",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 18.75,
+                  "padding": {
+                    "top": 14,
+                    "right": 16,
+                    "bottom": 14,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "B2 默认要求 1.0",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.06
+                },
+                "border": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "PingFang SC",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 15,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#E2ECF7",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 18.75,
+                  "padding": {
+                    "top": 14,
+                    "right": 16,
+                    "bottom": 14,
+                    "left": 16
+                  }
+                }
+              }
+            ],
+            [
+              {
+                "text": "pptx_fonts.py",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.03
+                },
+                "border": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "PingFang SC",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 15,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#E2ECF7",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 18.75,
+                  "padding": {
+                    "top": 14,
+                    "right": 16,
+                    "bottom": 14,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "a:ea 插在 a:rtl 后；漏表格与无 rPr",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.03
+                },
+                "border": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "PingFang SC",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 15,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#E2ECF7",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 18.75,
+                  "padding": {
+                    "top": 14,
+                    "right": 16,
+                    "bottom": 14,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "支持主题写入；严格 ECMA-376 XSD 顺序插入",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.03
+                },
+                "border": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "PingFang SC",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 15,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#E2ECF7",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 18.75,
+                  "padding": {
+                    "top": 14,
+                    "right": 16,
+                    "bottom": 14,
+                    "left": 16
+                  }
+                }
+              },
+              {
+                "text": "默认 -o 安全写出",
+                "is_header": false,
+                "fill": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.03
+                },
+                "border": {
+                  "hex": "#FFFFFF",
+                  "alpha": 0.1
+                },
+                "text_style": {
+                  "font_family": "Microsoft YaHei",
+                  "font_stack": [
+                    "Microsoft YaHei",
+                    "PingFang SC",
+                    "Noto Sans SC",
+                    "sans-serif"
+                  ],
+                  "font_size_px": 15,
+                  "font_weight": 400,
+                  "italic": false,
+                  "color": "#E2ECF7",
+                  "alpha": 1,
+                  "align": "start",
+                  "letter_spacing_px": 0,
+                  "line_height_px": 18.75,
+                  "padding": {
+                    "top": 14,
+                    "right": 16,
+                    "bottom": 14,
+                    "left": 16
+                  }
+                }
+              }
+            ]
+          ]
+        },
+        {
+          "id": "s02/footer",
+          "kind": "text",
+          "role": "footer",
+          "bbox": {
+            "x": 972,
+            "y": 654,
+            "w": 220,
+            "h": 17
+          },
+          "text": "Agent-to-PPT Kit · 02",
+          "lines": [
+            "Agent-to-PPT Kit · 02"
+          ],
+          "line_count": 1,
+          "measured_text_w": 131,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "PingFang SC",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 13,
+            "font_weight": 400,
+            "italic": false,
+            "color": "#7A94B3",
+            "alpha": 1,
+            "align": "right",
+            "letter_spacing_px": 0,
+            "line_height_px": 16.25,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "page": 3,
+      "source_html": "slide_03_glass_chart.html",
+      "source_sha256": "3e9c8ce78d3eb5c464ecacc68192fc698ff4f9bbad68db8f2d16df7aa5d8ebea",
+      "ref_image": "ref/ref_03.png",
+      "background": {
+        "path": "backgrounds/bg_f2cafe0dd594.jpg",
+        "sha256": "f2cafe0dd5946d6acbd1f7587803b178e461b1b674fd719fe4ad2888a2894a3e",
+        "size_kb": 48.6,
+        "width": 1920,
+        "height": 1080,
+        "format": "jpeg"
+      },
+      "elements": [
+        {
+          "id": "s03/eyebrow",
+          "kind": "text",
+          "role": "eyebrow",
+          "bbox": {
+            "x": 88,
+            "y": 40,
+            "w": 323.28,
+            "h": 17
+          },
+          "text": "GLASSMORPHISM & NATIVE CHART",
+          "lines": [
+            "GLASSMORPHISM & NATIVE CHART"
+          ],
+          "line_count": 1,
+          "measured_text_w": 323.28,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "PingFang SC",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 13,
+            "font_weight": 700,
+            "italic": false,
+            "color": "#7DB4F0",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 3,
+            "line_height_px": 16.25,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s03/headline",
+          "kind": "text",
+          "role": "title",
+          "bbox": {
+            "x": 88,
+            "y": 68,
+            "w": 1104,
+            "h": 45
+          },
+          "text": "自动分层分类：毛玻璃烘焙底图 + 右侧原生可编辑图表",
+          "lines": [
+            "自动分层分类：毛玻璃烘焙底图 + 右侧原生可编辑图表"
+          ],
+          "line_count": 1,
+          "measured_text_w": 828.14,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "PingFang SC",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 34,
+            "font_weight": 800,
+            "italic": false,
+            "color": "#FFFFFF",
+            "alpha": 1,
+            "align": "start",
+            "letter_spacing_px": 0,
+            "line_height_px": 42.5,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        },
+        {
+          "id": "s03/glass-summary",
+          "kind": "card",
+          "role": "card",
+          "bbox": {
+            "x": 88,
+            "y": 156,
+            "w": 440,
+            "h": 448
+          },
+          "baked_panel": true,
+          "bake_reason": "backdrop-filter",
+          "box_style": {
+            "fill": {
+              "hex": "#FFFFFF",
+              "alpha": 0.08
+            },
+            "gradient": null,
+            "border": {
+              "width_px": 1,
+              "color": "#FFFFFF",
+              "alpha": 0.2
+            },
+            "radius_px": 18,
+            "opacity": 1
+          },
+          "children": [
+            {
+              "id": "s03/glass-summary/label-1",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 121,
+                "y": 189,
+                "w": 374,
+                "h": 19
+              },
+              "text": "自动分类器（Bake + Native）",
+              "lines": [
+                "自动分类器（Bake + Native）"
+              ],
+              "line_count": 1,
+              "measured_text_w": 196.92,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "PingFang SC",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 14,
+                "font_weight": 700,
+                "italic": false,
+                "color": "#93C5FD",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 17.5,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s03/glass-summary/subtitle-2",
+              "kind": "text",
+              "role": "subtitle",
+              "bbox": {
+                "x": 121,
+                "y": 222,
+                "w": 374,
+                "h": 64.78
+              },
+              "text": "毛玻璃面板烘焙进背景，文字保持原生活字",
+              "lines": [
+                "毛玻璃面板烘焙进背景，文字保持原生活字"
+              ],
+              "line_count": 2,
+              "measured_text_w": 360,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "PingFang SC",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 24,
+                "font_weight": 800,
+                "italic": false,
+                "color": "#FFFFFF",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 32.4,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s03/glass-summary/body-3",
+              "kind": "text",
+              "role": "body",
+              "bbox": {
+                "x": 121,
+                "y": 306.78,
+                "w": 374,
+                "h": 76.5
+              },
+              "text": "当元素含 backdrop-filter 或模糊 box-shadow 时，提取器自动将玻璃质感保留在氛围底图，同时隐藏文字避免重影，导出后仍可在 PowerPoint 内直接改字。",
+              "lines": [
+                "当元素含 backdrop-filter 或模糊 box-shadow 时，提取器自动将玻璃质感保留在氛围底图，同时隐藏文字避免重影，导出后仍可在 PowerPoint 内直接改字。"
+              ],
+              "line_count": 3,
+              "measured_text_w": 362.95,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "PingFang SC",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 15,
+                "font_weight": 400,
+                "italic": false,
+                "color": "#D7E5F5",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 25.5,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            },
+            {
+              "id": "s03/glass-summary/label-4",
+              "kind": "text",
+              "role": "label",
+              "bbox": {
+                "x": 121,
+                "y": 407.28,
+                "w": 374,
+                "h": 20
+              },
+              "text": "视觉保真 + 文本可编辑双达标",
+              "lines": [
+                "视觉保真 + 文本可编辑双达标"
+              ],
+              "line_count": 1,
+              "measured_text_w": 200.36,
+              "text_style": {
+                "font_family": "Microsoft YaHei",
+                "font_stack": [
+                  "Microsoft YaHei",
+                  "PingFang SC",
+                  "Noto Sans SC",
+                  "sans-serif"
+                ],
+                "font_size_px": 15,
+                "font_weight": 700,
+                "italic": false,
+                "color": "#2DD4BF",
+                "alpha": 1,
+                "align": "start",
+                "letter_spacing_px": 0,
+                "line_height_px": 18.75,
+                "padding": {
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0,
+                  "left": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "s03/track-benchmark-chart",
+          "kind": "chart",
+          "role": "chart",
+          "bbox": {
+            "x": 564,
+            "y": 156,
+            "w": 628,
+            "h": 448
+          },
+          "chart_type": "column",
+          "title": "各方案综合指标对比（满分 100）",
+          "categories": [
+            "视觉保真",
+            "文本可编辑",
+            "表格图表支持",
+            "体积效率"
+          ],
+          "series": [
+            {
+              "name": "Track A (光栅)",
+              "values": [
+                98,
+                0,
+                0,
+                42
+              ],
+              "color": "#64748B"
+            },
+            {
+              "name": "B1 (纯SVG重制)",
+              "values": [
+                58,
+                92,
+                35,
+                95
+              ],
+              "color": "#F59E0B"
+            },
+            {
+              "name": "v2 B2 (DOM混合)",
+              "values": [
+                93,
+                100,
+                95,
+                88
+              ],
+              "color": "#4DA3FF"
+            }
+          ],
+          "style": {
+            "text_color": "#E2ECF7",
+            "font_family": "Microsoft YaHei"
+          }
+        },
+        {
+          "id": "s03/footer",
+          "kind": "text",
+          "role": "footer",
+          "bbox": {
+            "x": 972,
+            "y": 654,
+            "w": 220,
+            "h": 17
+          },
+          "text": "Agent-to-PPT Kit · 03",
+          "lines": [
+            "Agent-to-PPT Kit · 03"
+          ],
+          "line_count": 1,
+          "measured_text_w": 131,
+          "text_style": {
+            "font_family": "Microsoft YaHei",
+            "font_stack": [
+              "Microsoft YaHei",
+              "PingFang SC",
+              "Noto Sans SC",
+              "sans-serif"
+            ],
+            "font_size_px": 13,
+            "font_weight": 400,
+            "italic": false,
+            "color": "#7A94B3",
+            "alpha": 1,
+            "align": "right",
+            "letter_spacing_px": 0,
+            "line_height_px": 16.25,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

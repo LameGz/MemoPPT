@@ -1,0 +1,17 @@
+# Core XML write & PPTX emission dependencies
+lxml>=5.3.0,<7.0.0
+python-pptx>=1.0.0,<2.0.0
+Pillow>=10.4.0,<13.0.0
+numpy>=1.26.0,<3.0.0
+
+# Optional: HTML DOM extraction (install browsers with `playwright install chromium`)
+playwright>=1.48.0
+
+# Optional: LibreOffice PDF -> PNG fallback rendering
+PyMuPDF>=1.24.0
+
+# Optional: Windows PowerPoint COM ground-truth rendering (Windows only)
+# pywin32>=306
+
+# Development / test suite
+pytest>=8.0.0

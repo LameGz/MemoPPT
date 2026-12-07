@@ -1,0 +1,27 @@
+{
+  "schema_version": "2.0.0",
+  "generated_at": "2026-12-07T06:24:49.950347+00:00",
+  "pptx_path": "C:\\Users\\gongz\\.t3\\scratch\\2026-12-07-agent-to-ppt-kit-v1-d2a7dc09\\agent-to-ppt-kit-v2\\samples\\sample_track_b2.pptx",
+  "pptx": {
+    "sha256": "0b3a461fca886631847ec0aa4a83bb5910dd72876eda238d2b28756df56f4e9b",
+    "slides": 3,
+    "slide_fingerprints": {
+      "1": "623645954f6afbab2f7c13af86c012426485ee7a634136317e62b8f316122c9c",
+      "2": "5e57547c0e4163fd9fe3b4566a36b0d8324bea4281b86393efc068bbb29c50b5",
+      "3": "2ee64944dcee32a967b00d5b51e0babe67fa60ad584a5a40846892ad7431de0c"
+    }
+  },
+  "sources": {
+    "slide_01_kpi.html": "5de7a058ef3fe36860a448ed984b3f7adc06264ff7c7026689d27a949162cb13",
+    "slide_02_table.html": "4eab87e5fde8e28326134ddf461579804db8c565f9eef1578fad2e4d969ad421",
+    "slide_03_glass_chart.html": "3e9c8ce78d3eb5c464ecacc68192fc698ff4f9bbad68db8f2d16df7aa5d8ebea"
+  },
+  "backgrounds": {
+    "backgrounds/bg_b3f16fdb42b6.jpg": "b3f16fdb42b6db4ac7d887b7f7cfa1294243ad8d6e4f10416d3ea4affed065cb",
+    "backgrounds/bg_f2cafe0dd594.jpg": "f2cafe0dd5946d6acbd1f7587803b178e461b1b674fd719fe4ad2888a2894a3e"
+  },
+  "scene_path": "C:\\Users\\gongz\\.t3\\scratch\\2026-12-07-agent-to-ppt-kit-v1-d2a7dc09\\agent-to-ppt-kit-v2\\samples\\build_b2\\scene.json",
+  "scene_sha256": "56a6bf6f16a511f31186eb4a225e6c0616c1818114ea54b73bb397659a13142e",
+  "fonts_path": "C:\\Users\\gongz\\.t3\\scratch\\2026-12-07-agent-to-ppt-kit-v1-d2a7dc09\\agent-to-ppt-kit-v2\\samples\\fonts.json",
+  "fonts_sha256": "a3d0008211318830a0da3c57b5d7528592e12169ec20d3971c48be7fd4f8fd26"
+}

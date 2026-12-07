@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Slide 03 — Glassmorphism + Native Chart</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1280px;
+    height: 720px;
+    overflow: hidden;
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
+    color: #FFFFFF;
+    background: #08111F;
+  }
+  .slide {
+    position: relative;
+    width: 1280px;
+    height: 720px;
+    background:
+      radial-gradient(circle 280px at 26% 52%, rgba(99, 102, 241, 0.34), transparent 68%),
+      radial-gradient(circle 260px at 74% 38%, rgba(14, 165, 233, 0.28), transparent 70%),
+      linear-gradient(135deg, #07101E 0%, #0E1D34 55%, #071322 100%);
+  }
+  .eyebrow {
+    position: absolute;
+    left: 88px;
+    top: 40px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: #7DB4F0;
+  }
+  .headline {
+    position: absolute;
+    left: 88px;
+    top: 68px;
+    width: 1104px;
+    font-size: 34px;
+    font-weight: 800;
+    color: #FFFFFF;
+  }
+  .glass-panel {
+    position: absolute;
+    left: 88px;
+    top: 156px;
+    width: 440px;
+    height: 448px;
+    border-radius: 18px;
+    padding: 32px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.20);
+    backdrop-filter: blur(18px);
+    box-shadow: 0 24px 48px rgba(0, 0, 0, 0.36);
+  }
+  .glass-kicker {
+    font-size: 14px;
+    font-weight: 700;
+    color: #93C5FD;
+    margin-bottom: 14px;
+  }
+  .glass-title {
+    font-size: 24px;
+    font-weight: 800;
+    line-height: 1.35;
+    color: #FFFFFF;
+    margin-bottom: 20px;
+  }
+  .glass-body {
+    font-size: 15px;
+    line-height: 1.7;
+    color: #D7E5F5;
+    margin-bottom: 24px;
+  }
+  .glass-metric {
+    font-size: 15px;
+    font-weight: 700;
+    color: #2DD4BF;
+  }
+  .chart-slot {
+    position: absolute;
+    left: 564px;
+    top: 156px;
+    width: 628px;
+    height: 448px;
+    color: #E2ECF7;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 16px;
+    padding: 16px;
+  }
+  .footer {
+    position: absolute;
+    right: 88px;
+    top: 654px;
+    width: 220px;
+    text-align: right;
+    font-size: 13px;
+    color: #7A94B3;
+  }
+</style>
+</head>
+<body>
+<div class="slide" data-ppt-slide="3">
+  <div class="eyebrow" data-ppt-role="eyebrow" data-ppt-name="eyebrow">glassmorphism &amp; native chart</div>
+  <h1 class="headline" data-ppt-role="title" data-ppt-name="headline">自动分层分类：毛玻璃烘焙底图 + 右侧原生可编辑图表</h1>
+
+  <div class="glass-panel" data-ppt="card" data-ppt-name="glass-summary">
+    <div class="glass-kicker" data-ppt-role="label">自动分类器（Bake + Native）</div>
+    <div class="glass-title" data-ppt-role="subtitle">毛玻璃面板烘焙进背景，文字保持原生活字</div>
+    <div class="glass-body" data-ppt-role="body">
+      当元素含 backdrop-filter 或模糊 box-shadow 时，提取器自动将玻璃质感保留在氛围底图，同时隐藏文字避免重影，导出后仍可在 PowerPoint 内直接改字。
+    </div>
+    <div class="glass-metric" data-ppt-role="label">视觉保真 + 文本可编辑双达标</div>
+  </div>
+
+  <div class="chart-slot" data-ppt="chart" data-ppt-name="track-benchmark-chart">
+    <script type="application/json">
+    {
+      "type": "column",
+      "title": "各方案综合指标对比（满分 100）",
+      "categories": ["视觉保真", "文本可编辑", "表格图表支持", "体积效率"],
+      "series": [
+        {"name": "Track A (光栅)", "values": [98, 0, 0, 42], "color": "#64748B"},
+        {"name": "B1 (纯SVG重制)", "values": [58, 92, 35, 95], "color": "#F59E0B"},
+        {"name": "v2 B2 (DOM混合)", "values": [93, 100, 95, 88], "color": "#4DA3FF"}
+      ]
+    }
+    </script>
+    <div style="text-align:center;font-size:15px;font-weight:700;color:#E2ECF7;margin-bottom:18px;">各方案综合指标对比（满分 100）</div>
+    <svg viewBox="0 0 590 340" width="590" height="340" xmlns="http://www.w3.org/2000/svg">
+      <!-- Gridlines -->
+      <g stroke="#2B3D57" stroke-width="1">
+        <line x1="48" y1="20" x2="570" y2="20"/>
+        <line x1="48" y1="80" x2="570" y2="80"/>
+        <line x1="48" y1="140" x2="570" y2="140"/>
+        <line x1="48" y1="200" x2="570" y2="200"/>
+        <line x1="48" y1="260" x2="570" y2="260"/>
+      </g>
+      <g fill="#9EB7D4" font-size="11" text-anchor="end">
+        <text x="40" y="24">100</text><text x="40" y="84">75</text><text x="40" y="144">50</text><text x="40" y="204">25</text><text x="40" y="264">0</text>
+      </g>
+      <!-- Category 1: 视觉保真 [98, 58, 93] -->
+      <rect x="74" y="25" width="24" height="235" rx="3" fill="#64748B"/>
+      <rect x="102" y="121" width="24" height="139" rx="3" fill="#F59E0B"/>
+      <rect x="130" y="37" width="24" height="223" rx="3" fill="#4DA3FF"/>
+      <!-- Category 2: 文本可编辑 [0, 92, 100] -->
+      <rect x="204" y="260" width="24" height="0" rx="3" fill="#64748B"/>
+      <rect x="232" y="39" width="24" height="221" rx="3" fill="#F59E0B"/>
+      <rect x="260" y="20" width="24" height="240" rx="3" fill="#4DA3FF"/>
+      <!-- Category 3: 表格图表支持 [0, 35, 95] -->
+      <rect x="334" y="260" width="24" height="0" rx="3" fill="#64748B"/>
+      <rect x="362" y="176" width="24" height="84" rx="3" fill="#F59E0B"/>
+      <rect x="390" y="32" width="24" height="228" rx="3" fill="#4DA3FF"/>
+      <!-- Category 4: 体积效率 [42, 95, 88] -->
+      <rect x="464" y="159" width="24" height="101" rx="3" fill="#64748B"/>
+      <rect x="492" y="32" width="24" height="228" rx="3" fill="#F59E0B"/>
+      <rect x="520" y="49" width="24" height="211" rx="3" fill="#4DA3FF"/>
+      <!-- Category labels -->
+      <g fill="#E2ECF7" font-size="12" text-anchor="middle">
+        <text x="114" y="284">视觉保真</text>
+        <text x="244" y="284">文本可编辑</text>
+        <text x="374" y="284">表格图表支持</text>
+        <text x="504" y="284">体积效率</text>
+      </g>
+      <!-- Legend -->
+      <g font-size="12" fill="#D2E0F0">
+        <rect x="118" y="310" width="12" height="12" rx="2" fill="#64748B"/><text x="136" y="320">Track A (光栅)</text>
+        <rect x="252" y="310" width="12" height="12" rx="2" fill="#F59E0B"/><text x="270" y="320">B1 (纯SVG重制)</text>
+        <rect x="398" y="310" width="12" height="12" rx="2" fill="#4DA3FF"/><text x="416" y="320">v2 B2 (DOM混合)</text>
+      </g>
+    </svg>
+  </div>
+
+  <div class="footer" data-ppt-role="footer" data-ppt-name="footer">Agent-to-PPT Kit · 03</div>
+</div>
+</body>
+</html>

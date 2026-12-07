@@ -1,0 +1,85 @@
+{
+  "tool": "deck_lint",
+  "version": "2.0.0",
+  "status": "passed",
+  "problems": [],
+  "warnings": [
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 1,
+      "element": "s01/headline",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 1,
+      "element": "s01/card-track-a/kpi-2",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "font_below_role_min",
+      "page": 1,
+      "element": "s01/vs-mark",
+      "role": "kpi",
+      "actual_pt": 25.5,
+      "min_pt": 28.0
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 1,
+      "element": "s01/vs-mark",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 1,
+      "element": "s01/card-track-b2/kpi-2",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 1,
+      "element": "s01/card-bg-old/kpi-2",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 1,
+      "element": "s01/card-bg-new/kpi-2",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 2,
+      "element": "s02/headline",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 3,
+      "element": "s03/headline",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    },
+    {
+      "code": "heavy_weight_degrades_to_bold",
+      "page": 3,
+      "element": "s03/glass-summary/subtitle-2",
+      "font_weight": 800,
+      "reason": "font-weight >= 800 degrades to b=1 (700) unless weights.heavy_face is configured in fonts.json"
+    }
+  ],
+  "metrics": {
+    "slides": 3,
+    "text_boxes_checked": 47,
+    "overlaps_found": 0,
+    "warnings_count": 10
+  }
+}

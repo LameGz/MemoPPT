@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Slide 02 — Narrative + Native Table</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1280px;
+    height: 720px;
+    overflow: hidden;
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
+    color: #FFFFFF;
+    background: #08111F;
+  }
+  .slide {
+    position: relative;
+    width: 1280px;
+    height: 720px;
+    background:
+      radial-gradient(ellipse 680px 420px at 18% 24%, rgba(56, 139, 253, 0.24), transparent 70%),
+      radial-gradient(ellipse 620px 460px at 82% 72%, rgba(20, 184, 166, 0.20), transparent 72%),
+      linear-gradient(135deg, #07101E 0%, #0D1B30 52%, #081424 100%);
+  }
+  .dot-grid {
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(rgba(148, 184, 224, 0.16) 1px, transparent 1px);
+    background-size: 28px 28px;
+    pointer-events: none;
+  }
+  .eyebrow {
+    position: absolute;
+    left: 88px;
+    top: 40px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: #7DB4F0;
+  }
+  .headline {
+    position: absolute;
+    left: 88px;
+    top: 68px;
+    width: 1104px;
+    font-size: 34px;
+    font-weight: 800;
+    color: #FFFFFF;
+  }
+  .lead {
+    position: absolute;
+    left: 88px;
+    top: 130px;
+    width: 1104px;
+    font-size: 16px;
+    line-height: 1.6;
+    color: #D2E0F0;
+  }
+  table.matrix {
+    position: absolute;
+    left: 88px;
+    top: 224px;
+    width: 1104px;
+    border-collapse: collapse;
+    font-size: 15px;
+  }
+  table.matrix th {
+    background: rgba(77, 163, 255, 0.24);
+    color: #FFFFFF;
+    font-weight: 700;
+    text-align: left;
+    padding: 14px 16px;
+    border-bottom: 2px solid rgba(77, 163, 255, 0.55);
+  }
+  table.matrix td {
+    background: rgba(255, 255, 255, 0.06);
+    color: #E2ECF7;
+    padding: 14px 16px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+  }
+  table.matrix tr:nth-child(even) td {
+    background: rgba(255, 255, 255, 0.03);
+  }
+  .footer {
+    position: absolute;
+    right: 88px;
+    top: 654px;
+    width: 220px;
+    text-align: right;
+    font-size: 13px;
+    color: #7A94B3;
+  }
+</style>
+</head>
+<body>
+<div class="slide" data-ppt-slide="2">
+  <div class="dot-grid" data-ppt="bake"></div>
+
+  <div class="eyebrow" data-ppt-role="eyebrow" data-ppt-name="eyebrow">native table &amp; reflow</div>
+  <h1 class="headline" data-ppt-role="title" data-ppt-name="headline">v2 工程护栏与渲染能力矩阵</h1>
+  <p class="lead" data-ppt-role="body" data-ppt-name="lead-paragraph">
+    段落正文采用 wrap="square" 自动换行，并在导出时预留 6% + 2pt 宽度冗余以吸收 Chromium 与 PowerPoint 的字宽差异；下方对比表以原生 DrawingML 表格写入，支持直接在 PowerPoint 中增删行列与编辑单元格。
+  </p>
+
+  <table class="matrix" data-ppt-name="guard-matrix">
+    <thead>
+      <tr>
+        <th style="width: 220px;">护栏模块</th>
+        <th style="width: 310px;">v1 痛点与漏报</th>
+        <th style="width: 380px;">v2 确定性改进</th>
+        <th style="width: 194px;">退出码策略</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>deck_lint.py</td>
+        <td>缺失（横幅压页脚靠肉眼发现）</td>
+        <td>导出前检测文本框重叠、最小字号与禁用词</td>
+        <td>0 通过 / 1 阻断</td>
+      </tr>
+      <tr>
+        <td>pptx_package_guard.py</td>
+        <td>断链触发 KeyError 崩溃；漏查表格</td>
+        <td>安全输出失败 JSON；补查 Content_Types 与重复 ID</td>
+        <td>0 通过 / 1 失败 / 2 异常</td>
+      </tr>
+      <tr>
+        <td>pptx_text_coverage.py</td>
+        <td>子串碰撞漏报；空白页误判通过</td>
+        <td>单位消费多重集匹配；按字符算 native_char_ratio</td>
+        <td>B2 默认要求 1.0</td>
+      </tr>
+      <tr>
+        <td>pptx_fonts.py</td>
+        <td>a:ea 插在 a:rtl 后；漏表格与无 rPr</td>
+        <td>支持主题写入；严格 ECMA-376 XSD 顺序插入</td>
+        <td>默认 -o 安全写出</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="footer" data-ppt-role="footer" data-ppt-name="footer">Agent-to-PPT Kit · 02</div>
+</div>
+</body>
+</html>

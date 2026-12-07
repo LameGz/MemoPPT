@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Slide 01 — Dual-Track KPI Comparison</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1280px;
+    height: 720px;
+    overflow: hidden;
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
+    color: #FFFFFF;
+    background: #08111F;
+  }
+  .slide {
+    position: relative;
+    width: 1280px;
+    height: 720px;
+    background:
+      radial-gradient(ellipse 680px 420px at 18% 24%, rgba(56, 139, 253, 0.24), transparent 70%),
+      radial-gradient(ellipse 620px 460px at 82% 72%, rgba(20, 184, 166, 0.20), transparent 72%),
+      linear-gradient(135deg, #07101E 0%, #0D1B30 52%, #081424 100%);
+  }
+  .dot-grid {
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(rgba(148, 184, 224, 0.16) 1px, transparent 1px);
+    background-size: 28px 28px;
+    pointer-events: none;
+  }
+  .eyebrow {
+    position: absolute;
+    left: 88px;
+    top: 40px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: #7DB4F0;
+  }
+  .headline {
+    position: absolute;
+    left: 88px;
+    top: 68px;
+    width: 1104px;
+    font-size: 36px;
+    font-weight: 800;
+    line-height: 1.25;
+    color: #FFFFFF;
+  }
+  .card {
+    position: absolute;
+    top: 158px;
+    width: 484px;
+    height: 252px;
+    border-radius: 16px;
+    padding: 28px 32px;
+    text-align: center;
+  }
+  .card-left {
+    left: 88px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+  .card-right {
+    left: 708px;
+    background: rgba(77, 163, 255, 0.15);
+    border: 1px solid rgba(77, 163, 255, 0.34);
+  }
+  .card-tag {
+    font-size: 14px;
+    font-weight: 600;
+    color: #9EB7D4;
+    margin-bottom: 18px;
+  }
+  .card-kpi {
+    font-size: 72px;
+    font-weight: 800;
+    line-height: 1.1;
+    margin-bottom: 18px;
+  }
+  .card-left .card-kpi { color: #FFFFFF; }
+  .card-right .card-kpi { color: #56B2FF; }
+  .card-desc {
+    font-size: 16px;
+    color: #E2ECF7;
+  }
+  .vs-col {
+    position: absolute;
+    left: 582px;
+    top: 236px;
+    width: 116px;
+    text-align: center;
+  }
+  .vs-mark {
+    font-size: 34px;
+    font-weight: 800;
+    color: #56B2FF;
+  }
+  .vs-sub {
+    font-size: 14px;
+    color: #9EB7D4;
+    margin-top: 6px;
+  }
+  .sub-card {
+    position: absolute;
+    top: 444px;
+    width: 536px;
+    height: 124px;
+    border-radius: 14px;
+    padding: 20px 28px;
+    text-align: center;
+  }
+  .sub-left {
+    left: 88px;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+  }
+  .sub-right {
+    left: 656px;
+    background: rgba(20, 184, 166, 0.14);
+    border: 1px solid rgba(45, 212, 191, 0.30);
+  }
+  .sub-label {
+    font-size: 14px;
+    color: #9EB7D4;
+    margin-bottom: 8px;
+  }
+  .sub-num {
+    font-size: 44px;
+    font-weight: 800;
+    color: #FFFFFF;
+  }
+  .sub-right .sub-num { color: #2DD4BF; }
+  .banner {
+    position: absolute;
+    left: 88px;
+    top: 604px;
+    width: 900px;
+    height: 52px;
+    border-radius: 10px;
+    background: linear-gradient(90deg, rgba(77, 163, 255, 0.88) 0%, rgba(77, 163, 255, 0.25) 75%, rgba(77, 163, 255, 0) 100%);
+    padding: 13px 24px;
+    font-size: 17px;
+    font-weight: 700;
+    color: #081220;
+  }
+  .footer {
+    position: absolute;
+    right: 88px;
+    top: 622px;
+    width: 180px;
+    text-align: right;
+    font-size: 13px;
+    color: #7A94B3;
+  }
+</style>
+</head>
+<body>
+<div class="slide" data-ppt-slide="1">
+  <div class="dot-grid" data-ppt="bake"></div>
+
+  <div class="eyebrow" data-ppt-role="eyebrow" data-ppt-name="eyebrow">two tracks of delivery</div>
+  <h1 class="headline" data-ppt-role="title" data-ppt-name="headline">从整页贴图到 DOM 混合活字：保留质感同时恢复编辑力</h1>
+
+  <div class="card card-left" data-ppt="card" data-ppt-name="card-track-a">
+    <div class="card-tag" data-ppt-role="label">Track A · 整页光栅交付</div>
+    <div class="card-kpi" data-ppt-role="kpi">0%</div>
+    <div class="card-desc" data-ppt-role="body">画质与浏览器完全一致，但正文不可编辑</div>
+  </div>
+
+  <div class="vs-col">
+    <div class="vs-mark" data-ppt-role="kpi" data-ppt-name="vs-mark">VS</div>
+    <div class="vs-sub" data-ppt-role="label" data-ppt-name="vs-sub">可编辑比</div>
+  </div>
+
+  <div class="card card-right" data-ppt="card" data-ppt-name="card-track-b2">
+    <div class="card-tag" data-ppt-role="label">Track B2 · 混合活字交付</div>
+    <div class="card-kpi" data-ppt-role="kpi">100%</div>
+    <div class="card-desc" data-ppt-role="body">氛围层烘焙底图，前景卡片与文字全原生</div>
+  </div>
+
+  <div class="sub-card sub-left" data-ppt="card" data-ppt-name="card-bg-old">
+    <div class="sub-label" data-ppt-role="label">未压缩 PNG 单页底图</div>
+    <div class="sub-num" data-ppt-role="kpi">1.72 MB</div>
+  </div>
+
+  <div class="sub-card sub-right" data-ppt="card" data-ppt-name="card-bg-new">
+    <div class="sub-label" data-ppt-role="label">v2 抖动 JPEG 4:4:4 底图</div>
+    <div class="sub-num" data-ppt-role="kpi">&lt; 300 KB</div>
+  </div>
+
+  <div class="banner" data-ppt="banner" data-ppt-role="banner" data-ppt-name="conclusion-banner">核心结论：HTML 为唯一真源，通过 scene.json 一次编译同时覆盖双轨</div>
+  <div class="footer" data-ppt-role="footer" data-ppt-name="footer">Agent-to-PPT Kit · 01</div>
+</div>
+</body>
+</html>
