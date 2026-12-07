@@ -50,5 +50,5 @@ Fixed gate sequence (never reorder):
 ## 4. Tool & Documentation Map
 
 - Core tools: `tools/ppt_gate.py`, `tools/html_to_scene.py`, `tools/scene_to_pptx.py`, `tools/deck_lint.py`, `tools/pptx_package_guard.py`, `tools/pptx_text_coverage.py`, `tools/pptx_fonts.py` (with `tools/fix_ea_fonts.py` compat shim), `tools/render_pptx.py`, `tools/visual_diff.py`, `tools/export_manifest.py`
-- Specifications: [docs/principles.md](docs/principles.md), [docs/scene-contract.md](docs/scene-contract.md), [docs/drawingml-rules.md](docs/drawingml-rules.md), [docs/svg-contract.md](docs/svg-contract.md), [docs/case-study-ab.md](docs/case-study-ab.md), [docs/troubleshooting.md](docs/troubleshooting.md)
+- Specifications: [docs/architecture.md](docs/architecture.md), [docs/principles.md](docs/principles.md), [docs/scene-contract.md](docs/scene-contract.md), [docs/drawingml-rules.md](docs/drawingml-rules.md), [docs/svg-contract.md](docs/svg-contract.md), [docs/case-study-ab.md](docs/case-study-ab.md), [docs/troubleshooting.md](docs/troubleshooting.md)
 - Samples & Tests: `samples/` (3-slide MIT-safe deck covering KPI cards, multi-line text + native table, and glassmorphism + native chart), `tests/test_kit_v2.py` (`pytest -v`).
