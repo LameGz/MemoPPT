@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-to-ppt-kit"
-version = "2.0.0"
-description = "Dual-track HTML-to-PPTX pipeline with DOM-first scene IR, native DrawingML emission, and deterministic quality gates."
+version = "3.0.0"
+description = "Hermes-native HTML-to-PPTX pipeline with reference PPT dissection, grounded asset/PDF discovery, native DrawingML emission, and honest quality gates."
 readme = "SKILL.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"

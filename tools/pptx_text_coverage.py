@@ -22,6 +22,7 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
+from collections import Counter
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
@@ -32,8 +33,11 @@ from _ooxml import (  # noqa: E402
     EXIT_FAILED,
     EXIT_PASSED,
     count_slide_images,
+    extract_slide_chart_values,
+    extract_slide_notes,
     extract_slide_text_units,
     make_report,
+    normalize_chart_number,
     normalize_text,
     ordered_slides,
     write_json,
@@ -344,6 +348,61 @@ def match_page_units(
     return missing, unconsumed, matched_chars, total_expected_chars
 
 
+def _extract_svg_markup_texts(svg_markup: str) -> list[str]:
+    if not svg_markup:
+        return []
+    try:
+        root = ET.fromstring(svg_markup)
+    except ET.ParseError:
+        return []
+    texts: list[str] = []
+    for node in root.iter():
+        if node.tag == SVG_TEXT or node.tag == "text" or node.tag.endswith("}text"):
+            raw = "".join(node.itertext()).strip()
+            if normalize_text(raw):
+                texts.append(raw)
+    return texts
+
+
+def load_scene_extras(
+    scene_path: str | Path | None,
+) -> tuple[dict[int, list[list[tuple[int, str]]]], dict[int, list[str]], dict[int, str]]:
+    """Load ordered chart numeric series, rasterized diagram texts, and speaker notes from scene.json."""
+    chart_vals: dict[int, list[list[tuple[int, str]]]] = {}
+    diagram_texts: dict[int, list[str]] = {}
+    expected_notes: dict[int, str] = {}
+    if not scene_path:
+        return chart_vals, diagram_texts, expected_notes
+    scene = json.loads(Path(scene_path).read_text(encoding="utf-8"))
+    for idx, slide in enumerate(scene.get("slides", []), 1):
+        pnum = int(slide.get("page", idx))
+        cseries: list[list[tuple[int, str]]] = []
+        dtexts: list[str] = []
+        for el in slide.get("elements", []):
+            kind = el.get("kind")
+            if kind == "chart":
+                for ser in el.get("series", []):
+                    pts: list[tuple[int, str]] = []
+                    for pt_idx, v in enumerate(ser.get("values", [])):
+                        nv = normalize_chart_number(v)
+                        if nv:
+                            pts.append((pt_idx, nv))
+                    cseries.append(pts)
+            elif kind == "diagram":
+                dt = el.get("diagram_texts")
+                if isinstance(dt, list) and dt:
+                    dtexts.extend(str(t) for t in dt if normalize_text(str(t)))
+                elif el.get("svg_markup"):
+                    dtexts.extend(_extract_svg_markup_texts(str(el["svg_markup"])))
+        if cseries:
+            chart_vals[pnum] = cseries
+        if dtexts:
+            diagram_texts[pnum] = dtexts
+        if slide.get("speaker_notes"):
+            expected_notes[pnum] = str(slide["speaker_notes"])
+    return chart_vals, diagram_texts, expected_notes
+
+
 def check_coverage(
     pptx_path: str | Path,
     expected_pages: dict[int, list[str]],
@@ -352,8 +411,14 @@ def check_coverage(
     min_native_ratio: float | None = None,
     allow_blank: set[int] | None = None,
     strict_pages: bool = False,
+    expected_chart_values: dict[int, list[list[tuple[int, str]]]] | None = None,
+    rasterized_diagram_texts: dict[int, list[str]] | None = None,
+    expected_notes: dict[int, str] | None = None,
 ) -> dict[str, Any]:
     allow_blank = allow_blank or set()
+    expected_chart_values = expected_chart_values or {}
+    rasterized_diagram_texts = rasterized_diagram_texts or {}
+    expected_notes = expected_notes or {}
     if min_native_ratio is None:
         min_native_ratio = 1.0 if track == "b2" else 0.0
 
@@ -368,27 +433,46 @@ def check_coverage(
                 return make_report("pptx_text_coverage", "failed", problems=order_errors)
             actual_units: dict[int, list[str]] = {}
             actual_images: dict[int, int] = {}
+            actual_chart_vals: dict[int, list[list[tuple[int, str]]]] = {}
+            actual_notes: dict[int, str] = {}
             for idx, part in enumerate(slides, 1):
                 units = extract_slide_text_units(z, part, idx)
                 actual_units[idx] = [u.raw_text for u in units]
                 actual_images[idx] = count_slide_images(z, part)
+                actual_chart_vals[idx] = extract_slide_chart_values(z, part)
+                actual_notes[idx] = extract_slide_notes(z, part)
     except Exception as exc:
         return make_report("pptx_text_coverage", "error", problems=[f"cannot inspect pptx: {exc}"])
 
     problems: list[Any] = []
     warnings: list[Any] = []
     missing_records: list[dict[str, Any]] = []
+    missing_chart_values: list[dict[str, Any]] = []
     blank_pages: list[int] = []
     image_embedded_pages: list[int] = []
+    partially_rasterized_pages: list[int] = []
     extra_pptx_texts: list[dict[str, Any]] = []
 
     total_source_chars = 0
     total_matched_chars = 0
+    total_rasterized_diagram_chars = 0
 
     for page_num in sorted(expected_pages):
         exp_list = expected_pages[page_num]
         page_src_chars = sum(len(normalize_text(x)) for x in exp_list)
         total_source_chars += page_src_chars
+        page_diag_chars = sum(len(normalize_text(x)) for x in rasterized_diagram_texts.get(page_num, []))
+        total_rasterized_diagram_chars += page_diag_chars
+        if page_diag_chars > 0:
+            warnings.append({
+                "code": "rasterized_diagram_text",
+                "page": page_num,
+                "rasterized_chars": page_diag_chars,
+                "label_count": len(rasterized_diagram_texts.get(page_num, [])),
+                "reason": "diagram/SVG text labels are rasterized as PNG and not natively editable in PowerPoint",
+            })
+            if page_diag_chars >= page_src_chars * 0.4 and page_diag_chars > 0:
+                partially_rasterized_pages.append(page_num)
 
         if page_num not in actual_units:
             missing_records.append({"page": page_num, "error": "slide missing in PPTX"})
@@ -424,6 +508,37 @@ def check_coverage(
                 "samples": unconsumed[:5],
             })
 
+        # Verify native chart numeric values (ordered per-series (pt_idx, val) equality on track b2)
+        if track == "b2" and page_num in expected_chart_values:
+            exp_series = expected_chart_values[page_num]
+            act_series = actual_chart_vals.get(page_num, [])
+            if exp_series != act_series:
+                exp_flat = [v for s in exp_series for _, v in s]
+                act_flat = [v for s in act_series for _, v in s]
+                exp_c = Counter(exp_flat)
+                act_c = Counter(act_flat)
+                missing_v = list((exp_c - act_c).elements())
+                extra_v = list((act_c - exp_c).elements())
+                missing_chart_values.append({
+                    "page": page_num,
+                    "missing_values": missing_v,
+                    "unexpected_values": extra_v,
+                    "transposed_or_reordered": not missing_v and not extra_v,
+                    "expected_series": exp_series,
+                    "actual_series": act_series,
+                })
+
+        # Verify speaker notes if authored in scene.json
+        if page_num in expected_notes:
+            exp_n = normalize_text(expected_notes[page_num])
+            act_n = normalize_text(actual_notes.get(page_num, ""))
+            if exp_n and exp_n not in act_n:
+                missing_records.append({
+                    "page": page_num,
+                    "expected_text": f"[speaker_notes] {expected_notes[page_num][:60]}",
+                    "normalized": exp_n[:60],
+                })
+
     extra_pages = sorted(set(actual_units) - set(expected_pages))
     if extra_pages:
         msg = f"PPTX contains {len(extra_pages)} slide(s) with no matching source: {extra_pages}"
@@ -434,9 +549,15 @@ def check_coverage(
 
     char_coverage = round(total_matched_chars / total_source_chars, 4) if total_source_chars > 0 else 1.0
     native_char_ratio = char_coverage
+    total_all_chars = total_source_chars + total_rasterized_diagram_chars
+    effective_editable_char_ratio = (
+        round(total_matched_chars / total_all_chars, 4) if total_all_chars > 0 else 1.0
+    )
 
     if missing_records:
         problems.append(f"missing authored text items ({len(missing_records)})")
+    if missing_chart_values:
+        problems.append(f"chart numeric value mismatch on {len(missing_chart_values)} slide(s)")
     if native_char_ratio < min_native_ratio:
         problems.append(
             f"native_char_ratio {native_char_ratio:.4f} < required minimum {min_native_ratio:.4f} (track={track})"
@@ -454,14 +575,18 @@ def check_coverage(
             "pptx_pages": len(actual_units),
             "total_source_chars": total_source_chars,
             "matched_native_chars": total_matched_chars,
+            "rasterized_diagram_chars": total_rasterized_diagram_chars,
             "char_coverage": char_coverage,
             "native_char_ratio": native_char_ratio,
+            "effective_editable_char_ratio": effective_editable_char_ratio,
             "min_native_ratio": min_native_ratio,
             "blank_pages": blank_pages,
             "image_embedded_pages": image_embedded_pages,
+            "partially_rasterized_pages": partially_rasterized_pages,
             "pages_without_source": extra_pages,
         },
         missing=missing_records,
+        missing_chart_values=missing_chart_values,
         extra_pptx_texts=extra_pptx_texts,
         skipped_files=skipped_files,
     )
@@ -486,6 +611,7 @@ def main() -> None:
 
     try:
         expected_pages, skipped_files = load_expectations(args)
+        exp_chart_vals, diag_texts, exp_notes = load_scene_extras(args.scene)
         allow_blank = {int(x.strip()) for x in args.allow_blank.split(",") if x.strip()}
         report = check_coverage(
             args.pptx,
@@ -495,6 +621,9 @@ def main() -> None:
             min_native_ratio=args.min_native_ratio,
             allow_blank=allow_blank,
             strict_pages=args.strict_pages,
+            expected_chart_values=exp_chart_vals,
+            rasterized_diagram_texts=diag_texts,
+            expected_notes=exp_notes,
         )
     except Exception as exc:
         report = make_report("pptx_text_coverage", "error", problems=[str(exc)])

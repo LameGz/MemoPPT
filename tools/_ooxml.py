@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Shared OOXML helpers for agent-to-ppt-kit v2 (stdlib read-only core).
+"""Shared OOXML helpers for agent-to-ppt-kit v3 (stdlib read-only core).
 
 Provides:
-- Unified CLI exit codes (0=passed, 1=failed, 2=error) and JSON report envelope.
+- Unified CLI exit codes (0=passed, 1=failed, 2=error, 3=passed_smoke, 4=passed_unverified)
+  and JSON report envelope.
 - Safe OPC relationship and [Content_Types].xml resolution.
-- Slide ordering, dependency-closure visual fingerprints, and full text-unit
-  extraction (shapes, groups, tables, AlternateContent, and native charts).
+- Slide ordering, dependency-closure visual fingerprints, full text-unit extraction
+  (shapes, groups, tables, AlternateContent, charts), chart numeric value extraction,
+  and speaker-notes extraction.
 - Inherited font-size resolution and ECMA-376 CT_TextCharacterProperties XSD
   element ordering for safe lxml writes.
 """
@@ -16,6 +18,7 @@ import hashlib
 import json
 import posixpath
 import re
+import sys
 import unicodedata
 import urllib.parse
 import xml.etree.ElementTree as ET
@@ -24,7 +27,21 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterator
 
-KIT_VERSION = "2.0.0"
+
+def configure_utf8_stdio() -> None:
+    """Force UTF-8 stdout/stderr so JSON output never crashes on Windows GBK consoles."""
+    for stream_name in ("stdout", "stderr"):
+        stream = getattr(sys, stream_name, None)
+        if stream is not None and hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
+configure_utf8_stdio()
+
+KIT_VERSION = "3.0.0"
 
 P = "http://schemas.openxmlformats.org/presentationml/2006/main"
 A = "http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -60,6 +77,35 @@ _WS_RE = re.compile(r"\s+")
 EXIT_PASSED = 0
 EXIT_FAILED = 1
 EXIT_ERROR = 2
+EXIT_PASSED_SMOKE = 3
+EXIT_PASSED_UNVERIFIED = 4
+
+
+def normalize_chart_number(val: Any) -> str:
+    """Normalize numeric chart values so 42 and 42.0 compare identically; skip None/empty."""
+    if val is None:
+        return ""
+    if isinstance(val, bool):
+        return str(val)
+    if isinstance(val, (int, float)):
+        f = float(val)
+        if f != f:  # NaN
+            return ""
+        if f.is_integer():
+            return str(int(f))
+        return f"{f:.6f}".rstrip("0").rstrip(".")
+    s = str(val).strip()
+    if not s:
+        return ""
+    try:
+        f = float(s)
+        if f != f:
+            return ""
+        if f.is_integer():
+            return str(int(f))
+        return f"{f:.6f}".rstrip("0").rstrip(".")
+    except ValueError:
+        return normalize_text(s)
 
 
 def normalize_text(value: str) -> str:
@@ -371,6 +417,60 @@ def extract_slide_text_units(z: zipfile.ZipFile, slide_part: str, page: int) -> 
                     units.append(TextUnit(page, "chart", posixpath.basename(chart_part), raw, norm))
 
     return units
+
+
+def extract_slide_chart_values(z: zipfile.ZipFile, slide_part: str) -> list[list[tuple[int, str]]]:
+    """Extract ordered per-series [(pt_idx, normalized_val)] from native chart <c:numCache> parts."""
+    series_list: list[list[tuple[int, str]]] = []
+    for chart_part in _collect_chart_parts_for_slide(z, slide_part):
+        croot, cerr = safe_read_xml(z, chart_part)
+        if cerr or croot is None:
+            continue
+        for ser_el in croot.findall(f".//{{{C}}}ser"):
+            pts: list[tuple[int, str]] = []
+            for pt_el in ser_el.findall(f".//{{{C}}}val//{{{C}}}numCache/{{{C}}}pt"):
+                idx_str = pt_el.get("idx", "")
+                val_el = pt_el.find(f"{{{C}}}v")
+                norm = normalize_chart_number(val_el.text if val_el is not None else None)
+                if norm and idx_str.isdigit():
+                    pts.append((int(idx_str), norm))
+            pts.sort(key=lambda item: item[0])
+            series_list.append(pts)
+    return series_list
+
+
+def extract_slide_notes(z: zipfile.ZipFile, slide_part: str) -> str:
+    """Extract plain speaker-notes text from a slide's notesSlide part if present."""
+    rpath = rels_path_for(slide_part)
+    rel_root, err = safe_read_xml(z, rpath)
+    if err or rel_root is None:
+        return ""
+    names = set(z.namelist())
+    for e in rel_root:
+        if e.get("TargetMode") == "External":
+            continue
+        if (e.get("Type") or "").endswith("/notesSlide") and e.get("Target"):
+            npart = resolve_opc_target(rpath, e.get("Target", ""))
+            if npart not in names:
+                continue
+            nroot, nerr = safe_read_xml(z, npart)
+            if nerr or nroot is None:
+                continue
+            # Notes body placeholder (skip slide number field <a:fld>)
+            lines: list[str] = []
+            for sp in nroot.findall(f".//{{{P}}}sp"):
+                ph = sp.find(f".//{{{P}}}ph")
+                if ph is not None and ph.get("type") == "sldNum":
+                    continue
+                tx = sp.find(f"{{{P}}}txBody")
+                if tx is None:
+                    continue
+                for p_el in tx.findall(f"{{{A}}}p"):
+                    raw = "".join(t.text or "" for r_el in p_el.findall(f"{{{A}}}r") for t in r_el.findall(f"{{{A}}}t")).strip()
+                    if raw:
+                        lines.append(raw)
+            return "\n".join(lines).strip()
+    return ""
 
 
 def count_slide_images(z: zipfile.ZipFile, slide_part: str) -> int:

@@ -1,41 +1,52 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Playwright DOM-first HTML slide extractor -> scene.json + baked JPEG backgrounds.
+"""Playwright DOM-first HTML slide extractor -> scene.json + native images + baked JPEG backgrounds.
 
-Single-source-of-truth extractor for agent-to-ppt-kit v2:
-  1. Loads each HTML slide at fixed 1280x720 viewport (device_scale_factor=1.5 -> 1920x1080).
+Single-source-of-truth extractor for agent-to-ppt-kit v3:
+  1. Loads each HTML slide at fixed 1280x720 viewport (default scale=2.0 -> 2560x1440).
   2. Waits for document.fonts.ready and captures full reference render `ref_XX.png`.
-  3. Classifies DOM elements (native text/cards/tables/charts vs baked atmosphere/glass/glow).
+  3. Classifies DOM elements:
+     - Native <img> -> `kind: "image"` (emitted as editable/replaceable p:pic, never baked)
+     - Native text, cards (standard box-shadow -> DrawingML a:outerShdw), tables, strict charts
+     - Glassmorphism/backdrop-filter cards -> localized movable panel PNG (grouped with native
+       text in p:grpSp, completely hidden from p:bg so dragging leaves zero ghost panel!)
+     - Diagrams/SVG -> clipped PNG with explicit `diagram_texts` disclosure
+     - Optional speaker notes (`<aside data-ppt="notes">` or `data-ppt-notes`)
   4. Measures exact bounding boxes, computed styles, per-line Range.getClientRects(),
      and rendered innerText (baking CSS text-transform into the IR).
-  5. Injects a non-destructive visibility stylesheet hiding ONLY native elements,
-     captures the atmosphere background, applies +/-1 LSB dither to prevent dark-gradient
-     banding, saves JPEG Q88 4:4:4 (subsampling=0), and deduplicates by SHA-256.
+  5. Hides ALL native + glass-card nodes and bakes only slide-level atmosphere into
+     dithered JPEG 4:4:4 (default quality=92, subsampling=0), deduplicated by SHA-256.
 
 Exit codes: 0=passed, 1=failed, 2=error.
 """
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import io
 import json
 import re
+import shutil
 import sys
+import urllib.parse
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _ooxml import (  # noqa: E402
     EXIT_ERROR,
+    EXIT_FAILED,
     EXIT_PASSED,
     KIT_VERSION,
     make_report,
     write_json,
 )
+
+VALID_CHART_TYPES = {"column", "bar", "line", "pie", "area", "doughnut"}
 
 # JavaScript injected into each HTML slide to extract scene IR and mark native nodes for baking
 _EXTRACT_JS = r"""
@@ -115,6 +126,45 @@ _EXTRACT_JS = r"""
     return { angle, stops };
   }
 
+  function parseBoxShadow(str) {
+    if (!str || str === 'none') return null;
+    // Split top-level comma (take first non-inset outer shadow)
+    const parts = [];
+    let depth = 0, cur = '';
+    for (const ch of str) {
+      if (ch === '(') depth++;
+      else if (ch === ')') depth--;
+      if (ch === ',' && depth === 0) { parts.push(cur.trim()); cur = ''; }
+      else cur += ch;
+    }
+    if (cur.trim()) parts.push(cur.trim());
+
+    let hasInset = false;
+    for (const p of parts) {
+      if (/\binset\b/i.test(p)) {
+        hasInset = true;
+        continue;
+      }
+      const cm = p.match(/rgba?\([^)]+\)/);
+      const rgba = cm ? parseRgba(cm[0]) : { hex: '#000000', alpha: 0.25 };
+      if (!rgba) continue;
+      const rest = (cm ? p.replace(cm[0], '') : p).trim();
+      const nums = rest.match(/-?[\d.]+px/g) || [];
+      if (nums.length >= 2) {
+        return {
+          inset: false,
+          offset_x_px: Math.round(parseFloat(nums[0]) * 100) / 100,
+          offset_y_px: Math.round(parseFloat(nums[1]) * 100) / 100,
+          blur_px: nums[2] ? Math.round(parseFloat(nums[2]) * 100) / 100 : 0,
+          spread_px: nums[3] ? Math.round(parseFloat(nums[3]) * 100) / 100 : 0,
+          color: rgba.hex,
+          alpha: rgba.alpha,
+        };
+      }
+    }
+    return hasInset ? { inset: true } : null;
+  }
+
   function hasBakeOnlyVisuals(cs) {
     const bf = cs.backdropFilter || cs.webkitBackdropFilter || 'none';
     if (bf !== 'none') return 'backdrop-filter';
@@ -122,8 +172,9 @@ _EXTRACT_JS = r"""
     if (cs.mixBlendMode && cs.mixBlendMode !== 'normal') return 'mix-blend-mode';
     if (cs.maskImage && cs.maskImage !== 'none') return 'mask';
     if (cs.boxShadow && cs.boxShadow !== 'none') {
-      // Any blurred shadow gets baked
-      return 'box-shadow';
+      const sh = parseBoxShadow(cs.boxShadow);
+      // Only inset shadows require panel baking; standard outer shadows map to DrawingML a:outerShdw
+      if (sh && sh.inset) return 'inset-box-shadow';
     }
     const bgImg = cs.backgroundImage || 'none';
     if (bgImg !== 'none') {
@@ -227,21 +278,24 @@ _EXTRACT_JS = r"""
     const bc = bw > 0 ? parseRgba(cs.borderTopColor) : null;
     const br = parseFloat(cs.borderTopLeftRadius) || 0;
     const opacity = parseFloat(cs.opacity);
+    const sh = parseBoxShadow(cs.boxShadow);
     return {
       fill,
       gradient: grad,
       border: bc ? { width_px: bw, color: bc.hex, alpha: bc.alpha } : null,
       radius_px: Math.round(br * 100) / 100,
       opacity: Number.isFinite(opacity) ? Math.round(opacity * 1000) / 1000 : 1.0,
+      shadow: (sh && !sh.inset) ? sh : null,
     };
   }
 
-  function inferRole(el, fontSizePx, lineCount) {
+  function inferRole(el, fontSizePx, lineCount, rect) {
     const explicit = el.getAttribute('data-ppt-role');
     if (explicit) return explicit;
     const tag = el.tagName.toLowerCase();
     if (tag === 'h1') return 'title';
     if (tag === 'h2') return 'subtitle';
+    if (rect && rect.top >= 655 && fontSizePx <= 14 && lineCount === 1) return 'footer';
     if (fontSizePx >= 44 && lineCount === 1) return 'kpi';
     if (fontSizePx <= 14 && lineCount === 1) return 'label';
     if (lineCount > 1) return 'body';
@@ -263,6 +317,7 @@ _EXTRACT_JS = r"""
   }
 
   const root = document.querySelector('[data-ppt-slide]') || document.body;
+  let speakerNotes = (root.getAttribute('data-ppt-notes') || '').trim();
   const allEls = Array.from(root.querySelectorAll('*'));
 
   for (const el of allEls) {
@@ -271,6 +326,13 @@ _EXTRACT_JS = r"""
     if (['script', 'style', 'link', 'meta', 'title', 'head', 'noscript', 'template'].includes(tag)) continue;
 
     const directive = (el.getAttribute('data-ppt') || '').toLowerCase();
+    if (directive === 'notes') {
+      const txt = (el.innerText || el.textContent || '').trim();
+      if (txt) speakerNotes = speakerNotes ? (speakerNotes + '\n' + txt) : txt;
+      tagForBakeHide(el, 'all');
+      markConsumed(el);
+      continue;
+    }
     if (directive === 'ignore') {
       markConsumed(el);
       continue;
@@ -285,30 +347,67 @@ _EXTRACT_JS = r"""
     const r = el.getBoundingClientRect();
     const cs = getComputedStyle(el);
 
-    // 1. Native Chart slot
+    // 1. Native Chart slot (strict JSON + schema validation — never silently downgrade)
     if (directive === 'chart') {
       const payloadScript = el.querySelector('script[type="application/json"]');
-      let payload = {};
+      let payload = null;
+      let parseError = null;
       if (payloadScript) {
-        try { payload = JSON.parse(payloadScript.textContent || '{}'); } catch (e) {}
+        try { payload = JSON.parse(payloadScript.textContent || ''); }
+        catch (e) { parseError = `invalid chart JSON in <script>: ${e.message}`; }
       } else if (el.getAttribute('data-chart')) {
-        try { payload = JSON.parse(el.getAttribute('data-chart')); } catch (e) {}
+        try { payload = JSON.parse(el.getAttribute('data-chart')); }
+        catch (e) { parseError = `invalid chart JSON in data-chart: ${e.message}`; }
+      } else {
+        parseError = 'chart element missing <script type="application/json"> or data-chart attribute';
       }
       autoId += 1;
       const name = el.getAttribute('data-ppt-name') || `chart-${autoId}`;
+      const p = payload || {};
       elements.push({
         id: name,
         kind: 'chart',
         role: 'chart',
         bbox: rectObj(r),
-        chart_type: payload.type || 'column',
-        title: payload.title || '',
-        categories: payload.categories || [],
-        series: payload.series || [],
+        chart_type: p.type || '',
+        title: p.title || '',
+        categories: Array.isArray(p.categories) ? p.categories : [],
+        series: Array.isArray(p.series) ? p.series : [],
+        parse_error: parseError,
         style: {
           text_color: (parseRgba(cs.color) || { hex: '#E8EEF5' }).hex,
           font_family: styleForText(el).font_family,
         },
+      });
+      tagForBakeHide(el, 'all');
+      markConsumed(el);
+      continue;
+    }
+
+    // 1b. Native Image (<img> or data-ppt="image" -> editable/replaceable p:pic, NEVER baked into p:bg!)
+    if (tag === 'img' || directive === 'image') {
+      autoId += 1;
+      const name = el.getAttribute('data-ppt-name') || `image-${autoId}`;
+      let rawSrc = el.getAttribute('src') || '';
+      let effSrc = el.currentSrc || rawSrc;
+      if (!effSrc && cs.backgroundImage && cs.backgroundImage.includes('url(')) {
+        const um = cs.backgroundImage.match(/url\(["']?([^"')]+)["']?\)/i);
+        if (um) { effSrc = um[1]; rawSrc = um[1]; }
+      }
+      elements.push({
+        id: name,
+        kind: 'image',
+        role: el.getAttribute('data-ppt-role') || 'image',
+        bbox: rectObj(r),
+        src: effSrc,
+        raw_src: rawSrc,
+        asset_id: el.getAttribute('data-asset-id') || null,
+        alt: el.getAttribute('alt') || '',
+        natural_width: el.naturalWidth || 0,
+        natural_height: el.naturalHeight || 0,
+        object_fit: cs.objectFit || (tag !== 'img' ? (cs.backgroundSize === 'contain' ? 'contain' : 'cover') : 'fill'),
+        object_position: cs.objectPosition || '50% 50%',
+        box_style: boxStyle(el),
       });
       tagForBakeHide(el, 'all');
       markConsumed(el);
@@ -360,12 +459,31 @@ _EXTRACT_JS = r"""
     if (directive === 'diagram' || tag === 'svg') {
       autoId += 1;
       const name = el.getAttribute('data-ppt-name') || `diagram-${autoId}`;
+      const diagramTexts = [];
+      if (tag === 'svg') {
+        el.querySelectorAll('text').forEach(tNode => {
+          const txt = (tNode.textContent || '').trim();
+          if (txt) diagramTexts.push(txt);
+        });
+      } else {
+        el.querySelectorAll('svg text').forEach(tNode => {
+          const txt = (tNode.textContent || '').trim();
+          if (txt) diagramTexts.push(txt);
+        });
+        const htmlTxt = (el.innerText || '').trim();
+        if (htmlTxt) {
+          htmlTxt.split(/\r?\n/).map(s => s.trim()).filter(Boolean).forEach(ln => {
+            if (!diagramTexts.includes(ln)) diagramTexts.push(ln);
+          });
+        }
+      }
       elements.push({
         id: name,
         kind: 'diagram',
         role: 'diagram',
         bbox: rectObj(r),
         svg_markup: tag === 'svg' ? el.outerHTML : null,
+        diagram_texts: diagramTexts,
       });
       tagForBakeHide(el, 'all');
       markConsumed(el);
@@ -390,15 +508,17 @@ _EXTRACT_JS = r"""
       const bakeReason = hasBakeOnlyVisuals(cs);
       const bStyle = boxStyle(el);
 
-      // Extract direct/leaf text blocks inside card
+      // Extract direct/leaf text blocks AND decorative non-text shapes (progress bars/accent pills) inside card
       const childTexts = [];
+      const childShapes = [];
       const innerNodes = Array.from(el.querySelectorAll('*'));
       const textSeen = new Set();
       for (const ch of innerNodes) {
         if (textSeen.has(ch) || !isVisible(ch)) continue;
         const cTag = ch.tagName.toLowerCase();
-        if (['script', 'style', 'table', 'svg'].includes(cTag)) continue;
-        if ((ch.getAttribute('data-ppt') || '').toLowerCase() === 'chart') continue;
+        if (['script', 'style', 'table', 'svg', 'img'].includes(cTag)) continue;
+        if (ch.closest('svg')) continue;
+        if (['chart', 'image', 'diagram', 'notes'].includes((ch.getAttribute('data-ppt') || '').toLowerCase())) continue;
         // Leaf block with text (no child block elements containing text)
         const hasChildTextBlocks = Array.from(ch.children).some(
           sub => isVisible(sub) && (sub.innerText || '').trim().length > 0 &&
@@ -406,21 +526,40 @@ _EXTRACT_JS = r"""
         );
         if (hasChildTextBlocks) continue;
         const m = measureTextLines(ch);
-        if (!m.text) continue;
+        if (!m.text) {
+          // Decorative non-text bar/badge inside card (e.g. progress bar, color pill)
+          if (ch.querySelector('svg, img, table, [data-ppt="chart"], [data-ppt="diagram"]')) continue;
+          const cbs = boxStyle(ch);
+          if (cbs.fill || cbs.gradient || cbs.border) {
+            const cr = ch.getBoundingClientRect();
+            childShapes.push({
+              id: ch.getAttribute('data-ppt-name') || `${name}/shape-${childShapes.length + 1}`,
+              kind: 'shape',
+              role: 'decoration',
+              bbox: rectObj(cr),
+              box_style: cbs,
+            });
+            tagForBakeHide(ch, 'all');
+            textSeen.add(ch);
+          }
+          continue;
+        }
         const ts = styleForText(ch);
-        const role = inferRole(ch, ts.font_size_px, m.line_count);
+        const cr = ch.getBoundingClientRect();
+        const role = inferRole(ch, ts.font_size_px, m.line_count, cr);
         const cname = ch.getAttribute('data-ppt-name') || `${name}/${role}-${childTexts.length + 1}`;
         childTexts.push({
           id: cname,
           kind: 'text',
           role,
-          bbox: rectObj(ch.getBoundingClientRect()),
+          bbox: rectObj(cr),
           text: m.text,
           lines: m.lines,
           line_count: m.line_count,
           measured_text_w: m.measured_text_w,
           text_style: ts,
         });
+        tagForBakeHide(ch, 'all');
         textSeen.add(ch);
         ch.querySelectorAll('*').forEach(d => textSeen.add(d));
       }
@@ -430,7 +569,7 @@ _EXTRACT_JS = r"""
         const m = measureTextLines(el);
         if (m.text) {
           const ts = styleForText(el);
-          const role = inferRole(el, ts.font_size_px, m.line_count);
+          const role = inferRole(el, ts.font_size_px, m.line_count, r);
           childTexts.push({
             id: `${name}/text`,
             kind: 'text',
@@ -452,18 +591,22 @@ _EXTRACT_JS = r"""
         bbox: rectObj(r),
         baked_panel: Boolean(bakeReason),
         bake_reason: bakeReason,
+        panel_dom_id: bakeReason ? name : null,
         box_style: bStyle,
         children: childTexts,
+        child_shapes: childShapes,
       });
 
       if (bakeReason) {
-        // Glassmorphism / blurred card: keep panel in baked background, hide text & crisp border if needed
+        // Glassmorphism / blurred card: hide ONLY extracted text/shape children
+        // while capturing isolated localized panel PNG; then hide panel before baking slide p:bg
+        el.setAttribute('data-ppt-panel-id', name);
         tagForBakeHide(el, 'text-only');
       } else {
         tagForBakeHide(el, 'all');
       }
-      // Don't consume nested table/chart inside a card if any exist; otherwise mark consumed
-      const hasEmbeddedSpecial = el.querySelector('table, [data-ppt="chart"], [data-ppt="diagram"]');
+      // Never swallow nested table/chart/diagram/img/svg icons inside a card!
+      const hasEmbeddedSpecial = el.querySelector('table, img, svg, [data-ppt="chart"], [data-ppt="diagram"], [data-ppt="image"]');
       if (!hasEmbeddedSpecial) {
         markConsumed(el);
       } else {
@@ -481,7 +624,7 @@ _EXTRACT_JS = r"""
       const m = measureTextLines(el);
       if (m.text) {
         const ts = styleForText(el);
-        const role = inferRole(el, ts.font_size_px, m.line_count);
+        const role = inferRole(el, ts.font_size_px, m.line_count, r);
         elements.push({
           id: name,
           kind: 'card',
@@ -490,6 +633,7 @@ _EXTRACT_JS = r"""
           baked_panel: false,
           bake_reason: null,
           box_style: bStyle,
+          child_shapes: [],
           children: [{
             id: `${name}/text`,
             kind: 'text',
@@ -526,7 +670,7 @@ _EXTRACT_JS = r"""
       if (m.text) {
         autoId += 1;
         const ts = styleForText(el);
-        const role = inferRole(el, ts.font_size_px, m.line_count);
+        const role = inferRole(el, ts.font_size_px, m.line_count, r);
         const name = el.getAttribute('data-ppt-name') || `${role}-${autoId}`;
         const leafBox = !isFullSlideBox ? boxStyle(el) : null;
         const leafBake = leafBox ? hasBakeOnlyVisuals(cs) : null;
@@ -540,7 +684,9 @@ _EXTRACT_JS = r"""
             bbox: rectObj(r),
             baked_panel: Boolean(leafBake),
             bake_reason: leafBake,
+            panel_dom_id: leafBake ? name : null,
             box_style: leafBox,
+            child_shapes: [],
             children: [{
               id: `${name}/text`,
               kind: 'text',
@@ -553,6 +699,9 @@ _EXTRACT_JS = r"""
               text_style: ts,
             }],
           });
+          if (leafBake) {
+            el.setAttribute('data-ppt-panel-id', name);
+          }
           tagForBakeHide(el, leafBake ? 'text-only' : 'all');
         } else {
           elements.push({
@@ -573,24 +722,124 @@ _EXTRACT_JS = r"""
     }
   }
 
+  // Detect unannotated CSS background-image: url(...) photos silently falling into p:bg
+  const bakedPhotoWarnings = [];
+  for (const el of allEls) {
+    if (consumed.has(el) || !isVisible(el)) continue;
+    const cs = getComputedStyle(el);
+    const bgImg = cs.backgroundImage || 'none';
+    if (bgImg.includes('url(') && !bgImg.includes('data:image/svg+xml')) {
+      const r = el.getBoundingClientRect();
+      if (r.width * r.height >= SLIDE_W * SLIDE_H * 0.12) {
+        bakedPhotoWarnings.push({ tag: el.tagName.toLowerCase(), bbox: rectObj(r), background_image: bgImg.slice(0, 120) });
+      }
+    }
+  }
+
   return {
     viewport: { width: SLIDE_W, height: SLIDE_H },
+    speaker_notes: speakerNotes,
+    baked_photo_warnings: bakedPhotoWarnings,
     elements,
   };
 }
 """
 
-_HIDE_NATIVE_CSS = """
+_HIDE_NATIVE_FOR_PANELS_CSS = """
 [data-ppt-hide="all"] {
-  visibility: hidden !important;
-}
-[data-ppt-hide="text-only"] * {
   visibility: hidden !important;
 }
 [data-ppt-hide="text-only"] {
   color: transparent !important;
 }
 """
+
+_HIDE_PANELS_FOR_BG_CSS = """
+[data-ppt-hide="text-only"] {
+  visibility: hidden !important;
+}
+"""
+
+
+def _resolve_and_copy_image(
+    src: str,
+    raw_src: str,
+    html_file: Path,
+    img_dir: Path,
+    img_registry: dict[str, str],
+) -> tuple[str | None, str | None, str | None, int, int, str | None]:
+    """Copy a referenced <img> (file://, relative path, or data: URI).
+
+    Handles:
+      - SVG images: returns rel_path='__SVG_RASTER__' so Playwright rasterizes cleanly
+      - WebP & EXIF-rotated photos: applies ImageOps.exif_transpose and transcodes to
+        lossless PNG so python-pptx never crashes and crops match Chromium visual orientation
+    Returns (rel_path, sha256, original_sha256, width, height, error_msg).
+    """
+    raw_bytes: bytes | None = None
+    ext = ".png"
+
+    target = src or raw_src
+    if not target:
+        return None, None, None, 0, 0, "<img> has empty src attribute"
+
+    if target.startswith("data:image/"):
+        m = re.match(r"^data:image/([a-zA-Z0-9+.-]+);base64,(.+)$", target, re.DOTALL)
+        if not m:
+            return None, None, None, 0, 0, "unsupported data:image URI encoding (expected base64)"
+        fmt = m.group(1).lower().replace("jpeg", "jpg")
+        ext = ".svg" if "svg" in fmt else f".{fmt}"
+        raw_bytes = base64.b64decode(m.group(2))
+    else:
+        local_path: Path | None = None
+        if target.startswith("file://"):
+            parsed = urllib.parse.urlparse(target)
+            path_str = urllib.parse.unquote(parsed.path)
+            if re.match(r"^/[A-Za-z]:/", path_str):
+                path_str = path_str[1:]
+            local_path = Path(path_str)
+        elif not re.match(r"^https?://", target, re.IGNORECASE):
+            local_path = (html_file.parent / urllib.parse.unquote(raw_src or target)).resolve()
+        else:
+            return None, None, None, 0, 0, f"remote HTTP(S) image URL not allowed for offline reproducibility: {target}"
+
+        if local_path is None or not local_path.is_file():
+            return None, None, None, 0, 0, f"referenced image file not found: {target}"
+        ext = local_path.suffix.lower() or ".png"
+        if ext == ".jpeg":
+            ext = ".jpg"
+        raw_bytes = local_path.read_bytes()
+
+    orig_sha = hashlib.sha256(raw_bytes).hexdigest()
+    if ext == ".svg":
+        return "__SVG_RASTER__", orig_sha, orig_sha, 0, 0, None
+
+    try:
+        with Image.open(io.BytesIO(raw_bytes)) as im:
+            exif_orient = im.getexif().get(274, 1)
+            needs_transcode = (ext == ".webp") or ((im.format or "").upper() == "WEBP") or (exif_orient != 1)
+            if needs_transcode:
+                fixed = ImageOps.exif_transpose(im)
+                buf = io.BytesIO()
+                fixed.save(buf, format="PNG")
+                raw_bytes = buf.getvalue()
+                ext = ".png"
+                w, h = fixed.size
+            else:
+                w, h = im.size
+    except Exception as exc:
+        return None, orig_sha, orig_sha, 0, 0, f"cannot decode image {target}: {exc}"
+
+    sha = hashlib.sha256(raw_bytes).hexdigest()
+    if sha in img_registry:
+        rel = img_registry[sha]
+    else:
+        rel = f"images/img_{sha[:12]}{ext}"
+        dst = img_dir.parent / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(raw_bytes)
+        img_registry[sha] = rel
+    return rel, sha, orig_sha, w, h, None
 
 
 def _encode_dithered_jpeg(png_bytes: bytes, quality: int = 88) -> bytes:
@@ -646,9 +895,13 @@ def extract_deck(
     bg_dir = out / "backgrounds"
     ref_dir = out / "ref"
     diag_dir = out / "diagrams"
+    panel_dir = out / "panels"
+    img_dir = out / "images"
     bg_dir.mkdir(parents=True, exist_ok=True)
     ref_dir.mkdir(parents=True, exist_ok=True)
     diag_dir.mkdir(parents=True, exist_ok=True)
+    panel_dir.mkdir(parents=True, exist_ok=True)
+    img_dir.mkdir(parents=True, exist_ok=True)
 
     html_files = discover_html_slides(src, pattern)
     if not html_files:
@@ -656,6 +909,9 @@ def extract_deck(
 
     slides_ir: list[dict[str, Any]] = []
     bg_registry: dict[str, str] = {}  # sha256 -> relative path
+    img_registry: dict[str, str] = {}  # sha256 -> relative path
+    extract_problems: list[str] = []
+    extract_warnings: list[dict[str, Any]] = []
 
     with sync_playwright() as p:
         browser = p.chromium.launch()
@@ -675,6 +931,13 @@ def extract_deck(
 
                 # 2. Extract DOM geometry, styles, and rendered innerText
                 extracted = page.evaluate(_EXTRACT_JS)
+                for bpw in extracted.get("baked_photo_warnings", []):
+                    extract_warnings.append({
+                        "code": "css_background_image_baked",
+                        "page": idx,
+                        **bpw,
+                        "reason": "CSS background-image:url(...) falls into baked p:bg; use <img> or data-ppt='image' for editable native p:pic",
+                    })
 
                 # Prefix element IDs with slide index for global uniqueness
                 for el in extracted["elements"]:
@@ -683,10 +946,60 @@ def extract_deck(
                     for ch in el.get("children", []):
                         if not ch["id"].startswith(f"s{idx:02d}/"):
                             ch["id"] = f"s{idx:02d}/{ch['id']}"
+                    for cs_el in el.get("child_shapes", []):
+                        if not cs_el["id"].startswith(f"s{idx:02d}/"):
+                            cs_el["id"] = f"s{idx:02d}/{cs_el['id']}"
 
-                # Capture any diagram elements cleanly before hiding native nodes
+                # Validate strict charts & resolve native <img> files + capture diagrams
                 for el in extracted["elements"]:
-                    if el["kind"] == "diagram":
+                    if el["kind"] == "chart":
+                        if el.get("parse_error"):
+                            extract_problems.append(f"slide {idx} {el['id']}: {el['parse_error']}")
+                        else:
+                            ctype = str(el.get("chart_type") or "").lower()
+                            if ctype not in VALID_CHART_TYPES:
+                                extract_problems.append(
+                                    f"slide {idx} {el['id']}: unsupported chart_type={ctype!r} (valid: {sorted(VALID_CHART_TYPES)})"
+                                )
+                            if not el.get("categories") or not el.get("series"):
+                                extract_problems.append(
+                                    f"slide {idx} {el['id']}: chart requires non-empty categories and series"
+                                )
+                    elif el["kind"] == "image":
+                        rel, sha, orig_sha, nw, nh, err = _resolve_and_copy_image(
+                            el.get("src", ""),
+                            el.get("raw_src", ""),
+                            html_file,
+                            img_dir,
+                            img_registry,
+                        )
+                        if err:
+                            extract_problems.append(f"slide {idx} {el['id']}: {err}")
+                        elif rel == "__SVG_RASTER__":
+                            bbox = el["bbox"]
+                            clip = {
+                                "x": max(0, bbox["x"]),
+                                "y": max(0, bbox["y"]),
+                                "width": max(1, bbox["w"]),
+                                "height": max(1, bbox["h"]),
+                            }
+                            s_rel = f"images/svg_{orig_sha[:12]}.png"
+                            page.screenshot(path=str(out / s_rel), clip=clip, type="png", omit_background=True)
+                            with Image.open(out / s_rel) as sim:
+                                sw, sh = sim.size
+                            el["image_path"] = s_rel
+                            el["sha256"] = orig_sha
+                            el["original_sha256"] = orig_sha
+                            el["natural_width"] = sw
+                            el["natural_height"] = sh
+                            el["is_svg_icon"] = True
+                        else:
+                            el["image_path"] = rel
+                            el["sha256"] = sha
+                            el["original_sha256"] = orig_sha
+                            el["natural_width"] = nw or el.get("natural_width", 0)
+                            el["natural_height"] = nh or el.get("natural_height", 0)
+                    elif el["kind"] == "diagram":
                         bbox = el["bbox"]
                         clip = {
                             "x": max(0, bbox["x"]),
@@ -698,8 +1011,40 @@ def extract_deck(
                         page.screenshot(path=str(out / d_rel), clip=clip, type="png", omit_background=True)
                         el["image_path"] = d_rel
 
-                # 3. Hide ONLY native elements non-destructively and bake atmosphere background
-                page.add_style_tag(content=_HIDE_NATIVE_CSS)
+                # 3a. Hide native elements & glass-card text; isolate EACH glass card individually
+                #     so overlapping glass cards NEVER bleed into each other's panel PNG!
+                page.add_style_tag(content=_HIDE_NATIVE_FOR_PANELS_CSS)
+                glass_cards = [el for el in extracted["elements"] if el["kind"] == "card" and el.get("baked_panel")]
+                for el in glass_cards:
+                    dom_id = el.get("panel_dom_id")
+                    if dom_id:
+                        page.evaluate(
+                            """(curId) => {
+                                document.querySelectorAll('[data-ppt-panel-id]').forEach(n => {
+                                    n.style.setProperty('visibility', n.getAttribute('data-ppt-panel-id') === curId ? 'visible' : 'hidden', 'important');
+                                });
+                            }""",
+                            dom_id,
+                        )
+                    bbox = el["bbox"]
+                    clip = {
+                        "x": max(0, bbox["x"]),
+                        "y": max(0, bbox["y"]),
+                        "width": max(1, min(1280 - max(0, bbox["x"]), bbox["w"])),
+                        "height": max(1, min(720 - max(0, bbox["y"]), bbox["h"])),
+                    }
+                    p_rel = f"panels/s{idx:02d}_{re.sub(r'[^a-zA-Z0-9_-]', '_', el['id'])}.png"
+                    page.screenshot(path=str(out / p_rel), clip=clip, type="png")
+                    el["panel_image"] = p_rel
+                if glass_cards:
+                    page.evaluate(
+                        """() => {
+                            document.querySelectorAll('[data-ppt-panel-id]').forEach(n => n.style.removeProperty('visibility'));
+                        }"""
+                    )
+
+                # 3b. Now hide glass-card panels too so p:bg contains ONLY clean slide atmosphere!
+                page.add_style_tag(content=_HIDE_PANELS_FOR_BG_CSS)
                 bg_png = page.screenshot(type="png")
                 bg_jpg = _encode_dithered_jpeg(bg_png, quality=jpeg_quality)
                 bg_sha = hashlib.sha256(bg_jpg).hexdigest()
@@ -711,7 +1056,7 @@ def extract_deck(
                 else:
                     bg_rel = bg_registry[bg_sha]
 
-                slides_ir.append({
+                slide_entry: dict[str, Any] = {
                     "page": idx,
                     "source_html": html_file.name,
                     "source_sha256": hashlib.sha256(html_file.read_bytes()).hexdigest(),
@@ -725,7 +1070,10 @@ def extract_deck(
                         "format": "jpeg",
                     },
                     "elements": extracted["elements"],
-                })
+                }
+                if extracted.get("speaker_notes"):
+                    slide_entry["speaker_notes"] = extracted["speaker_notes"]
+                slides_ir.append(slide_entry)
         finally:
             context.close()
             browser.close()
@@ -734,15 +1082,20 @@ def extract_deck(
         "schema_version": KIT_VERSION,
         "viewport": {"width": 1280, "height": 720, "scale": scale},
         "unique_backgrounds": len(bg_registry),
+        "unique_images": len(img_registry),
         "slides": slides_ir,
     }
     scene_path = write_json(out / "scene.json", scene)
+    status = "passed" if not extract_problems else "failed"
     return make_report(
         "html_to_scene",
-        "passed",
+        status,
+        problems=extract_problems,
+        warnings=extract_warnings,
         metrics={
             "slides_extracted": len(slides_ir),
             "unique_backgrounds": len(bg_registry),
+            "unique_images": len(img_registry),
             "total_elements": sum(len(s["elements"]) for s in slides_ir),
             "scene_path": scene_path.name,
             "avg_bg_kb": round(
@@ -778,7 +1131,7 @@ def main() -> None:
     if args.report:
         write_json(args.report, report)
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    raise SystemExit(EXIT_PASSED)
+    raise SystemExit(EXIT_PASSED if report["status"] == "passed" else EXIT_FAILED)
 
 
 if __name__ == "__main__":

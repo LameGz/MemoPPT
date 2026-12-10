@@ -19,7 +19,9 @@ Exit codes: 0=passed, 1=failed, 2=error.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -29,7 +31,7 @@ from pptx import Presentation
 from pptx.chart.data import CategoryChartData
 from pptx.dml.color import RGBColor
 from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION
-from pptx.enum.shapes import MSO_AUTO_SHAPE_TYPE
+from pptx.enum.shapes import MSO_AUTO_SHAPE_TYPE, PP_PLACEHOLDER
 from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.oxml.ns import qn
@@ -39,6 +41,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _ooxml import (  # noqa: E402
     A,
     EXIT_ERROR,
+    EXIT_FAILED,
     EXIT_PASSED,
     P,
     R,
@@ -47,9 +50,18 @@ from _ooxml import (  # noqa: E402
     write_json,
 )
 
+
+class ManualEditOverwriteError(RuntimeError):
+    """Raised when refusing to overwrite a PPTX that was hand-edited outside the pipeline."""
+
 PX_TO_PT = 0.75
 EMU_PER_PT = 12700
 EMU_PER_PX = int(round(PX_TO_PT * EMU_PER_PT))  # 9525 EMU per CSS px on 1280x720 -> 13.333x7.5in
+
+# Dynamic scaling state updated per build_pptx() call (supports non-13.333in --base-pptx templates!)
+_CUR_EMU_PER_PX_X: float = float(EMU_PER_PX)
+_CUR_EMU_PER_PX_Y: float = float(EMU_PER_PX)
+_CUR_PT_SCALE: float = 1.0
 
 DEFAULT_FONTS_CFG: dict[str, Any] = {
     "major": {"latin": "Microsoft YaHei", "ea": "Microsoft YaHei", "cs": "Microsoft YaHei"},
@@ -69,7 +81,11 @@ def _hex_to_rgb(hex_str: str) -> RGBColor:
 
 
 def _px_to_emu(px: float) -> int:
-    return int(round(px * EMU_PER_PX))
+    return int(round(px * _CUR_EMU_PER_PX_X))
+
+
+def _px_to_emu_y(px: float) -> int:
+    return int(round(px * _CUR_EMU_PER_PX_Y))
 
 
 def _css_align_to_pp(align: str) -> PP_ALIGN:
@@ -81,8 +97,153 @@ def _css_align_to_pp(align: str) -> PP_ALIGN:
     return PP_ALIGN.LEFT
 
 
-def _set_fill_alpha(fill_elem: etree._Element, hex_color: str, alpha: float) -> None:
-    """Set a:solidFill with optional a:alpha (0..100000)."""
+def _make_color_el(parent: etree._Element, hex_color: str, scheme_map: dict[str, str] | None = None) -> etree._Element:
+    """Create <a:schemeClr> if hex matches a corporate theme slot, else <a:srgbClr>."""
+    norm = hex_color.lstrip("#").upper()
+    if scheme_map and norm in scheme_map:
+        return etree.SubElement(parent, f"{{{A}}}schemeClr", val=scheme_map[norm])
+    return etree.SubElement(parent, f"{{{A}}}srgbClr", val=norm)
+
+
+def _read_theme_color_map(prs: Presentation) -> dict[str, str]:
+    """Return {'RRGGBB': 'accent1', ...} from the presentation's theme1.xml."""
+    mapping: dict[str, str] = {}
+    master = prs.slide_masters[0]
+    theme_part = None
+    for rel in master.part.rels.values():
+        if rel.reltype == RT.THEME:
+            theme_part = rel.target_part
+            break
+    if theme_part is None:
+        return mapping
+    root = etree.fromstring(theme_part.blob)
+    clr_scheme = root.find(f".//{{{A}}}clrScheme")
+    if clr_scheme is None:
+        return mapping
+    for child in clr_scheme:
+        slot = etree.QName(child).localname
+        srgb = child.find(f"{{{A}}}srgbClr")
+        if srgb is not None and srgb.get("val"):
+            mapping.setdefault(srgb.get("val", "").upper(), slot)
+        else:
+            sys_clr = child.find(f"{{{A}}}sysClr")
+            if sys_clr is not None and sys_clr.get("lastClr"):
+                mapping.setdefault(sys_clr.get("lastClr", "").upper(), slot)
+    return mapping
+
+
+def _clear_template_slides(prs: Presentation) -> int:
+    """Remove pre-existing sample slides and stale section/custShow references cleanly."""
+    sld_id_lst = prs.slides._sldIdLst
+    removed = 0
+    for sld_id in list(sld_id_lst):
+        rid = sld_id.get(f"{{{R}}}id")
+        sld_id_lst.remove(sld_id)
+        if rid:
+            try:
+                prs.part.drop_rel(rid)
+            except Exception:
+                pass
+        removed += 1
+    # Clean stale sectionLst (p14:sectionLst) and custShowLst referencing deleted template slide IDs
+    for el in list(prs._element.iter()):
+        local = etree.QName(el).localname
+        if local in ("sectionLst", "custShowLst"):
+            parent = el.getparent()
+            if parent is not None:
+                parent.remove(el)
+    return removed
+
+
+def _select_slide_layout(
+    prs: Presentation,
+    layout_name: str | None = None,
+    layout_idx: int | None = None,
+) -> Any:
+    layouts = list(prs.slide_layouts)
+    if not layouts:
+        raise ValueError("base PPTX template has no slide layouts")
+    if layout_idx is not None:
+        if layout_idx < 0 or layout_idx >= len(layouts):
+            raise ValueError(f"--layout-idx {layout_idx} out of range 0..{len(layouts) - 1}")
+        return layouts[layout_idx]
+    if layout_name:
+        target = layout_name.strip().lower()
+        for ly in layouts:
+            if (ly.name or "").strip().lower() == target:
+                return ly
+        for ly in layouts:
+            if target in (ly.name or "").strip().lower():
+                return ly
+        raise ValueError(f"layout matching {layout_name!r} not found in template (available: {[l.name for l in layouts]})")
+    # Auto-pick Blank / 空白 layout if present, else layout with fewest non-chrome placeholders
+    for ly in layouts:
+        nm = (ly.name or "").strip().lower()
+        if nm in ("blank", "空白", "空白版式"):
+            return ly
+    return min(layouts, key=lambda ly: len(list(ly.placeholders)))
+
+
+def _strip_empty_content_placeholders(slide: Any) -> None:
+    """Remove empty 'Click to add...' placeholders while keeping footer/date/slide-number chrome."""
+    keep_types = {
+        PP_PLACEHOLDER.FOOTER,
+        PP_PLACEHOLDER.DATE,
+        PP_PLACEHOLDER.SLIDE_NUMBER,
+        PP_PLACEHOLDER.HEADER,
+    }
+    for ph in list(slide.placeholders):
+        try:
+            ptype = ph.placeholder_format.type
+        except Exception:
+            ptype = None
+        if ptype in keep_types:
+            continue
+        el = ph._element
+        parent = el.getparent()
+        if parent is not None:
+            parent.remove(el)
+
+
+def _check_manual_edit_lock(
+    out_file: Path,
+    work_dir: Path,
+    manifest_path: Path | None,
+    force_overwrite: bool,
+) -> None:
+    """Refuse to silently overwrite a PPTX that a user edited outside the pipeline."""
+    if force_overwrite or not out_file.is_file():
+        return
+    mfile = manifest_path if manifest_path is not None else (work_dir / "audit" / "manifest.json")
+    if not mfile.is_file():
+        return
+    try:
+        manifest = json.loads(mfile.read_text(encoding="utf-8"))
+        expected_sha = (manifest.get("pptx") or {}).get("sha256")
+    except Exception:
+        return
+    if not expected_sha:
+        return
+    h = hashlib.sha256()
+    with out_file.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    actual_sha = h.hexdigest()
+    if actual_sha != expected_sha:
+        raise ManualEditOverwriteError(
+            f"output_pptx_manually_modified: {out_file.name} was modified outside the pipeline "
+            f"(expected sha256={expected_sha[:12]}, actual={actual_sha[:12]}). "
+            f"Refusing to clobber manual PowerPoint edits; pass --force-overwrite to override."
+        )
+
+
+def _set_fill_alpha(
+    fill_elem: etree._Element,
+    hex_color: str,
+    alpha: float,
+    scheme_map: dict[str, str] | None = None,
+) -> None:
+    """Set a:solidFill with optional a:alpha (0..100000) and optional schemeClr binding."""
     for child in list(fill_elem):
         if child.tag in (
             f"{{{A}}}noFill",
@@ -92,7 +253,7 @@ def _set_fill_alpha(fill_elem: etree._Element, hex_color: str, alpha: float) -> 
         ):
             fill_elem.remove(child)
     sf = etree.Element(f"{{{A}}}solidFill")
-    clr = etree.SubElement(sf, f"{{{A}}}srgbClr", val=hex_color.lstrip("#").upper())
+    clr = _make_color_el(sf, hex_color, scheme_map)
     if alpha < 0.999:
         etree.SubElement(clr, f"{{{A}}}alpha", val=str(int(round(max(0.0, min(1.0, alpha)) * 100000))))
     # Insert solidFill right after prstGeom/custGeom or xfrm
@@ -129,7 +290,11 @@ def _set_linear_gradient(sp_pr: etree._Element, grad: dict[str, Any]) -> None:
     sp_pr.insert(insert_at, gf)
 
 
-def _set_border(sp_pr: etree._Element, border: dict[str, Any] | None) -> None:
+def _set_border(
+    sp_pr: etree._Element,
+    border: dict[str, Any] | None,
+    scheme_map: dict[str, str] | None = None,
+) -> None:
     for child in list(sp_pr):
         if child.tag == f"{{{A}}}ln":
             sp_pr.remove(child)
@@ -139,10 +304,120 @@ def _set_border(sp_pr: etree._Element, border: dict[str, Any] | None) -> None:
         return
     ln.set("w", str(_px_to_emu(float(border["width_px"]))))
     sf = etree.SubElement(ln, f"{{{A}}}solidFill")
-    clr = etree.SubElement(sf, f"{{{A}}}srgbClr", val=str(border.get("color", "#FFFFFF")).lstrip("#").upper())
+    clr = _make_color_el(sf, str(border.get("color", "#FFFFFF")), scheme_map)
     alpha = float(border.get("alpha", 1.0))
     if alpha < 0.999:
         etree.SubElement(clr, f"{{{A}}}alpha", val=str(int(round(max(0.0, min(1.0, alpha)) * 100000))))
+
+
+def _set_outer_shadow(sp_pr: etree._Element, shadow: dict[str, Any] | None) -> None:
+    """Emit DrawingML <a:effectLst> (explicitly empty when no shadow to block theme effectRef inheritance)."""
+    for child in list(sp_pr):
+        if child.tag == f"{{{A}}}effectLst":
+            sp_pr.remove(child)
+    eff = etree.SubElement(sp_pr, f"{{{A}}}effectLst")
+    if not shadow or shadow.get("inset"):
+        return
+    ox = float(shadow.get("offset_x_px", 0.0))
+    oy = float(shadow.get("offset_y_px", 0.0))
+    blur = max(0.0, float(shadow.get("blur_px", 0.0)))
+    dist_px = math.hypot(ox, oy)
+    if blur <= 0.1 and dist_px <= 0.1:
+        return
+    # DrawingML dir: 0 = right, 90deg = down, in 60000ths of a degree
+    deg = math.degrees(math.atan2(oy, ox)) % 360.0 if dist_px > 1e-4 else 90.0
+    shdw = etree.SubElement(
+        eff,
+        f"{{{A}}}outerShdw",
+        blurRad=str(_px_to_emu(blur)),
+        dist=str(_px_to_emu(dist_px)),
+        dir=str(int(round(deg * 60000))),
+        algn="tl",
+        rotWithShape="0",
+    )
+    clr = etree.SubElement(shdw, f"{{{A}}}srgbClr", val=str(shadow.get("color", "#000000")).lstrip("#").upper())
+    alpha = float(shadow.get("alpha", 0.25))
+    etree.SubElement(clr, f"{{{A}}}alpha", val=str(int(round(max(0.0, min(1.0, alpha)) * 100000))))
+
+
+def _emit_image(slide: Any, el: dict[str, Any], work_dir: Path) -> None:
+    """Emit a native editable/replaceable p:pic with optional object-fit cover/contain crop."""
+    img_rel = el.get("image_path")
+    if not img_rel:
+        raise ValueError(f"image element {el.get('id')} missing resolved image_path")
+    img_file = work_dir / img_rel
+    if not img_file.is_file():
+        raise FileNotFoundError(f"image asset not found: {img_file}")
+
+    bbox = el["bbox"]
+    bx, by, bw, bh = float(bbox["x"]), float(bbox["y"]), max(1.0, float(bbox["w"])), max(1.0, float(bbox["h"]))
+    nw = float(el.get("natural_width") or 0)
+    nh = float(el.get("natural_height") or 0)
+    fit = str(el.get("object_fit") or "fill").lower()
+
+    dst_x, dst_y, dst_w, dst_h = bx, by, bw, bh
+    crop_l = crop_t = crop_r = crop_b = 0.0
+
+    if nw > 0 and nh > 0:
+        img_ratio = nw / nh
+        box_ratio = bw / bh
+        if fit == "contain" or fit == "scale-down":
+            if img_ratio > box_ratio:
+                dst_h = bw / img_ratio
+                dst_y = by + (bh - dst_h) / 2.0
+            else:
+                dst_w = bh * img_ratio
+                dst_x = bx + (bw - dst_w) / 2.0
+        elif fit == "cover":
+            if img_ratio > box_ratio:
+                # Image wider than slot -> crop left & right evenly
+                keep = box_ratio / img_ratio
+                crop_l = crop_r = max(0.0, (1.0 - keep) / 2.0)
+            elif img_ratio < box_ratio:
+                # Image taller than slot -> crop top & bottom evenly
+                keep = img_ratio / box_ratio
+                crop_t = crop_b = max(0.0, (1.0 - keep) / 2.0)
+
+    pic = slide.shapes.add_picture(
+        str(img_file),
+        Emu(_px_to_emu(dst_x)),
+        Emu(_px_to_emu(dst_y)),
+        Emu(_px_to_emu(dst_w)),
+        Emu(_px_to_emu(dst_h)),
+    )
+    pic.name = el["id"]
+
+    # Apply non-destructive DrawingML crop (user can re-crop in PowerPoint!)
+    if crop_l > 0.0005 or crop_t > 0.0005 or crop_r > 0.0005 or crop_b > 0.0005:
+        blip_fill = pic._element.find(f"{{{P}}}blipFill")
+        if blip_fill is not None:
+            for old in list(blip_fill.findall(f"{{{A}}}srcRect")):
+                blip_fill.remove(old)
+            src_rect = etree.Element(f"{{{A}}}srcRect")
+            if crop_l > 0.0005:
+                src_rect.set("l", str(int(round(crop_l * 100000))))
+            if crop_t > 0.0005:
+                src_rect.set("t", str(int(round(crop_t * 100000))))
+            if crop_r > 0.0005:
+                src_rect.set("r", str(int(round(crop_r * 100000))))
+            if crop_b > 0.0005:
+                src_rect.set("b", str(int(round(crop_b * 100000))))
+            # XSD order inside blipFill: blip -> srcRect -> stretch/tile
+            blip_idx = 0
+            for i, ch in enumerate(blip_fill):
+                if ch.tag == f"{{{A}}}blip":
+                    blip_idx = i + 1
+                    break
+            blip_fill.insert(blip_idx, src_rect)
+
+    bs = el.get("box_style") or {}
+    sp_pr = pic._element.spPr
+    if bs.get("radius_px", 0) > 0.5:
+        _set_round_rect_radius(sp_pr, float(bs["radius_px"]), dst_w, dst_h)
+    if bs.get("border"):
+        _set_border(sp_pr, bs.get("border"))
+    if bs.get("shadow"):
+        _set_outer_shadow(sp_pr, bs.get("shadow"))
 
 
 def _set_round_rect_radius(sp_pr: etree._Element, radius_px: float, w_px: float, h_px: float) -> None:
@@ -287,7 +562,7 @@ def _populate_text_frame(
         if norm is not None:
             body_pr.remove(norm)
 
-    font_size_pt = max(6.0, float(ts.get("font_size_px", 16.0)) * PX_TO_PT)
+    font_size_pt = max(6.0, float(ts.get("font_size_px", 16.0)) * PX_TO_PT * _CUR_PT_SCALE)
     weight = int(ts.get("font_weight", 400))
     ls_px = float(ts.get("letter_spacing_px", 0.0))
     lh_px = float(ts.get("line_height_px", 0.0))
@@ -347,7 +622,7 @@ def _adjusted_text_bbox(el: dict[str, Any]) -> tuple[int, int, int, int]:
     if new_x + new_w > 1280.0:
         new_w = max(w_px, 1280.0 - new_x)
 
-    return _px_to_emu(new_x), _px_to_emu(y_px), _px_to_emu(new_w), _px_to_emu(max(h_px, 12.0))
+    return _px_to_emu(new_x), _px_to_emu_y(y_px), _px_to_emu(new_w), _px_to_emu_y(max(h_px, 12.0))
 
 
 def _group_shapes(slide: Any, shapes: list[Any], group_name: str) -> None:
@@ -463,16 +738,31 @@ def _emit_table(slide: Any, el: dict[str, Any], fonts_cfg: dict[str, Any]) -> No
 
 
 def _emit_chart(slide: Any, el: dict[str, Any], fonts_cfg: dict[str, Any]) -> None:
+    if el.get("parse_error"):
+        raise ValueError(f"chart {el.get('id')} has parse_error: {el['parse_error']}")
     chart_type_map = {
         "column": XL_CHART_TYPE.COLUMN_CLUSTERED,
         "bar": XL_CHART_TYPE.BAR_CLUSTERED,
         "line": XL_CHART_TYPE.LINE_MARKERS,
         "pie": XL_CHART_TYPE.PIE,
+        "area": XL_CHART_TYPE.AREA,
+        "doughnut": XL_CHART_TYPE.DOUGHNUT,
     }
-    xl_type = chart_type_map.get(str(el.get("chart_type", "column")).lower(), XL_CHART_TYPE.COLUMN_CLUSTERED)
+    raw_type = str(el.get("chart_type") or "").lower()
+    if raw_type not in chart_type_map:
+        raise ValueError(
+            f"chart {el.get('id')} has unsupported chart_type={raw_type!r}; "
+            f"valid types: {sorted(chart_type_map)} (no silent fallback allowed)"
+        )
+    categories = el.get("categories") or []
+    series = el.get("series") or []
+    if not categories or not series:
+        raise ValueError(f"chart {el.get('id')} requires non-empty categories and series")
+
+    xl_type = chart_type_map[raw_type]
     chart_data = CategoryChartData()
-    chart_data.categories = el.get("categories", [])
-    for ser in el.get("series", []):
+    chart_data.categories = categories
+    for ser in series:
         chart_data.add_series(str(ser.get("name", "Series")), ser.get("values", []))
 
     bbox = el["bbox"]
@@ -535,46 +825,93 @@ def build_pptx(
     output_pptx: str | Path,
     track: str = "b2",
     fonts_cfg: dict[str, Any] | None = None,
+    base_pptx: str | Path | None = None,
+    layout_name: str | None = None,
+    layout_idx: int | None = None,
+    override_master_bg: bool = False,
+    manifest_path: str | Path | None = None,
+    force_overwrite: bool = False,
 ) -> dict[str, Any]:
     scene_file = Path(scene_path)
     work_dir = scene_file.parent
+    out_file = Path(output_pptx)
+    _check_manual_edit_lock(
+        out_file,
+        work_dir,
+        Path(manifest_path) if manifest_path else None,
+        force_overwrite=force_overwrite,
+    )
+
+    global _CUR_EMU_PER_PX_X, _CUR_EMU_PER_PX_Y, _CUR_PT_SCALE
     scene = json.loads(scene_file.read_text(encoding="utf-8"))
     cfg = fonts_cfg or DEFAULT_FONTS_CFG
+    vw = float((scene.get("viewport") or {}).get("width", 1280))
+    vh = float((scene.get("viewport") or {}).get("height", 720))
 
-    prs = Presentation()
-    # Explicit 16:9 widescreen (12192000 x 6858000 EMU) + screen16x9 attribute
-    prs.slide_width = Emu(12192000)
-    prs.slide_height = Emu(6858000)
-    sld_sz = prs._element.find(f"{{{P}}}sldSz")
-    if sld_sz is not None:
-        sld_sz.set("type", "screen16x9")
+    using_template = base_pptx is not None
+    if using_template:
+        bp = Path(base_pptx)
+        if not bp.is_file():
+            raise FileNotFoundError(f"base template PPTX not found: {bp}")
+        prs = Presentation(str(bp))
+        tpl_ratio = float(prs.slide_width) / max(1.0, float(prs.slide_height))
+        src_ratio = vw / max(1.0, vh)
+        if abs(tpl_ratio - src_ratio) > 0.08:
+            raise ValueError(
+                f"base template aspect ratio ({tpl_ratio:.3f}) mismatches HTML scene aspect ratio ({src_ratio:.3f}); "
+                f"author HTML at matching aspect ratio or use a 16:9 template"
+            )
+        _clear_template_slides(prs)
+        target_layout = _select_slide_layout(prs, layout_name=layout_name, layout_idx=layout_idx)
+        scheme_map = _read_theme_color_map(prs)
+        if fonts_cfg is not None:
+            _configure_theme_fonts(prs, cfg)
+    else:
+        prs = Presentation()
+        # Explicit 16:9 widescreen (12192000 x 6858000 EMU) + screen16x9 attribute
+        prs.slide_width = Emu(12192000)
+        prs.slide_height = Emu(6858000)
+        sld_sz = prs._element.find(f"{{{P}}}sldSz")
+        if sld_sz is not None:
+            sld_sz.set("type", "screen16x9")
+        _configure_theme_fonts(prs, cfg)
+        target_layout = prs.slide_layouts[6]  # Blank layout
+        scheme_map = None
+
+    _CUR_EMU_PER_PX_X = float(prs.slide_width) / vw
+    _CUR_EMU_PER_PX_Y = float(prs.slide_height) / vh
+    _CUR_PT_SCALE = _CUR_EMU_PER_PX_X / float(EMU_PER_PX)
 
     # Clean document metadata (avoid python-pptx 2013 template residue)
-    prs.core_properties.author = "agent-to-ppt-kit v2"
-    prs.core_properties.last_modified_by = "agent-to-ppt-kit v2"
-    prs.core_properties.comments = f"Generated via track={track}"
+    prs.core_properties.author = "agent-to-ppt-kit v3.0.0"
+    prs.core_properties.last_modified_by = "agent-to-ppt-kit v3.0.0"
+    prs.core_properties.comments = f"Generated via track={track}" + (f" base={Path(base_pptx).name}" if using_template else "")
 
-    _configure_theme_fonts(prs, cfg)
-    blank_layout = prs.slide_layouts[6]  # Blank layout
     media_cache: dict[str, Any] = {}
 
     emitted_shapes = 0
+    emitted_images = 0
     emitted_tables = 0
     emitted_charts = 0
 
     for slide_spec in scene.get("slides", []):
-        slide = prs.slides.add_slide(blank_layout)
+        slide = prs.slides.add_slide(target_layout)
+        if using_template:
+            _strip_empty_content_placeholders(slide)
+        if slide_spec.get("speaker_notes"):
+            slide.notes_slide.notes_text_frame.text = str(slide_spec["speaker_notes"])
 
         if track == "a":
             ref_img = work_dir / slide_spec["ref_image"]
-            pic = slide.shapes.add_picture(str(ref_img), Emu(0), Emu(0), Emu(12192000), Emu(6858000))
+            pic = slide.shapes.add_picture(str(ref_img), Emu(0), Emu(0), prs.slide_width, prs.slide_height)
             pic.name = f"s{slide_spec['page']:02d}/raster"
             emitted_shapes += 1
             continue
 
-        # Track B2: baked atmosphere JPEG as non-draggable slide background (deduplicated)
-        bg_path = work_dir / slide_spec["background"]["path"]
-        _set_slide_background_image(slide, bg_path, media_cache)
+        # Track B2: write baked atmosphere JPEG into p:bg unless preserving corporate master background
+        if (not using_template) or override_master_bg:
+            bg_path = work_dir / slide_spec["background"]["path"]
+            _set_slide_background_image(slide, bg_path, media_cache)
 
         for el in slide_spec.get("elements", []):
             kind = el["kind"]
@@ -595,11 +932,16 @@ def build_pptx(
                 if bs.get("gradient"):
                     _set_linear_gradient(sp_pr, bs["gradient"])
                 elif bs.get("fill"):
-                    _set_fill_alpha(sp_pr, bs["fill"]["hex"], float(bs["fill"].get("alpha", 1.0)) * float(bs.get("opacity", 1.0)))
+                    _set_fill_alpha(sp_pr, bs["fill"]["hex"], float(bs["fill"].get("alpha", 1.0)) * float(bs.get("opacity", 1.0)), scheme_map=scheme_map)
                 else:
                     shp.fill.background()
-                _set_border(sp_pr, bs.get("border"))
+                _set_border(sp_pr, bs.get("border"), scheme_map=scheme_map)
+                _set_outer_shadow(sp_pr, bs.get("shadow"))
                 emitted_shapes += 1
+
+            elif kind == "image":
+                _emit_image(slide, el, work_dir)
+                emitted_images += 1
 
             elif kind == "text":
                 x, y, w, h = _adjusted_text_bbox(el)
@@ -612,10 +954,12 @@ def build_pptx(
                 bbox = el["bbox"]
                 bs = el.get("box_style") or {}
                 children = el.get("children") or []
+                child_shapes = el.get("child_shapes") or []
                 baked_panel = bool(el.get("baked_panel"))
+                panel_image = el.get("panel_image")
 
-                # Case A: Native card with a single text block -> put text directly in card's txBody!
-                if not baked_panel and len(children) == 1:
+                # Case A: Native card with a single text block and NO child decorative shapes -> text inside card txBody!
+                if not baked_panel and len(children) == 1 and not child_shapes:
                     child = children[0]
                     shp = slide.shapes.add_shape(
                         MSO_AUTO_SHAPE_TYPE.ROUNDED_RECTANGLE,
@@ -630,10 +974,11 @@ def build_pptx(
                     if bs.get("gradient"):
                         _set_linear_gradient(sp_pr, bs["gradient"])
                     elif bs.get("fill"):
-                        _set_fill_alpha(sp_pr, bs["fill"]["hex"], float(bs["fill"].get("alpha", 1.0)) * float(bs.get("opacity", 1.0)))
+                        _set_fill_alpha(sp_pr, bs["fill"]["hex"], float(bs["fill"].get("alpha", 1.0)) * float(bs.get("opacity", 1.0)), scheme_map=scheme_map)
                     else:
                         shp.fill.background()
-                    _set_border(sp_pr, bs.get("border"))
+                    _set_border(sp_pr, bs.get("border"), scheme_map=scheme_map)
+                    _set_outer_shadow(sp_pr, bs.get("shadow"))
                     pad = {
                         "left": max(0.0, child["bbox"]["x"] - bbox["x"]),
                         "top": max(0.0, child["bbox"]["y"] - bbox["y"]),
@@ -644,7 +989,7 @@ def build_pptx(
                     emitted_shapes += 1
                     continue
 
-                # Case B: Multi-text native card (or glassmorphism baked panel with native text overlay)
+                # Case B: Multi-text native card OR glassmorphism card with movable localized panel PNG
                 group_members: list[Any] = []
                 if not baked_panel:
                     card_shp = slide.shapes.add_shape(
@@ -660,11 +1005,53 @@ def build_pptx(
                     if bs.get("gradient"):
                         _set_linear_gradient(sp_pr, bs["gradient"])
                     elif bs.get("fill"):
-                        _set_fill_alpha(sp_pr, bs["fill"]["hex"], float(bs["fill"].get("alpha", 1.0)) * float(bs.get("opacity", 1.0)))
+                        _set_fill_alpha(sp_pr, bs["fill"]["hex"], float(bs["fill"].get("alpha", 1.0)) * float(bs.get("opacity", 1.0)), scheme_map=scheme_map)
                     else:
                         card_shp.fill.background()
-                    _set_border(sp_pr, bs.get("border"))
+                    _set_border(sp_pr, bs.get("border"), scheme_map=scheme_map)
+                    _set_outer_shadow(sp_pr, bs.get("shadow"))
                     group_members.append(card_shp)
+                    emitted_shapes += 1
+                elif panel_image:
+                    # Movable localized glass panel PNG grouped with native text (rounded + shadow preserved!)
+                    panel_pic = slide.shapes.add_picture(
+                        str(work_dir / panel_image),
+                        Emu(_px_to_emu(bbox["x"])),
+                        Emu(_px_to_emu_y(bbox["y"])),
+                        Emu(_px_to_emu(bbox["w"])),
+                        Emu(_px_to_emu_y(bbox["h"])),
+                    )
+                    panel_pic.name = f"{el['id']}/panel"
+                    p_sp_pr = panel_pic._element.spPr
+                    if bs.get("radius_px", 0) > 0.5:
+                        _set_round_rect_radius(p_sp_pr, float(bs["radius_px"]), bbox["w"], bbox["h"])
+                    _set_outer_shadow(p_sp_pr, bs.get("shadow"))
+                    group_members.append(panel_pic)
+                    emitted_shapes += 1
+
+                # Emit native decorative shapes inside card (progress bars, accent pills, color badges)
+                for cs_el in child_shapes:
+                    cbb = cs_el["bbox"]
+                    cbs = cs_el.get("box_style") or {}
+                    cshp = slide.shapes.add_shape(
+                        MSO_AUTO_SHAPE_TYPE.ROUNDED_RECTANGLE,
+                        Emu(_px_to_emu(cbb["x"])),
+                        Emu(_px_to_emu_y(cbb["y"])),
+                        Emu(_px_to_emu(max(1.0, cbb["w"]))),
+                        Emu(_px_to_emu_y(max(1.0, cbb["h"]))),
+                    )
+                    cshp.name = cs_el["id"]
+                    csp_pr = cshp._element.spPr
+                    _set_round_rect_radius(csp_pr, float(cbs.get("radius_px", 0)), cbb["w"], cbb["h"])
+                    if cbs.get("gradient"):
+                        _set_linear_gradient(csp_pr, cbs["gradient"])
+                    elif cbs.get("fill"):
+                        _set_fill_alpha(csp_pr, cbs["fill"]["hex"], float(cbs["fill"].get("alpha", 1.0)) * float(cbs.get("opacity", 1.0)), scheme_map=scheme_map)
+                    else:
+                        cshp.fill.background()
+                    _set_border(csp_pr, cbs.get("border"), scheme_map=scheme_map)
+                    _set_outer_shadow(csp_pr, cbs.get("shadow"))
+                    group_members.append(cshp)
                     emitted_shapes += 1
 
                 for ch in children:
@@ -698,7 +1085,6 @@ def build_pptx(
                 pic.name = el["id"]
                 emitted_shapes += 1
 
-    out_file = Path(output_pptx)
     out_file.parent.mkdir(parents=True, exist_ok=True)
     prs.save(str(out_file))
 
@@ -711,8 +1097,12 @@ def build_pptx(
             "size_kb": round(out_file.stat().st_size / 1024.0, 1),
             "slides": len(scene.get("slides", [])),
             "shapes": emitted_shapes,
+            "images": emitted_images,
             "tables": emitted_tables,
             "charts": emitted_charts,
+            "base_template": Path(base_pptx).name if using_template else None,
+            "layout_used": target_layout.name,
+            "master_bg_preserved": bool(using_template and not override_master_bg),
         },
     )
 
@@ -723,12 +1113,35 @@ def main() -> None:
     ap.add_argument("-o", "--output", required=True, help="Output .pptx path")
     ap.add_argument("--track", choices=("a", "b2"), default="b2", help="Track A (raster) or B2 (hybrid native)")
     ap.add_argument("--fonts", help="Optional fonts.json config")
+    ap.add_argument("--base-pptx", help="Optional corporate template .pptx to inherit slide master/logo/theme")
+    ap.add_argument("--layout-name", help="Layout name to select from --base-pptx")
+    ap.add_argument("--layout-idx", type=int, help="0-based layout index to select from --base-pptx")
+    ap.add_argument("--override-master-bg", action="store_true", help="Write baked HTML p:bg even when using --base-pptx")
+    ap.add_argument("--manifest", help="Optional manifest.json path for manual-edit overwrite protection")
+    ap.add_argument("--force-overwrite", action="store_true", help="Allow overwriting a PPTX modified outside the pipeline")
     ap.add_argument("--report", help="Optional JSON report path")
     args = ap.parse_args()
 
     try:
         fonts_cfg = json.loads(Path(args.fonts).read_text(encoding="utf-8")) if args.fonts else None
-        report = build_pptx(args.scene, args.output, track=args.track, fonts_cfg=fonts_cfg)
+        report = build_pptx(
+            args.scene,
+            args.output,
+            track=args.track,
+            fonts_cfg=fonts_cfg,
+            base_pptx=args.base_pptx,
+            layout_name=args.layout_name,
+            layout_idx=args.layout_idx,
+            override_master_bg=args.override_master_bg,
+            manifest_path=args.manifest,
+            force_overwrite=args.force_overwrite,
+        )
+    except ManualEditOverwriteError as exc:
+        report = make_report("scene_to_pptx", "failed", problems=[str(exc)])
+        if args.report:
+            write_json(args.report, report)
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        raise SystemExit(EXIT_FAILED)
     except Exception as exc:
         report = make_report("scene_to_pptx", "error", problems=[str(exc)])
         print(json.dumps(report, ensure_ascii=False, indent=2))

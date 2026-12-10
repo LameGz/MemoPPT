@@ -7,7 +7,7 @@ numpy>=1.26.0,<3.0.0
 # Optional: HTML DOM extraction (install browsers with `playwright install chromium`)
 playwright>=1.48.0
 
-# Optional: LibreOffice PDF -> PNG fallback rendering
+# Optional: PDF figure extraction (pdf_figure.py) & LibreOffice PDF -> PNG smoke rendering
 PyMuPDF>=1.24.0
 
 # Optional: Windows PowerPoint COM ground-truth rendering (Windows only)

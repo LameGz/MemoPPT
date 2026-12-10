@@ -1,5 +1,24 @@
 # Changelog
 
+## 3.0.0
+
+### Hermes-Native Upstream Loops
+- **Reference PPTX Dissector (`tools/ref_ingest.py`)**: Read-only stdlib OOXML dissector extracting declared theme colors/fonts (including `a:ea`/`Hans`), observed run-level font & size ladders, master/layout placeholder inventory, `slide -> layout -> master` background chains, Z-order visual layers (`srcRect`, `media_sha256`), and honest `raster_slide_only` detection.
+- **Falsifiable Judgment Memory (`tools/judgment_store.py`)**: Structured JSONL ledger (`record`, `recall`, `distill-preview`, `sync-memory`) enforcing falsifiable `{region, must_preserve, failure_signal}` relations, precedence (`current_request > judgment > genre_template > baseline`), conflict detection at threshold, and bounded digest sync into Hermes `MEMORY.md`.
+- **Local-First Asset Finder & Provenance Gate (`tools/asset_find.py`)**: Zero-daemon incremental local image indexer with hard entity/model anchor filtering (`--require`) before aspect-ratio/pixel ranking, bidirectional Chinese↔English concept aliases, optional unified PDF caption search, honest `missing_asset` reporting (`allow_ai_generation=false` for real-world entities), and `assets.json` provenance verification blocking fabricated AI real-world photos.
+- **PDF Figure Extraction (`tools/pdf_figure.py`)**: PyMuPDF EN/ZH figure-caption indexing, 200 DPI normalized coordinate-grid previews, and 300 DPI lossless cropping (`--trim-white`) with automatic `pdf_crop` provenance registration.
+
+### Kernel Editability & Gate Honesty Fixes
+- **Native `<img>` → `p:pic`**: `html_to_scene.py` and `scene_to_pptx.py` now emit `<img>` elements as editable, replaceable DrawingML `p:pic` shapes with non-destructive `<a:srcRect>` cover crops (original bytes preserved; never baked into `p:bg`).
+- **Zero Ghost Panels**: Standard outer `box-shadow` maps natively to DrawingML `<a:outerShdw>`; `backdrop-filter` / inset cards capture a localized movable panel PNG grouped with their native text inside `p:grpSp` and are completely hidden from `p:bg`.
+- **Strict Charts & Numeric Value Auditing**: Expanded supported charts to 6 types (`column`, `bar`, `line`, `pie`, `area`, `doughnut`); invalid JSON or unsupported chart types now fail loudly (no silent fallbacks). `pptx_text_coverage.py` verifies native chart `<c:numCache>` numeric values (catching tampered numbers like `42 -> 24`) and honestly discloses `rasterized_diagram_chars` & `effective_editable_char_ratio`.
+- **Speaker Notes Support**: `<aside data-ppt="notes">` / `data-ppt-notes` emit to PowerPoint `notes_slide` and are verified by the coverage gate.
+- **Honest Tiered Exit Codes**: Eliminated fake exit `0` on unverified skips and the Linux LibreOffice backwards incentive — `0 = passed` (PowerPoint COM verified), `3 = passed_smoke` (LibreOffice smoke SSIM passed, `visual_verified=false`), `4 = passed_unverified` (render skipped via `--allow-render-skip`), `1 = failed`, `2 = error`.
+- **Corporate Template Mount & Overwrite Lock (`tools/scene_to_pptx.py`, `tools/ppt_gate.py`)**: Added `--base-pptx` (inherits slide master Logo/footer/theme, drops sample slides cleanly without dangling rels, preserves master background by default, binds matching theme colors via `<a:schemeClr>`) and manual-edit overwrite protection (refuses to clobber hand-edited `.pptx` unless `--force-overwrite`).
+- **Offline MIT SVG Icon Pack (`assets/icons/` + `tools/asset_find.py icon-search`)**: Bundled 24 MIT-safe geometric SVG icons with Chinese↔English concept aliases (extensible to any local icon directory via `--icons-dir`).
+- **Upstream Light Contracts (`tools/deck_lint.py`, `tools/ppt_gate.py`)**: Added `--fact-lock` (numeric whitelist across text, tables, and chart values), `--de-ai` (genre-scoped cliché/punctuation/box-overload guard), and `--layout-contract` (positive spatial geometry assertions: `align_top`, `align_left`, `equal_width`, `equal_gap_x`, `inside`, `avoid`).
+- **Doc-Code Sync**: Synced `SKILL.md`, `docs/scene-contract.md`, `pyproject.toml`, and CLI defaults (`scale=2.0`, `jpeg_quality=92`, version `3.0.0`).
+
 ## 2.0.1
 
 ### Portability, Compliance & Legacy HTML Fixes

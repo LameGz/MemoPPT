@@ -1,0 +1,314 @@
+{
+  "cpu.svg": {
+    "aliases": [
+      "芯片",
+      "算力",
+      "处理器",
+      "GPU",
+      "SoC",
+      "chip",
+      "compute"
+    ],
+    "subject_type": "conceptual_diagram",
+    "license": "MIT"
+  },
+  "shield-check.svg": {
+    "aliases": [
+      "安全",
+      "风控",
+      "合规",
+      "护栏",
+      "校验",
+      "security",
+      "compliance",
+      "guard"
+    ],
+    "subject_type": "conceptual_diagram",
+    "license": "MIT"
+  },
+  "trending-up.svg": {
+    "aliases": [
+      "增长",
+      "趋势",
+      "营收",
+      "提升",
+      "growth",
+      "revenue",
+      "trend"
+    ],
+    "subject_type": "conceptual_diagram",
+    "license": "MIT"
+  },
+  "database.svg": {
+    "aliases": [
+      "数据库",
+      "数据",
+      "存储",
+      "资产库",
+      "data",
+      "storage",
+      "memory"
+    ],
+    "subject_type": "conceptual_diagram",
+    "license": "MIT"
+  },
+  "layers.svg": {
+    "aliases": [
+      "架构",
+      "分层",
+      "模块",
+      "体系",
+      "stack",
+      "architecture",
+      "layers"
+    ],
+    "subject_type": "conceptual_diagram",
+    "license": "MIT"
+  },
+  "zap.svg": {
+    "aliases": [
+      "性能",
+      "加速",
+      "效率",
+      "闪电",
+      "fast",
+      "speed",
+      "performance"
+    ],
+    "subject_type": "conceptual_diagram",
+    "license": "MIT"
+  },
+  "globe.svg": {
+    "aliases": [
+      "全球",
+      "出海",
+      "生态",
+      "网络",
+      "global",
+      "network",
+      "market"
+    ],
+    "subject_type": "conceptual_diagram",
+    "license": "MIT"
+  },
+  "users.svg": {
+    "aliases": [
+      "团队",
+      "用户",
+      "组织",
+      "客户",
+      "team",
+      "people",
+      "customers"
+    ],
+    "subject_type": "conceptual_diagram",
+    "license": "MIT"
+  },
+  "target.svg": {
+    "aliases": [
+      "目标",
+      "精准",
+      "战略",
+      "聚焦",
+      "goal",
+      "strategy",
+      "focus"
+    ],
+    "subject_type": "conceptual_diagram",
+    "license": "MIT"
+  },
+  "lock.svg": {
+    "aliases": [
+      "锁定",
+      "加密",
+      "权限",
+      "白名单",
+      "lock",
+      "privacy",
+      "whitelist"
+    ],
+    "subject_type": "conceptual_diagram",
+    "license": "MIT"
+  },
+  "bar-chart.svg": {
+    "aliases": [
+      "柱状图",
+      "统计",
+      "指标",
+      "KPI",
+      "metrics",
+      "analytics",
+      "chart"
+    ],
+    "subject_type": "conceptual_diagram",
+    "license": "MIT"
+  },
+  "pie-chart.svg": {
+    "aliases": [
+      "占比",
+      "份额",
+      "结构",
+      "饼图",
+      "share",
+      "ratio",
+      "breakdown"
+    ],
+    "subject_type": "conceptual_diagram",
+    "license": "MIT"
+  },
+  "clock.svg": {
+    "aliases": [
+      "时间",
+      "周期",
+      "进度",
+      "里程碑",
+      "time",
+      "schedule",
+      "timeline"
+    ],
+    "subject_type": "conceptual_diagram",
+    "license": "MIT"
+  },
+  "check-circle.svg": {
+    "aliases": [
+      "通过",
+      "完成",
+      "验收",
+      "达标",
+      "done",
+      "passed",
+      "verified"
+    ],
+    "subject_type": "conceptual_diagram",
+    "license": "MIT"
+  },
+  "alert-triangle.svg": {
+    "aliases": [
+      "风险",
+      "警告",
+      "问题",
+      "红线",
+      "risk",
+      "warning",
+      "alert"
+    ],
+    "subject_type": "conceptual_diagram",
+    "license": "MIT"
+  },
+  "settings.svg": {
+    "aliases": [
+      "工程",
+      "配置",
+      "系统",
+      "运维",
+      "config",
+      "ops",
+      "engineering"
+    ],
+    "subject_type": "conceptual_diagram",
+    "license": "MIT"
+  },
+  "cloud.svg": {
+    "aliases": [
+      "云端",
+      "云计算",
+      "SaaS",
+      "部署",
+      "cloud",
+      "deploy"
+    ],
+    "subject_type": "conceptual_diagram",
+    "license": "MIT"
+  },
+  "server.svg": {
+    "aliases": [
+      "服务器",
+      "集群",
+      "算力节点",
+      "机房",
+      "server",
+      "cluster",
+      "infra"
+    ],
+    "subject_type": "conceptual_diagram",
+    "license": "MIT"
+  },
+  "file-text.svg": {
+    "aliases": [
+      "文档",
+      "报告",
+      "研报",
+      "论文",
+      "doc",
+      "report",
+      "paper"
+    ],
+    "subject_type": "conceptual_diagram",
+    "license": "MIT"
+  },
+  "search.svg": {
+    "aliases": [
+      "检索",
+      "搜索",
+      "调研",
+      "发现",
+      "search",
+      "research",
+      "lookup"
+    ],
+    "subject_type": "conceptual_diagram",
+    "license": "MIT"
+  },
+  "sparkles.svg": {
+    "aliases": [
+      "智能",
+      "AI",
+      "创新",
+      "大模型",
+      "ai",
+      "agent",
+      "innovation"
+    ],
+    "subject_type": "conceptual_diagram",
+    "license": "MIT"
+  },
+  "rocket.svg": {
+    "aliases": [
+      "发布",
+      "启动",
+      "产品上线",
+      "加速",
+      "launch",
+      "release",
+      "startup"
+    ],
+    "subject_type": "conceptual_diagram",
+    "license": "MIT"
+  },
+  "compass.svg": {
+    "aliases": [
+      "方向",
+      "导航",
+      "路线图",
+      "规划",
+      "roadmap",
+      "direction",
+      "guide"
+    ],
+    "subject_type": "conceptual_diagram",
+    "license": "MIT"
+  },
+  "building.svg": {
+    "aliases": [
+      "企业",
+      "公司",
+      "工厂",
+      "机构",
+      "enterprise",
+      "company",
+      "corporate"
+    ],
+    "subject_type": "conceptual_diagram",
+    "license": "MIT"
+  }
+}

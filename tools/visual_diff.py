@@ -26,6 +26,7 @@ from _ooxml import (  # noqa: E402
     EXIT_ERROR,
     EXIT_FAILED,
     EXIT_PASSED,
+    EXIT_PASSED_SMOKE,
     make_report,
     write_json,
 )
@@ -148,8 +149,13 @@ def run_diff(
     warnings: list[Any] = []
     slide_results: list[dict[str, Any]] = []
 
+    effective_min_ssim = min(min_global_ssim, 0.70) if smoke_only else min_global_ssim
     if smoke_only:
-        problems.append("render source is LibreOffice smoke-only; PowerPoint COM is required to pass the visual gate")
+        warnings.append({
+            "code": "libreoffice_smoke_only",
+            "smoke_ssim_threshold": effective_min_ssim,
+            "reason": "render source is LibreOffice smoke-only; uses relaxed smoke SSIM floor (0.70) for font-metric delta, PowerPoint COM is required for production visual_verified=true",
+        })
 
     for slide in scene.get("slides", []):
         page = int(slide["page"])
@@ -177,9 +183,9 @@ def run_diff(
         res["page"] = page
         slide_results.append(res)
 
-        if res["global_ssim"] < min_global_ssim:
+        if res["global_ssim"] < effective_min_ssim:
             problems.append(
-                f"slide {page} global SSIM {res['global_ssim']} < threshold {min_global_ssim}"
+                f"slide {page} global SSIM {res['global_ssim']} < threshold {effective_min_ssim}"
             )
         if res["min_text_bbox_ssim"] < min_bbox_ssim:
             warnings.append({
@@ -192,7 +198,12 @@ def run_diff(
     avg_ssim = round(
         sum(s["global_ssim"] for s in slide_results) / max(1, len(slide_results)), 4
     )
-    status = "passed" if not problems else "failed"
+    if problems:
+        status = "failed"
+    elif smoke_only:
+        status = "passed_smoke"
+    else:
+        status = "passed"
     return make_report(
         "visual_diff",
         status,
@@ -203,6 +214,8 @@ def run_diff(
             "avg_global_ssim": avg_ssim,
             "min_global_ssim_threshold": min_global_ssim,
             "min_bbox_ssim_threshold": min_bbox_ssim,
+            "smoke_only": smoke_only,
+            "visual_verified": status == "passed",
         },
         slides=slide_results,
     )
@@ -238,6 +251,8 @@ def main() -> None:
     print(json.dumps(report, ensure_ascii=False, indent=2))
     if report["status"] == "passed":
         raise SystemExit(EXIT_PASSED)
+    if report["status"] == "passed_smoke":
+        raise SystemExit(EXIT_PASSED_SMOKE)
     if report["status"] == "error":
         raise SystemExit(EXIT_ERROR)
     raise SystemExit(EXIT_FAILED)
