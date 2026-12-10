@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.5.0
+
+### Tri-Model Converged Hermes Architecture (M0–M3)
+- **M0 · Unified Taxonomy & `ref_ingest` Precision (`taxonomy.json`, `tools/_taxonomy.py`, `tools/ref_ingest.py`, `tools/judgment_store.py`)**: Canonical `genre`/`intent`/`archetype` taxonomy with strict alias normalization (plus legacy v3.0 ruling recall compatibility); fixed inherited layout placeholder bbox, nested `grpSp` composed `chOff/chExt` transforms, grouped `p:pic` emission, multi-master + layout chrome extraction, `<p:clrMap>` parsing, `normAutofit fontScale` effective pt (incl. Strict OOXML `%`), physical `capacity_chars`; shrank `MEMORY.md` sync to a strictly ≤300-char pointer respecting Hermes's 2,200-char cap.
+- **M1 · Adaptive Template Engine & Monotonic Reflow FSM (`tools/adaptive_render.py`)**: 4 parameterized archetypes (`narrative`, `metrics`, `evidence_media`, `native_data`), `SlidePayload` fact-reference resolution (`{"fact": "F12"}`, unit-safe chart floats, `value=0` safe, `</script>` escaped, literal chart guard when `--facts` active) with auto-emitted `fact_lock.json`, 85%-capacity budgets, corporate `--base-pptx` 4-sided safe-area + `clrMap` dark-theme + `Hans` font derivation, confined `raw_html_file` escape hatch (max 1/deck), and a monotonic forward-only Playwright overflow FSM (≤4 attempts, 92% fill target, unresolved overflow honestly fails with `status="needs_split"` & `split_index`).
+- **M2 · Unified Shared Library (`tools/library_db.py`)**: WAL `library.sqlite` + append-only `events.jsonl` (`rebuild` replayable) with SHA-256 asset PK, NFKC CJK bigram FTS5, `entities.json` trusted-source hard filtering (explicit `path_rules` globs & parent dirs, blocking `IMG_3721.JPG` / filename / VLM pollution), slide-title-only `pptx_context` media ingestion (with `asset_sources` tracking), non-destructive time+camera+HSV-histogram-guarded `dHash` burst folding, Windows cloud-placeholder skip, CJK-font 1:1 indexed `#0`-reject contact sheets, VLM `vlm_description` non-destructive tagging, and true cascade `forget-deck` (wiping orphaned `pptx_context` assets & extracted files).
+- **M3 · Boss-Finalized Diff Learner & Hermes 3-Step Batch CLI (`tools/deck_diff.py`, `tools/hermes_ppt.py`)**: Content-aligned slide diffing (`slide_deleted`/`slide_added`/`slide_moved` + full-text shape diff), strict verified-entity-only auto-bind, provenance & live SHA-256 enforcement on `build`, honest exit code `5` for `missing_asset`, and batch `prepare` / `resolve` / `build` / `mark-final` orchestration (only factual metadata written to `events.jsonl` until human confirms insights).
+
 ## 3.0.0
 
 ### Hermes-Native Upstream Loops

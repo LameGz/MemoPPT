@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Structured diff learner between generated.pptx and boss-finalized.pptx (v3.5 M3).
+
+Replaces naive mutable `rating + 1` counters with concrete, inspectable edit
+signals: detects deleted shapes, moved/resized boxes, font-size changes, text
+rewrites, and replaced images so Hermes can propose high-signal candidate
+rulings for human confirmation.
+
+Exit codes: 0=passed, 1=failed, 2=error.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _ooxml import (  # noqa: E402
+    EXIT_ERROR,
+    EXIT_FAILED,
+    EXIT_PASSED,
+    make_report,
+    write_json,
+)
+from ref_ingest import dissect_pptx  # noqa: E402
+
+
+def _slide_title_and_tokens(slide_prof: dict[str, Any]) -> tuple[str, set[str]]:
+    title = ""
+    tokens: set[str] = set()
+    best_pt = -1.0
+    for ly in slide_prof.get("visual_layers", []):
+        txt = (ly.get("full_text") or ly.get("text_preview") or "").strip()
+        if txt:
+            if ly.get("placeholder") in ("title", "ctrTitle") and not title:
+                title = txt[:80]
+            else:
+                pts = ly.get("font_sizes_pt") or []
+                mx = max(pts) if pts else 0.0
+                if mx > best_pt:
+                    best_pt = mx
+                    if not title:
+                        title = txt[:80]
+            for i in range(0, min(len(txt), 120), 4):
+                tokens.add(txt[i : i + 4])
+        if ly.get("media_sha256_16"):
+            tokens.add(f"pic:{ly['media_sha256_16']}")
+        if ly.get("name"):
+            tokens.add(f"nm:{ly['name']}")
+    return title, tokens
+
+
+def _align_slides(
+    slides_g: list[dict[str, Any]],
+    slides_f: list[dict[str, Any]],
+) -> tuple[list[tuple[dict[str, Any], dict[str, Any]]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Align slides by content similarity (Jaccard on text/media/name tokens) so deleting/inserting a slide
+    produces slide_deleted / slide_added instead of shifting every subsequent slide into bogus diffs."""
+    sig_g = [_slide_title_and_tokens(s) for s in slides_g]
+    sig_f = [_slide_title_and_tokens(s) for s in slides_f]
+
+    pairs: list[tuple[float, int, int]] = []
+    for gi, (tg, tokg) in enumerate(sig_g):
+        for fi, (tf, tokf) in enumerate(sig_f):
+            union = len(tokg | tokf)
+            jacc = (len(tokg & tokf) / union) if union else 0.0
+            if tg and tf and tg == tf:
+                jacc = max(jacc, 0.85)
+            # Slight tie-breaker bonus for same relative order
+            order_bonus = 0.05 if gi == fi else 0.0
+            score = jacc + order_bonus
+            if jacc >= 0.25 or (not tokg and not tokf and gi == fi):
+                pairs.append((score, gi, fi))
+
+    pairs.sort(key=lambda x: x[0], reverse=True)
+    matched_g: set[int] = set()
+    matched_f: set[int] = set()
+    aligned: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    for _sc, gi, fi in pairs:
+        if gi in matched_g or fi in matched_f:
+            continue
+        matched_g.add(gi)
+        matched_f.add(fi)
+        aligned.append((slides_g[gi], slides_f[fi]))
+    aligned.sort(key=lambda pair: int(pair[0]["page"]))
+    deleted_slides = [slides_g[i] for i in range(len(slides_g)) if i not in matched_g]
+    added_slides = [slides_f[i] for i in range(len(slides_f)) if i not in matched_f]
+    return aligned, deleted_slides, added_slides
+
+
+def _index_layers(slide_prof: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    name_counts: dict[str, int] = {}
+    for ly in slide_prof.get("visual_layers", []):
+        nm = str(ly.get("name") or "")
+        if nm:
+            name_counts[nm] = name_counts.get(nm, 0) + 1
+    for idx, ly in enumerate(slide_prof.get("visual_layers", [])):
+        nm = str(ly.get("name") or "")
+        sid = ly.get("id")
+        if nm and name_counts.get(nm, 0) == 1:
+            key = nm
+        elif sid is not None:
+            key = f"{nm or ly.get('kind')}@id{sid}"
+        else:
+            key = f"{nm or ly.get('kind')}#{idx}"
+        if key in out:
+            key = f"{key}#{idx}"
+        out[key] = ly
+    return out
+
+
+def diff_decks(generated_pptx: str | Path, finalized_pptx: str | Path) -> dict[str, Any]:
+    rep_g = dissect_pptx(generated_pptx)
+    if rep_g["status"] != "passed":
+        return make_report("deck_diff", "failed", problems=[f"generated pptx error: {rep_g['problems']}"])
+    rep_f = dissect_pptx(finalized_pptx)
+    if rep_f["status"] != "passed":
+        return make_report("deck_diff", "failed", problems=[f"finalized pptx error: {rep_f['problems']}"])
+
+    pg = rep_g["profile"]
+    pf = rep_f["profile"]
+    list_g = sorted(pg.get("slides", []), key=lambda s: int(s["page"]))
+    list_f = sorted(pf.get("slides", []), key=lambda s: int(s["page"]))
+
+    changes: list[dict[str, Any]] = []
+    candidate_insights: list[str] = []
+
+    if len(list_g) != len(list_f):
+        changes.append({
+            "kind": "slide_count_changed",
+            "generated_slides": len(list_g),
+            "finalized_slides": len(list_f),
+        })
+
+    aligned, deleted_slides, added_slides = _align_slides(list_g, list_f)
+    for ds in deleted_slides:
+        t_prev, _ = _slide_title_and_tokens(ds)
+        changes.append({"kind": "slide_deleted", "page": int(ds["page"]), "title_preview": t_prev[:50]})
+    for ads in added_slides:
+        t_prev, _ = _slide_title_and_tokens(ads)
+        changes.append({"kind": "slide_added", "page": int(ads["page"]), "title_preview": t_prev[:50]})
+
+    for sg, sf in aligned:
+        pnum = int(sg["page"])
+        pnum_f = int(sf["page"])
+        if pnum != pnum_f and len(list_g) == len(list_f):
+            changes.append({"kind": "slide_moved", "from_page": pnum, "to_page": pnum_f})
+        lg = _index_layers(sg)
+        lf = _index_layers(sf)
+
+        # Deleted shapes / cards
+        for name, item_g in lg.items():
+            if name not in lf:
+                changes.append({
+                    "page": pnum,
+                    "kind": "shape_deleted",
+                    "name": name,
+                    "element_kind": item_g.get("kind"),
+                    "text_preview": item_g.get("text_preview", "")[:40],
+                })
+
+        # Added shapes
+        for name, item_f in lf.items():
+            if name not in lg:
+                changes.append({
+                    "page": pnum,
+                    "kind": "shape_added",
+                    "name": name,
+                    "element_kind": item_f.get("kind"),
+                    "text_preview": item_f.get("text_preview", "")[:40],
+                })
+
+        # Modified shapes (position, size, font pt, full text, image SHA)
+        for name in sorted(set(lg) & set(lf)):
+            a, b = lg[name], lf[name]
+            ba, bb = a.get("bbox"), b.get("bbox")
+            if ba and bb:
+                dx = round(bb[0] - ba[0], 4)
+                dy = round(bb[1] - ba[1], 4)
+                dw = round(bb[2] - ba[2], 4)
+                dh = round(bb[3] - ba[3], 4)
+                if abs(dx) >= 0.02 or abs(dy) >= 0.02:
+                    changes.append({"page": pnum, "kind": "shape_moved", "name": name, "dx": dx, "dy": dy})
+                if abs(dw) >= 0.02 or abs(dh) >= 0.02:
+                    changes.append({"page": pnum, "kind": "shape_resized", "name": name, "dw": dw, "dh": dh})
+
+            pts_a = a.get("font_sizes_pt") or []
+            pts_b = b.get("font_sizes_pt") or []
+            if pts_a and pts_b and pts_a != pts_b:
+                changes.append({
+                    "page": pnum,
+                    "kind": "font_size_changed",
+                    "name": name,
+                    "from_pt": pts_a,
+                    "to_pt": pts_b,
+                })
+
+            ta = (a.get("full_text") or a.get("text_preview") or "").strip()
+            tb = (b.get("full_text") or b.get("text_preview") or "").strip()
+            if ta and tb and ta != tb:
+                changes.append({
+                    "page": pnum,
+                    "kind": "text_edited",
+                    "name": name,
+                    "delta_chars": len(tb) - len(ta),
+                    "from": ta[:60],
+                    "to": tb[:60],
+                })
+
+            if a.get("kind") == "pic" and b.get("kind") == "pic":
+                sa, sb = a.get("media_sha256_16"), b.get("media_sha256_16")
+                if sa and sb and sa != sb:
+                    changes.append({
+                        "page": pnum,
+                        "kind": "image_replaced",
+                        "name": name,
+                        "from_sha": sa,
+                        "to_sha": sb,
+                    })
+
+    # Summarize actionable learning candidates for Hermes (for human confirmation before recording)
+    sl_del = [c for c in changes if c["kind"] == "slide_deleted"]
+    if sl_del:
+        candidate_insights.append(
+            f"Boss removed {len(sl_del)} slide(s) (e.g. p{sl_del[0]['page']} {sl_del[0]['title_preview']!r}); review deck pacing/outline"
+        )
+    font_changes = [c for c in changes if c["kind"] == "font_size_changed"]
+    if font_changes:
+        candidate_insights.append(
+            f"Boss adjusted font sizes on {len(font_changes)} shape(s) (e.g. p{font_changes[0]['page']} {font_changes[0]['name']}: {font_changes[0]['from_pt']} -> {font_changes[0]['to_pt']}pt)"
+        )
+    shortened = [c for c in changes if c["kind"] == "text_edited" and c["delta_chars"] < -4]
+    if shortened:
+        candidate_insights.append(
+            f"Boss shortened text on {len(shortened)} shape(s); consider tighter character budget for this genre"
+        )
+    deleted = [c for c in changes if c["kind"] == "shape_deleted"]
+    if deleted:
+        candidate_insights.append(
+            f"Boss deleted {len(deleted)} element(s) (e.g. p{deleted[0]['page']} {deleted[0]['name']}); inspect for clutter/box-itis"
+        )
+    img_rep = [c for c in changes if c["kind"] == "image_replaced"]
+    if img_rep:
+        candidate_insights.append(
+            f"Boss replaced {len(img_rep)} image(s); ingest finalized deck to capture preferred pptx_context media"
+        )
+
+    return make_report(
+        "deck_diff",
+        "passed",
+        metrics={
+            "generated_sha256": pg["source_sha256"],
+            "finalized_sha256": pf["source_sha256"],
+            "identical_file": pg["source_sha256"] == pf["source_sha256"],
+            "total_changes": len(changes),
+            "candidate_insights_count": len(candidate_insights),
+        },
+        changes=changes,
+        candidate_insights=candidate_insights,
+    )
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("generated", help="Original generated .pptx")
+    ap.add_argument("finalized", help="Boss-edited finalized .pptx")
+    ap.add_argument("-o", "--output", help="Optional JSON report path")
+    args = ap.parse_args()
+
+    try:
+        report = diff_decks(args.generated, args.finalized)
+    except Exception as exc:
+        report = make_report("deck_diff", "error", problems=[str(exc)])
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        raise SystemExit(EXIT_ERROR)
+
+    if args.output:
+        write_json(args.output, report)
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    if report["status"] == "passed":
+        raise SystemExit(EXIT_PASSED)
+    if report["status"] == "error":
+        raise SystemExit(EXIT_ERROR)
+    raise SystemExit(EXIT_FAILED)
+
+
+if __name__ == "__main__":
+    main()

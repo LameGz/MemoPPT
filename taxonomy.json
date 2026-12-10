@@ -1,0 +1,81 @@
+{
+  "version": "3.5.0",
+  "genres": {
+    "executive_report": {
+      "label_zh": "管理汇报",
+      "aliases": ["executive", "report", "汇报", "管理汇报", "周报", "经营汇报", "复盘"]
+    },
+    "bp": {
+      "label_zh": "商业计划书",
+      "aliases": ["pitch", "pitch_deck", "融资", "商业计划", "商业计划书", "路演"]
+    },
+    "academic": {
+      "label_zh": "科研学术",
+      "aliases": ["research", "paper", "科研", "学术", "组会", "论文"]
+    },
+    "technical": {
+      "label_zh": "技术架构",
+      "aliases": ["tech", "engineering", "architecture", "技术", "工程", "架构"]
+    },
+    "commercial": {
+      "label_zh": "商业咨询",
+      "aliases": ["consulting", "strategy", "business", "商业", "咨询", "战略"]
+    },
+    "product_launch": {
+      "label_zh": "产品宣传",
+      "aliases": ["launch", "marketing", "promo", "宣传", "发布", "发布会", "营销"]
+    }
+  },
+  "intents": {
+    "cover": {
+      "archetype": "narrative",
+      "variant": "cover",
+      "aliases": ["title_slide", "封面"]
+    },
+    "section": {
+      "archetype": "narrative",
+      "variant": "section",
+      "aliases": ["section_divider", "divider", "章节", "过渡页"]
+    },
+    "summary": {
+      "archetype": "narrative",
+      "variant": "summary",
+      "aliases": ["takeaway", "next_steps", "action", "总结", "行动建议", "收尾"]
+    },
+    "metrics": {
+      "archetype": "metrics",
+      "variant": "kpi_row",
+      "aliases": ["kpi", "kpi_row", "kpi_grid", "multi_card_bento", "bento_grid", "指标", "核心数据"]
+    },
+    "evidence_media": {
+      "archetype": "evidence_media",
+      "variant": "split_left",
+      "aliases": ["split_image_text", "split_media_text", "image_story", "evidence", "图文", "实拍证据"]
+    },
+    "compare": {
+      "archetype": "metrics",
+      "variant": "two_col_compare",
+      "aliases": ["two_col_compare", "two_column_comparison", "对比", "方案对比"]
+    },
+    "sequence": {
+      "archetype": "metrics",
+      "variant": "process_steps",
+      "aliases": ["timeline", "process_timeline", "process_steps", "流程", "路线图", "里程碑"]
+    },
+    "table": {
+      "archetype": "native_data",
+      "variant": "table_insight",
+      "aliases": ["table_data", "table_comparison", "table_with_insight", "表格", "数据表"]
+    },
+    "chart": {
+      "archetype": "native_data",
+      "variant": "chart_insight",
+      "aliases": ["chart_insight", "chart_with_takeaways", "图表", "趋势图"]
+    }
+  },
+  "archetypes": ["narrative", "metrics", "evidence_media", "native_data"],
+  "entity_sources": {
+    "trusted_hard_filter": ["user", "pptx_context", "path_rule", "ocr_exact", "exif"],
+    "soft_recall_only": ["vlm", "visual_knn"]
+  }
+}

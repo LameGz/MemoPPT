@@ -329,7 +329,7 @@ def test_judgment_store_record_recall_distill_and_memory_sync(tmp_path: Path) ->
     assert rc_m1 == 0 and rc_m2 == 0
     text = mem_md.read_text(encoding="utf-8")
     assert text.count("AGENT-PPT-JUDGMENTS:START") == 1
-    assert "J001" in text and "Existing note." in text
+    assert ("J001" in text or "J002" in text) and "Existing note." in text
 
 
 # ---------------------------------------------------------------------------

@@ -34,6 +34,7 @@ from _ooxml import (  # noqa: E402
     make_report,
     write_json,
 )
+from _taxonomy import normalize_genre, normalize_intent  # noqa: E402
 
 MEMORY_START = "<!-- AGENT-PPT-JUDGMENTS:START -->"
 MEMORY_END = "<!-- AGENT-PPT-JUDGMENTS:END -->"
@@ -108,6 +109,16 @@ def record_judgment(
         problems.append(f"verdict must be 'approved' or 'rejected', got {verdict!r}")
     if relations:
         problems.extend(_validate_relations(relations))
+    try:
+        canon_genre = normalize_genre(genre, strict=True) if genre.strip() else ""
+    except ValueError as exc:
+        problems.append(str(exc))
+        canon_genre = ""
+    try:
+        canon_pt = normalize_intent(page_type, strict=True) if page_type.strip() else ""
+    except ValueError as exc:
+        problems.append(str(exc))
+        canon_pt = ""
     if problems:
         return make_report("judgment_store", "failed", problems=problems)
 
@@ -118,8 +129,8 @@ def record_judgment(
     entry = {
         "id": jid,
         "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "genre": genre.strip().lower(),
-        "page_type": page_type.strip().lower(),
+        "genre": canon_genre,
+        "page_type": canon_pt,
         "rule_summary": rule_summary.strip(),
         "relations": relations or [],
         "applies_when": applies_when or {},
@@ -148,16 +159,16 @@ def recall_judgments(
 ) -> dict[str, Any]:
     sp = Path(store_path)
     records = [r for r in _load_records(sp) if r.get("status", "active") == "active"]
-    g_norm = (genre or "").strip().lower()
-    pt_norm = (page_type or "").strip().lower()
+    g_norm = normalize_genre(genre, strict=True) if (genre or "").strip() else ""
+    pt_norm = normalize_intent(page_type, strict=False) if (page_type or "").strip() else ""
     q_tokens = [t for t in re.split(r"[\s,，/]+", (query or "").strip().lower()) if t]
 
     scored_approved: list[tuple[tuple[int, int], dict[str, Any]]] = []
     scored_rejected: list[tuple[tuple[int, int], dict[str, Any]]] = []
 
     for idx, rec in enumerate(records):
-        rg = str(rec.get("genre", "")).lower()
-        rpt = str(rec.get("page_type", "")).lower()
+        rg = normalize_genre(str(rec.get("genre", "")), strict=False) if rec.get("genre") else ""
+        rpt = normalize_intent(str(rec.get("page_type", "")), strict=False) if rec.get("page_type") else ""
         # Strict genre isolation when caller specifies --genre (prevent cross-genre bleed)
         if g_norm and rg != g_norm:
             continue
@@ -242,31 +253,36 @@ def distill_preview(store_path: str | Path, threshold: int = 10) -> dict[str, An
     )
 
 
-def sync_memory_markdown(store_path: str | Path, memory_md: str | Path, max_entries: int = 12) -> dict[str, Any]:
-    """Write a bounded judgment digest block into Hermes MEMORY.md."""
+def sync_memory_markdown(store_path: str | Path, memory_md: str | Path, max_entries: int = 3) -> dict[str, Any]:
+    """Write a compact <=300-char pointer block into Hermes MEMORY.md (respects 2,200-char cap)."""
     sp = Path(store_path)
     mp = Path(memory_md)
     records = [r for r in _load_records(sp) if r.get("status", "active") == "active"]
-    recent = records[-max_entries:]
+    # Keep pointer strictly <=300 chars total: pointer line + at most 1 latest AVOID (or latest ruling)
+    pointer = f"PPT rulings({len(records)}): `{sp.name}`; run `judgment_store.py recall --genre <g>`."
+    rejected = [r for r in records if r.get("verdict") == "rejected"]
+    highlight = rejected[-1] if rejected else (records[-1] if records else None)
 
-    lines = [
-        MEMORY_START,
-        "### Agent-PPT Learned Rulings (Auto-Synced Digest)",
-        "> Precedence: `current_request > judgment > genre_template > baseline`",
-        "",
-    ]
-    if not recent:
-        lines.append("- *(no active rulings recorded yet)*")
-    else:
-        for r in reversed(recent):
-            tag = "OK" if r.get("verdict") == "approved" else "AVOID"
-            src = r.get("source_ref") or {}
-            src_str = f" _(ref: {src['file']}#p{src.get('slide', '?')})_" if src.get("file") else ""
-            lines.append(
-                f"- **[{r['id']}][{tag}]** `{r['genre']}/{r['page_type']}`: {r['rule_summary']}{src_str}"
-            )
+    lines = [MEMORY_START, pointer]
+    synced = 0
+    if highlight is not None and max_entries > 0:
+        tag = "AVOID" if highlight.get("verdict") == "rejected" else "OK"
+        rid = str(highlight.get("id", "?"))[:12]
+        rg = str(highlight.get("genre", ""))[:16]
+        base_len = len("\n".join(lines + [MEMORY_END])) + 1
+        prefix = f"- [{rid}][{tag}] {rg}: "
+        budget = 300 - base_len - len(prefix)
+        if budget >= 12:
+            summary = str(highlight.get("rule_summary", "")).strip()[:budget]
+            lines.append(f"{prefix}{summary}")
+            synced = 1
     lines.append(MEMORY_END)
     block = "\n".join(lines)
+    if len(block) > 300:
+        # Hard safety cap: drop summary line and trim pointer so block is strictly <=300 chars
+        max_ptr = 300 - len(MEMORY_START) - len(MEMORY_END) - 2
+        block = f"{MEMORY_START}\n{pointer[:max_ptr]}\n{MEMORY_END}"
+        synced = 0
 
     mp.parent.mkdir(parents=True, exist_ok=True)
     if mp.is_file():
@@ -286,7 +302,8 @@ def sync_memory_markdown(store_path: str | Path, memory_md: str | Path, max_entr
         metrics={
             "action": "sync-memory",
             "memory_file": str(mp),
-            "entries_synced": len(recent),
+            "entries_synced": synced,
+            "block_chars": len(block),
         },
     )
 

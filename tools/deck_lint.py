@@ -39,9 +39,10 @@ DEFAULT_DE_AI_CLICHES: tuple[str, ...] = (
     "赋能", "抓手", "颠覆性", "重塑行业", "史无前例", "引爆", "全面革新", "划时代",
 )
 _VERSION_STRIP_RE = re.compile(r"\bv\d+(?:\.\d+)+\b", re.IGNORECASE)
+_MODEL_CODE_STRIP_RE = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]{1,8}-\d+(?:[A-Za-z][A-Za-z0-9]*)?(?![\d.%])")
 _PAGE_COUNTER_STRIP_RE = re.compile(r"第\s*\d+\s*(?:/\s*\d+\s*)?页")
 _NUMBER_TOKEN_RE = re.compile(
-    r"(?<![A-Za-z0-9_.])([-−])?(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)(%|％)?(?![A-Za-z0-9_.])"
+    r"(?:(?<![A-Za-z0-9_.])([-−])?|(?<=[A-Za-z])([-−]))(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)(%|％)?(?![A-Za-z0-9_.])"
 )
 
 DEFAULT_MIN_PT_BY_ROLE: dict[str, float] = {
@@ -104,16 +105,17 @@ def _norm_num_token(sign: str, raw_num: str, pct: str = "") -> str:
 
 def _extract_fact_numbers(text: str, ignore_years: bool = True) -> list[str]:
     cleaned = _VERSION_STRIP_RE.sub(" ", text or "")
+    cleaned = _MODEL_CODE_STRIP_RE.sub(" ", cleaned)
     cleaned = _PAGE_COUNTER_STRIP_RE.sub(" ", cleaned)
     out: list[str] = []
     for m in _NUMBER_TOKEN_RE.finditer(cleaned):
-        sign = m.group(1) or ""
-        raw_num = m.group(2)
-        pct = m.group(3) or ""
+        sign = m.group(1) or m.group(2) or ""
+        raw_num = m.group(3)
+        pct = m.group(4) or ""
         tok = _norm_num_token(sign, raw_num, pct)
         if not tok:
             continue
-        if ignore_years and not sign and not pct and re.fullmatch(r"20\d{2}", tok):
+        if ignore_years and not sign and not pct and "," not in raw_num and re.fullmatch(r"20\d{2}", tok):
             continue
         out.append(tok)
     return out
@@ -133,6 +135,9 @@ def _load_allowed_numbers(fact_lock: dict[str, Any]) -> tuple[set[str], set[str]
         if n:
             tok = f"{sign}{n}%" if is_pct else f"{sign}{n}"
             allowed.add(tok)
+        else:
+            for tok in _extract_fact_numbers(s, ignore_years=False):
+                allowed.add(tok)
     for fact in fact_lock.get("facts", []):
         if not isinstance(fact, dict):
             continue

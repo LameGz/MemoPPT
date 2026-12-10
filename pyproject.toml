@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-to-ppt-kit"
-version = "3.0.0"
+version = "3.5.0"
 description = "Hermes-native HTML-to-PPTX pipeline with reference PPT dissection, grounded asset/PDF discovery, native DrawingML emission, and honest quality gates."
 readme = "SKILL.md"
 license = { text = "MIT" }

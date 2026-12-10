@@ -4,10 +4,10 @@
 >
 > 丢给 Agent 一句话或一个主题，不靠硬套死模板，而是通过**多职责分工提示词 + 可生长的题材库 + HTML 自绘/双轨混合出片 + 确定性代码/渲染/视觉多道审计闸 + 判例法持续学习**，跑完从策划到可交付 `.pptx` 的全流程。
 
-[![Version](https://img.shields.io/badge/version-3.0.0-4DA3FF)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-3.5.0-4DA3FF)](./CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-2DD4BF.svg)](./LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](./pyproject.toml)
-[![Tests](https://img.shields.io/badge/pytest-39%20passed-brightgreen.svg)](./tests/test_kit_v3.py)
+[![Tests](https://img.shields.io/badge/pytest-47%20passed-brightgreen.svg)](./tests/test_hermes_v35.py)
 
 ---
 
@@ -114,21 +114,26 @@
 
 | 模块 | 路径 | 说明 |
 | --- | --- | --- |
-| 参考 PPT 拆解 | [`tools/ref_ingest.py`](./tools/ref_ingest.py) | 纯 stdlib 只读拆解外部 `.pptx`：声明/观测双层字体色板、母版占位符网格、Z-order 图层、`srcRect`/媒体 SHA、整页贴图识别 |
-| 判例记忆与召回 | [`tools/judgment_store.py`](./tools/judgment_store.py) | 可证伪版式判例 `record/recall/distill-preview/sync-memory`，无缝写入 Hermes `MEMORY.md` |
+| Hermes 3 步总控 CLI | [`tools/hermes_ppt.py`](./tools/hermes_ppt.py) | `prepare` / `resolve` / `build` / `mark-final`：把完整造页流程压缩为 3 次批次工具调用 + 老板定稿回流学习 |
+| 自适应引擎 & 防溢出 FSM | [`tools/adaptive_render.py`](./tools/adaptive_render.py) | 4 族参数化原型（`narrative`/`metrics`/`evidence_media`/`native_data`）、`{"fact":"F12"}` 强绑定、企业 `--base-pptx` Theme 与安全区推导、单向 ≤4 步 Playwright 实测防溢出状态机 |
+| 统一共享资产与经验库 | [`tools/library_db.py`](./tools/library_db.py) | 单一 WAL `library.sqlite` + `events.jsonl`、SHA-256 去重、CJK 双字 FTS5、`entities.json` 可信来源硬过滤、历史 PPTX 随页图反刍、防误折 `dHash` 连拍折叠、带 `#0 拒绝` 槽位裁切选图画板与 `forget-deck` 级联遗忘 |
+| 老板定稿 Diff 学习器 | [`tools/deck_diff.py`](./tools/deck_diff.py) | 对比系统初稿与老板手工终稿的删减/字数/字号/图片替换/页面增删，输出可证伪候选判例 |
+| 统一枚举真源 | [`taxonomy.json`](./taxonomy.json) · [`tools/_taxonomy.py`](./tools/_taxonomy.py) | 全仓唯一的 `genres` / `intents` / `archetypes` / `entity_sources` 规范与别名归一化 |
+| 参考 PPT 拆解 | [`tools/ref_ingest.py`](./tools/ref_ingest.py) | 纯 stdlib 只读拆解外部 `.pptx`：继承占位符 bbox、分组 `chOff/chExt` 换算、`normAutofit fontScale`、物理字符容量、`master_chrome_shapes` |
+| 判例记忆与召回 | [`tools/judgment_store.py`](./tools/judgment_store.py) | 可证伪版式判例 `record/recall/distill-preview/sync-memory`，严格遵守 Hermes `MEMORY.md` 2200 字符上限（≤300 字符紧凑指针） |
 | 本地素材检索与溯源 | [`tools/asset_find.py`](./tools/asset_find.py) | 零常驻本地图库索引 + 实体/型号硬过滤优先于像素排序 + 中英概念别名 + `assets.json` 防造假实景闸门 |
 | PDF 原图提取 | [`tools/pdf_figure.py`](./tools/pdf_figure.py) | PyMuPDF 扫中英文图注 → 200 DPI 归一化网格预览 → 300 DPI 无损裁图与自动入账 `assets.json` |
 | 一键总控 | [`tools/ppt_gate.py`](./tools/ppt_gate.py) | 按不可变闸序串联提取→溯源→Lint→出包→包体检→覆盖率（含图表数值/备注/图示披露）→渲染→视觉 Diff→清单，退出码诚实分层（`0/3/4/1/2`） |
 | DOM 分层提取 | [`tools/html_to_scene.py`](./tools/html_to_scene.py) | Playwright 提取 `scene.json` + 原生 `<img>` + `box-shadow` 转 `a:outerShdw` + 可移动局部毛玻璃卡片（零幽灵底影）+ 严格图表校验 |
 | 双轨 PPTX 编译 | [`tools/scene_to_pptx.py`](./tools/scene_to_pptx.py) | 单源发射 Track A / B2（原生可替换 `p:pic` + `srcRect`、`a:outerShdw`、可移动毛玻璃分组、6 类严格图表、演讲者备注） |
-| 导出前代码闸 | [`tools/deck_lint.py`](./tools/deck_lint.py) | 文本框与 Bento 重叠检测、角色最小字号、图片分辨率下限、禁 `justify`、字重降级预警、禁用词 |
+| 导出前代码闸 | [`tools/deck_lint.py`](./tools/deck_lint.py) | 文本框与 Bento 重叠检测、角色最小字号、图片分辨率下限、禁 `justify`、字重降级预警、禁用词与事实数字锁 |
 | 包级体检闸 | [`tools/pptx_package_guard.py`](./tools/pptx_package_guard.py) | stdlib 零依赖，断链/损坏安全输出失败 JSON 不崩溃 |
 | 文本与数值覆盖率闸 | [`tools/pptx_text_coverage.py`](./tools/pptx_text_coverage.py) | 单位消费多重集匹配 + 原生图表 `<c:numCache>` 数值核对 + 演讲者备注核对 + 光栅化 SVG 文字诚实披露 |
 | 东亚字体管理 | [`tools/pptx_fonts.py`](./tools/pptx_fonts.py) | `lxml` 写主题与局部 `a:ea`（附 [`fix_ea_fonts.py`](./tools/fix_ea_fonts.py) v1 兼容壳） |
 | 真机渲染 & 视觉闸 | [`tools/render_pptx.py`](./tools/render_pptx.py) / [`tools/visual_diff.py`](./tools/visual_diff.py) | Windows PowerPoint COM（退出码 `0`）+ LibreOffice 冒烟 SSIM（退出码 `3`）+ 跳过未验（退出码 `4`） |
 | 防篡改清单 | [`tools/export_manifest.py`](./tools/export_manifest.py) | `write` / `verify` 跨机便携相对路径 SHA-256 校验 |
-| 样稿与对抗测试 | [`samples/`](./samples/) · [`tests/test_kit_v2.py`](./tests/test_kit_v2.py) · [`tests/test_kit_v3.py`](./tests/test_kit_v3.py) | 6 大体裁压测套 + 复杂 SVG 样片 + 3 页基础样稿 + 39 项自包含对抗回归测试 |
-| 规范与复盘文档 | [`SKILL.md`](./SKILL.md) · [`docs/`](./docs/) | Hermes 技能规范、原则 ADR、Scene 契约、DrawingML 规则、SVG 图示契约、排障手册 |
+| 样稿与对抗测试 | [`samples/`](./samples/) · [`tests/test_kit_v2.py`](./tests/test_kit_v2.py) · [`tests/test_kit_v3.py`](./tests/test_kit_v3.py) · [`tests/test_hermes_v35.py`](./tests/test_hermes_v35.py) | 6 大体裁压测套 + 复杂 SVG 样片 + 3 页基础样稿 + 47 项自包含对抗与端到端回归测试 |
+| 规范与架构文档 | [`SKILL.md`](./SKILL.md) · [`docs/hermes-adaptive-architecture.md`](./docs/hermes-adaptive-architecture.md) · [`docs/`](./docs/) | Hermes 技能规范、v3.5 三大支柱收敛架构、原则 ADR、Scene 契约、DrawingML 规则、排障手册 |
 
 ---
 
@@ -149,7 +154,7 @@ python tools/ppt_gate.py samples/html \
 
 # 无桌面版 PowerPoint 的环境可加 --allow-render-skip 先跑完其余全部确定性护栏
 
-# 3. 跑一遍 39 项对抗回归测试（v2 + v3 Phase 1 & 2 + 独立审计回归）
+# 3. 跑一遍 47 项对抗与端到端回归测试（v2 + v3 + v3.5 Hermes M0-M3 + 独立审计回归）
 pytest -v
 ```
 
