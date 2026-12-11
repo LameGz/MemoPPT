@@ -65,3 +65,5 @@ Inside any `<div data-ppt="chart">`, embed a valid JSON `<script type="applicati
   ]
 }
 ```
+
+Text elements and table cells may include runs_by_line, one array of styled text runs per visual line. Each run carries text, font_size_px, font_weight, italic, color, alpha and letter_spacing_px. For mixed sizes the block records the maximum font size and min_font_size_px. Baseline-aligned spans belong to the same line.

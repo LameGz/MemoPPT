@@ -412,23 +412,13 @@ SLIDE_03_CONSULTING_FIXED_HTML = """<!DOCTYPE html>
   }
   .hdr-line { position: absolute; left: 56px; top: 96px; width: 1168px; height: 1.5px; background: #E7E5E4; }
 
-  /* Left 42%: Real Native ROI Chart + Tight Natural-Height Verdict Anchor (ZERO inner void!) */
+  /* Left Top: Single-Source Native DrawingML Chart (auto-generates SVG preview from JSON) */
   .chart-box {
     position: absolute; left: 56px; top: 118px; width: 492px; height: 286px;
     background: #FFFFFF; border: 1px solid #E7E5E4; border-radius: 10px;
-    padding: 18px 22px; box-shadow: 0 3px 12px rgba(28,25,23,0.05);
-    display: flex; flex-direction: column; justify-content: space-between;
+    padding: 12px 14px; box-shadow: 0 3px 12px rgba(28,25,23,0.05);
+    display: flex; flex-direction: column;
   }
-  .ch-title { font-size: 15px; font-weight: 700; color: #1C1917; }
-  .ch-bars {
-    flex: 1; display: flex; align-items: flex-end; justify-content: space-around;
-    gap: 28px; padding: 14px 16px 4px; border-bottom: 1px solid #E7E5E4;
-  }
-  .bc { flex: 1; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; }
-  .bv { font-size: 13px; font-weight: 700; color: #1C1917; }
-  .bt { width: 58%; flex: 1; display: flex; align-items: flex-end; }
-  .bf { width: 100%; border-radius: 6px 6px 0 0; }
-  .bl { font-size: 13px; color: #57534E; padding-top: 4px; }
 
   .verdict-tight {
     position: absolute; left: 56px; top: 420px; width: 492px; height: 146px;
@@ -489,22 +479,21 @@ SLIDE_03_CONSULTING_FIXED_HTML = """<!DOCTYPE html>
   <h1 class="headline" data-ppt-role="title">两年单位质检成本压降至基线四成以下，下季度优先冻结光路并按月兑现 ROI</h1>
   <div class="hdr-line" data-ppt="bake"></div>
 
-  <!-- Left Top: Native DrawingML Chart (100% fact-bound) -->
+  <!-- Left Top: Native DrawingML Chart (100% fact-bound, single-source auto SVG preview) -->
   <div class="chart-box" data-ppt="chart" data-ppt-name="roi-chart">
     <script type="application/json">
       {
         "type": "column",
         "title": "单位质检综合成本指数（基线年=100）",
         "categories": ["基线年", "第一年", "第二年"],
+        "point_colors": ["#A8A29E", "#D97706", "#B45309"],
+        "data_labels": true,
+        "gridlines": false,
+        "value_axis": false,
+        "gap_width": 85,
         "series": [{"name": "成本指数", "values": [{"fact": "C5"}, {"fact": "C6"}, {"fact": "C7"}], "color": "#B45309"}]
       }
     </script>
-    <div class="ch-title">单位质检综合成本指数（基线年=100）</div>
-    <div class="ch-bars">
-      <div class="bc"><div class="bv">100</div><div class="bt"><div class="bf" style="height:100%;background:#A8A29E;"></div></div><div class="bl">基线年</div></div>
-      <div class="bc"><div class="bv">54</div><div class="bt"><div class="bf" style="height:54%;background:#D97706;"></div></div><div class="bl">第一年</div></div>
-      <div class="bc"><div class="bv">38</div><div class="bt"><div class="bf" style="height:38%;background:#B45309;"></div></div><div class="bl">第二年</div></div>
-    </div>
   </div>
 
   <!-- Left Bottom: Tight Content-Fitted Verdict Anchor (ZERO inner-box void!) -->
@@ -652,43 +641,89 @@ def main() -> None:
     (src_html / "02_bp_hybrid_arch.html").write_text(SLIDE_02_BP_HYBRID_HTML, encoding="utf-8")
     (src_html / "03_consulting_roi_plan.html").write_text(SLIDE_03_CONSULTING_FIXED_HTML, encoding="utf-8")
 
+    def _has_powerpoint_com() -> bool:
+        if sys.platform != "win32":
+            return False
+        try:
+            import win32com.client  # noqa: F401
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, "PowerPoint.Application"):
+                return True
+        except Exception:
+            return False
+
+    com_available = _has_powerpoint_com()
     out_pptx = OUT_DIR / "html_primary_3slides_b2.pptx"
-    rc_b, d_b = run_tool(
+    build_args = [
         "hermes_ppt.py", "build", "--engine", "html",
         "--project", str(proj), "--html-dir", str(src_html),
         "--payload", str(proj / "payload.resolved.json"), "--selections", str(sel_p),
         "-o", str(out_pptx), "--facts", str(facts_p),
-        "--de-ai", "--allow-render-skip", "--force-overwrite",
-    )
-    assert rc_b in (0, 3, 4), d_b
+        "--de-ai", "--force-overwrite",
+    ]
+    if not com_available:
+        build_args.append("--allow-render-skip")
 
-    # Copy full 1:1 1280x720 reference PNGs for direct 1:1 human inspection!
+    rc_b, d_b = run_tool(*build_args)
+    if com_available:
+        assert rc_b == 0, d_b
+    else:
+        assert rc_b in (0, 3, 4), d_b
+
+    gate_report = json.loads((proj / "gate_work" / "audit" / "gate.json").read_text(encoding="utf-8"))
+    renderer_used = gate_report.get("metrics", {}).get("renderer", "none")
+    vdiff_path = proj / "gate_work" / "audit" / "visual_diff.json"
+    vdiff = json.loads(vdiff_path.read_text(encoding="utf-8")) if vdiff_path.is_file() else {}
+
+    # Copy real PowerPoint COM renders when verified; fall back to HTML ref PNGs only when COM unavailable
+    rnd_dir = proj / "gate_work" / "rendered"
     ref_dir = proj / "gate_work" / "ref"
-    for idx, fname in enumerate(["slide_01_exec_1x1.png", "slide_02_bp_hybrid_1x1.png", "slide_03_consulting_1x1.png"], 1):
-        shutil.copy2(ref_dir / f"ref_{idx:02d}.png", OUT_DIR / fname)
+    slide_imgs: list[str] = []
+    if renderer_used == "powerpoint_com" and (rnd_dir / "rnd_01.png").is_file():
+        out_names = ["slide_01_powerpoint.png", "slide_02_powerpoint.png", "slide_03_powerpoint.png"]
+        for idx, fname in enumerate(out_names, 1):
+            shutil.copy2(rnd_dir / f"rnd_{idx:02d}.png", OUT_DIR / fname)
+            slide_imgs.append(str((OUT_DIR / fname).relative_to(KIT_ROOT)).replace("\\", "/"))
+    else:
+        out_names = ["slide_01_html_ref.png", "slide_02_html_ref.png", "slide_03_html_ref.png"]
+        for idx, fname in enumerate(out_names, 1):
+            shutil.copy2(ref_dir / f"ref_{idx:02d}.png", OUT_DIR / fname)
+            slide_imgs.append(str((OUT_DIR / fname).relative_to(KIT_ROOT)).replace("\\", "/"))
 
     cov = json.loads((proj / "gate_work" / "audit" / "coverage.json").read_text(encoding="utf-8"))
     vc_rc, vc_d = run_tool("visual_critic.py", str(proj / "render_work" / "html"))
     assert vc_rc == 0, vc_d
 
+    slides_ssim = [
+        {
+            "page": int(s["page"]),
+            "global_ssim": s["global_ssim"],
+            "min_text_bbox_ssim": s["min_text_bbox_ssim"],
+        }
+        for s in vdiff.get("slides", [])
+    ]
+
     summary = {
         "pptx": str(out_pptx.relative_to(KIT_ROOT)).replace("\\", "/"),
         "size_kb": round(out_pptx.stat().st_size / 1024.0, 1),
         "status": d_b["status"],
+        "renderer": renderer_used,
+        "visual_verified": bool(gate_report.get("metrics", {}).get("visual_verified")),
         "engine": d_b["metrics"]["engine"],
         "visual_critic_passed": d_b["metrics"]["visual_critic_passed"],
         "avg_active_ratio": vc_d["metrics"]["avg_active_ratio"],
         "native_char_ratio": cov["metrics"].get("native_char_ratio"),
         "rasterized_diagram_chars": cov["metrics"].get("rasterized_diagram_chars", 0),
-        "slides_1x1": [
-            str((OUT_DIR / f).relative_to(KIT_ROOT)).replace("\\", "/")
-            for f in ("slide_01_exec_1x1.png", "slide_02_bp_hybrid_1x1.png", "slide_03_consulting_1x1.png")
-        ],
+        "avg_global_ssim": vdiff.get("metrics", {}).get("avg_global_ssim"),
+        "slides_ssim": slides_ssim,
+        "slides_1x1": slide_imgs,
     }
 
     shutil.rmtree(work, ignore_errors=True)
     shutil.rmtree(assets_dir, ignore_errors=True)
-    (OUT_DIR / "html_primary_metrics.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    (OUT_DIR / "html_primary_metrics.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n"
+    )
     print(json.dumps(summary, ensure_ascii=False, indent=2))
 
 

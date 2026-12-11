@@ -30,7 +30,7 @@ from lxml import etree
 from pptx import Presentation
 from pptx.chart.data import CategoryChartData
 from pptx.dml.color import RGBColor
-from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION
+from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION, XL_TICK_LABEL_POSITION, XL_TICK_MARK
 from pptx.enum.shapes import MSO_AUTO_SHAPE_TYPE, PP_PLACEHOLDER
 from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.opc.constants import RELATIONSHIP_TYPE as RT
@@ -528,31 +528,74 @@ def _set_slide_background_image(slide: Any, image_path: Path, media_cache: dict[
     c_sld.insert(0, bg)
 
 
+def _add_styled_run(
+    p: Any,
+    run_text: str,
+    run_style: dict[str, Any],
+    base_ts: dict[str, Any],
+    role: str,
+    fonts_cfg: dict[str, Any],
+    *,
+    force_bold: bool = False,
+    min_pt: float = 6.0,
+) -> None:
+    """Emit one <a:r> with explicit size, weight, italic, color/alpha, letter-spacing, and font slots."""
+    fs_px = float(run_style.get("font_size_px", base_ts.get("font_size_px", 16.0)))
+    font_size_pt = max(min_pt, fs_px * PX_TO_PT * _CUR_PT_SCALE)
+    weight = int(run_style.get("font_weight", base_ts.get("font_weight", 400)))
+    ls_px = float(run_style.get("letter_spacing_px", base_ts.get("letter_spacing_px", 0.0)))
+    color_hex = str(run_style.get("color", base_ts.get("color", "#FFFFFF")))
+    alpha = float(run_style.get("alpha", base_ts.get("alpha", 1.0)))
+    italic = bool(run_style.get("italic", base_ts.get("italic", False)))
+
+    run = p.add_run()
+    run.text = run_text
+    run.font.size = Pt(round(font_size_pt, 2))
+    run.font.bold = force_bold or weight >= 600
+    run.font.italic = italic
+    run.font.color.rgb = _hex_to_rgb(color_hex)
+
+    rpr = run._r.get_or_add_rPr()
+    rpr.set("lang", "zh-CN")
+    if abs(ls_px) > 0.05:
+        rpr.set("spc", str(int(round(ls_px * PX_TO_PT * 100))))
+    if alpha < 0.999:
+        srgb = rpr.find(f".//{{{A}}}srgbClr")
+        if srgb is not None:
+            etree.SubElement(srgb, f"{{{A}}}alpha", val=str(int(round(alpha * 100000))))
+    _set_run_font_slots(rpr, role, weight, fonts_cfg)
+
+
 def _populate_text_frame(
     tf: Any,
     text_el: dict[str, Any],
     fonts_cfg: dict[str, Any],
     insets_px: dict[str, float] | None = None,
     vertical_center: bool = False,
+    preserve_shape_size: bool = False,
 ) -> None:
     """Populate a python-pptx text_frame according to docs/drawingml-rules.md."""
     ts = text_el["text_style"]
     role = text_el.get("role", "body")
     text = text_el.get("text", "")
     lines = text_el.get("lines") or [text]
+    runs_by_line = text_el.get("runs_by_line")
     line_count = int(text_el.get("line_count", len(lines)))
 
     # Rule: wrap="none" + spAutoFit ONLY for single-line label/kpi <= 24 chars
+    # (never resize a styled card shape itself via SHAPE_TO_FIT_TEXT)
     use_nowrap = role in ("label", "kpi") and line_count == 1 and len(text) <= 24
     tf.word_wrap = not use_nowrap
-    tf.auto_size = MSO_AUTO_SIZE.SHAPE_TO_FIT_TEXT if use_nowrap else MSO_AUTO_SIZE.NONE
+    tf.auto_size = MSO_AUTO_SIZE.SHAPE_TO_FIT_TEXT if (use_nowrap and not preserve_shape_size) else MSO_AUTO_SIZE.NONE
 
-    pad = insets_px or {"top": 0, "right": 0, "bottom": 0, "left": 0}
+    pad = insets_px if insets_px is not None else (ts.get("padding") or {"top": 0, "right": 0, "bottom": 0, "left": 0})
     tf.margin_left = Emu(_px_to_emu(pad.get("left", 0)))
     tf.margin_right = Emu(_px_to_emu(pad.get("right", 0)))
-    tf.margin_top = Emu(_px_to_emu(pad.get("top", 0)))
-    tf.margin_bottom = Emu(_px_to_emu(pad.get("bottom", 0)))
-    tf.vertical_anchor = MSO_ANCHOR.MIDDLE if vertical_center else MSO_ANCHOR.TOP
+    tf.margin_top = Emu(_px_to_emu_y(pad.get("top", 0)))
+    tf.margin_bottom = Emu(_px_to_emu_y(pad.get("bottom", 0)))
+    # CSS vertically centers a single line within its line-box height (half-leading top & bottom)
+    use_middle = vertical_center or (line_count == 1)
+    tf.vertical_anchor = MSO_ANCHOR.MIDDLE if use_middle else MSO_ANCHOR.TOP
 
     body_pr = tf._txBody.find(f"{{{A}}}bodyPr")
     if body_pr is not None:
@@ -562,38 +605,28 @@ def _populate_text_frame(
         if norm is not None:
             body_pr.remove(norm)
 
-    font_size_pt = max(6.0, float(ts.get("font_size_px", 16.0)) * PX_TO_PT * _CUR_PT_SCALE)
-    weight = int(ts.get("font_weight", 400))
-    ls_px = float(ts.get("letter_spacing_px", 0.0))
     lh_px = float(ts.get("line_height_px", 0.0))
-    color_hex = ts.get("color", "#FFFFFF")
-    alpha = float(ts.get("alpha", 1.0))
     align = _css_align_to_pp(ts.get("align", "left"))
 
-    # Use explicit paragraphs or <a:br/> for multi-line headings
-    for p_idx, line in enumerate(lines):
-        p = tf.paragraphs[0] if p_idx == 0 else tf.add_paragraph()
-        p.alignment = align
-        p.space_before = Pt(0)
-        p.space_after = Pt(0)
-        if lh_px > 0 and line_count > 1:
-            p.line_spacing = Pt(round(lh_px * PX_TO_PT, 2))
-        run = p.add_run()
-        run.text = line
-        run.font.size = Pt(round(font_size_pt, 2))
-        run.font.bold = weight >= 600
-        run.font.italic = bool(ts.get("italic", False))
-        run.font.color.rgb = _hex_to_rgb(color_hex)
-
-        rpr = run._r.get_or_add_rPr()
-        rpr.set("lang", "zh-CN")
-        if abs(ls_px) > 0.05:
-            rpr.set("spc", str(int(round(ls_px * PX_TO_PT * 100))))
-        if alpha < 0.999:
-            srgb = rpr.find(f".//{{{A}}}srgbClr")
-            if srgb is not None:
-                etree.SubElement(srgb, f"{{{A}}}alpha", val=str(int(round(alpha * 100000))))
-        _set_run_font_slots(rpr, role, weight, fonts_cfg)
+    if runs_by_line:
+        for p_idx, line_runs in enumerate(runs_by_line):
+            p = tf.paragraphs[0] if p_idx == 0 else tf.add_paragraph()
+            p.alignment = align
+            p.space_before = Pt(0)
+            p.space_after = Pt(0)
+            if lh_px > 0 and line_count > 1:
+                p.line_spacing = Pt(round(lh_px * PX_TO_PT, 2))
+            for r_spec in line_runs:
+                _add_styled_run(p, str(r_spec.get("text", "")), r_spec, ts, role, fonts_cfg)
+    else:
+        for p_idx, line in enumerate(lines):
+            p = tf.paragraphs[0] if p_idx == 0 else tf.add_paragraph()
+            p.alignment = align
+            p.space_before = Pt(0)
+            p.space_after = Pt(0)
+            if lh_px > 0 and line_count > 1:
+                p.line_spacing = Pt(round(lh_px * PX_TO_PT, 2))
+            _add_styled_run(p, str(line), ts, ts, role, fonts_cfg)
 
 
 def _adjusted_text_bbox(el: dict[str, Any]) -> tuple[int, int, int, int]:
@@ -608,6 +641,8 @@ def _adjusted_text_bbox(el: dict[str, Any]) -> tuple[int, int, int, int]:
 
     # Add 6% + 2pt (~2.67px) horizontal slack for Chromium <-> PowerPoint font-metric delta
     extra_px = w_px * 0.06 + (2.0 / PX_TO_PT)
+    if int(el.get('line_count', 1)) > 1:
+        extra_px = 0.0
     new_w = w_px + extra_px
     if align == "center":
         cx = x_px + w_px / 2.0
@@ -621,6 +656,15 @@ def _adjusted_text_bbox(el: dict[str, Any]) -> tuple[int, int, int, int]:
     new_x = max(0.0, new_x)
     if new_x + new_w > 1280.0:
         new_w = max(w_px, 1280.0 - new_x)
+
+    # Compensate for Chromium vs PowerPoint vertical glyph baseline/leading offset
+    fs_px = float(ts.get("font_size_px", 16.0))
+    lh_px = float(ts.get("line_height_px", fs_px * 1.25))
+    line_count = int(el.get("line_count", len(el.get("lines") or [el.get("text", "")])))
+    if line_count == 1:
+        y_px = max(0.0, y_px + fs_px * 0.07)
+    else:
+        y_px = max(0.0, y_px - min(2.0, max(0.0, (lh_px - fs_px) * 0.18)))
 
     return _px_to_emu(new_x), _px_to_emu_y(y_px), _px_to_emu(new_w), _px_to_emu_y(max(h_px, 12.0))
 
@@ -679,6 +723,29 @@ def _group_shapes(slide: Any, shapes: list[Any], group_name: str) -> None:
     sp_tree.insert(insert_pos, grp)
 
 
+def _set_table_cell_borders(tc_pr: etree._Element, bottom_border: dict[str, Any] | None, is_header: bool) -> None:
+    """Explicitly set cell borders in ECMA-376 tcPr order (lnL, lnR, lnT, lnB) to override default white gridlines."""
+    border_tags = (f"{{{A}}}lnL", f"{{{A}}}lnR", f"{{{A}}}lnT", f"{{{A}}}lnB")
+    for ch in list(tc_pr):
+        if ch.tag in border_tags:
+            tc_pr.remove(ch)
+    nodes: list[etree._Element] = []
+    for tag in border_tags:
+        ln = etree.Element(tag)
+        if tag == f"{{{A}}}lnB" and bottom_border and not is_header:
+            ln.set("w", str(_px_to_emu(1.0)))
+            sf = etree.SubElement(ln, f"{{{A}}}solidFill")
+            clr = etree.SubElement(sf, f"{{{A}}}srgbClr", val=str(bottom_border.get("hex", "#E2E8F0")).lstrip("#").upper())
+            alpha = float(bottom_border.get("alpha", 1.0))
+            if alpha < 0.999:
+                etree.SubElement(clr, f"{{{A}}}alpha", val=str(int(round(max(0.0, min(1.0, alpha)) * 100000))))
+        else:
+            etree.SubElement(ln, f"{{{A}}}noFill")
+        nodes.append(ln)
+    for idx, node in enumerate(nodes):
+        tc_pr.insert(idx, node)
+
+
 def _emit_table(slide: Any, el: dict[str, Any], fonts_cfg: dict[str, Any]) -> None:
     rows = el.get("rows", [])
     if not rows:
@@ -716,28 +783,89 @@ def _emit_table(slide: Any, el: dict[str, Any], fonts_cfg: dict[str, Any]) -> No
                 _set_fill_alpha(tc_pr, fill["hex"], float(fill.get("alpha", 1.0)))
             else:
                 cell.fill.background()
+            _set_table_cell_borders(tc_pr, cell_spec.get("border"), bool(cell_spec.get("is_header")))
 
             ts = cell_spec.get("text_style") or {}
             tf = cell.text_frame
             tf.word_wrap = True
-            tf.margin_left = Emu(_px_to_emu(ts.get("padding", {}).get("left", 10)))
-            tf.margin_right = Emu(_px_to_emu(ts.get("padding", {}).get("right", 10)))
-            tf.margin_top = Emu(_px_to_emu(ts.get("padding", {}).get("top", 6)))
-            tf.margin_bottom = Emu(_px_to_emu(ts.get("padding", {}).get("bottom", 6)))
+            pad = ts.get("padding") or {}
+            cell.margin_left = Emu(_px_to_emu(pad.get('left', 10)))
+            cell.margin_right = Emu(_px_to_emu(pad.get('right', 10)))
+            cell.margin_top = Emu(_px_to_emu_y(pad.get('top', 6)))
+            cell.margin_bottom = Emu(_px_to_emu_y(pad.get('bottom', 6)))
 
-            p = tf.paragraphs[0]
-            p.alignment = _css_align_to_pp(ts.get("align", "left"))
-            run = p.add_run()
-            run.text = cell_spec.get("text", "")
-            run.font.size = Pt(round(max(8.0, float(ts.get("font_size_px", 14.0)) * PX_TO_PT), 2))
-            run.font.bold = bool(cell_spec.get("is_header")) or int(ts.get("font_weight", 400)) >= 600
-            run.font.color.rgb = _hex_to_rgb(ts.get("color", "#FFFFFF"))
-            rpr = run._r.get_or_add_rPr()
-            rpr.set("lang", "zh-CN")
-            _set_run_font_slots(rpr, "body", int(ts.get("font_weight", 400)), fonts_cfg)
+            runs_by_line = cell_spec.get("runs_by_line")
+            is_header = bool(cell_spec.get("is_header"))
+            align = _css_align_to_pp(ts.get("align", "left"))
+            if runs_by_line:
+                for p_idx, line_runs in enumerate(runs_by_line):
+                    p = tf.paragraphs[0] if p_idx == 0 else tf.add_paragraph()
+                    p.alignment = align
+                    for r_spec in line_runs:
+                        _add_styled_run(
+                            p,
+                            str(r_spec.get("text", "")),
+                            r_spec,
+                            ts,
+                            "body",
+                            fonts_cfg,
+                            force_bold=is_header,
+                            min_pt=8.0,
+                        )
+            else:
+                p = tf.paragraphs[0]
+                p.alignment = align
+                _add_styled_run(
+                    p,
+                    str(cell_spec.get("text", "")),
+                    ts,
+                    ts,
+                    "body",
+                    fonts_cfg,
+                    force_bold=is_header,
+                    min_pt=8.0,
+                )
 
 
-def _emit_chart(slide: Any, el: dict[str, Any], fonts_cfg: dict[str, Any]) -> None:
+def _emit_styled_rect(
+    slide: Any,
+    name: str,
+    bbox: dict[str, Any],
+    bs: dict[str, Any],
+    scheme_map: dict[str, str] | None = None,
+) -> Any:
+    shp = slide.shapes.add_shape(
+        MSO_AUTO_SHAPE_TYPE.ROUNDED_RECTANGLE,
+        Emu(_px_to_emu(bbox["x"])),
+        Emu(_px_to_emu_y(bbox["y"])),
+        Emu(_px_to_emu(max(1.0, bbox["w"]))),
+        Emu(_px_to_emu_y(max(1.0, bbox["h"]))),
+    )
+    shp.name = name
+    sp_pr = shp._element.spPr
+    _set_round_rect_radius(sp_pr, float(bs.get("radius_px", 0)), bbox["w"], bbox["h"])
+    if bs.get("gradient"):
+        _set_linear_gradient(sp_pr, bs["gradient"])
+    elif bs.get("fill"):
+        _set_fill_alpha(
+            sp_pr,
+            bs["fill"]["hex"],
+            float(bs["fill"].get("alpha", 1.0)) * float(bs.get("opacity", 1.0)),
+            scheme_map=scheme_map,
+        )
+    else:
+        shp.fill.background()
+    _set_border(sp_pr, bs.get("border"), scheme_map=scheme_map)
+    _set_outer_shadow(sp_pr, bs.get("shadow"))
+    return shp
+
+
+def _emit_chart(
+    slide: Any,
+    el: dict[str, Any],
+    fonts_cfg: dict[str, Any],
+    scheme_map: dict[str, str] | None = None,
+) -> None:
     if el.get("parse_error"):
         raise ValueError(f"chart {el.get('id')} has parse_error: {el['parse_error']}")
     chart_type_map = {
@@ -759,25 +887,46 @@ def _emit_chart(slide: Any, el: dict[str, Any], fonts_cfg: dict[str, Any]) -> No
     if not categories or not series:
         raise ValueError(f"chart {el.get('id')} requires non-empty categories and series")
 
+    bbox = el["bbox"]
+    bs = el.get("box_style") or {}
+    has_card_bg = bool(bs.get("fill") or bs.get("gradient") or bs.get("border") or bs.get("shadow"))
+    if has_card_bg:
+        _emit_styled_rect(slide, f"{el['id']}/bg", bbox, bs, scheme_map=scheme_map)
+    for ae in el.get("accent_shapes") or []:
+        _emit_styled_rect(slide, ae["id"], ae["bbox"], ae.get("box_style") or {}, scheme_map=scheme_map)
+
+    pad = el.get("padding") or {}
+    pad_l = float(pad.get("left", 0.0)) if has_card_bg else 0.0
+    pad_r = float(pad.get("right", 0.0)) if has_card_bg else 0.0
+    pad_t = float(pad.get("top", 0.0)) if has_card_bg else 0.0
+    pad_b = float(pad.get("bottom", 0.0)) if has_card_bg else 0.0
+    cx = float(bbox["x"]) + pad_l * 0.5
+    cy = float(bbox["y"]) + pad_t * 0.5
+    cw = max(40.0, float(bbox["w"]) - (pad_l + pad_r) * 0.5)
+    ch = max(40.0, float(bbox["h"]) - (pad_t + pad_b) * 0.5)
+
     xl_type = chart_type_map[raw_type]
     chart_data = CategoryChartData()
     chart_data.categories = categories
     for ser in series:
         chart_data.add_series(str(ser.get("name", "Series")), ser.get("values", []))
 
-    bbox = el["bbox"]
     gf = slide.shapes.add_chart(
         xl_type,
-        Emu(_px_to_emu(bbox["x"])),
-        Emu(_px_to_emu(bbox["y"])),
-        Emu(_px_to_emu(bbox["w"])),
-        Emu(_px_to_emu(bbox["h"])),
+        Emu(_px_to_emu(cx)),
+        Emu(_px_to_emu_y(cy)),
+        Emu(_px_to_emu(cw)),
+        Emu(_px_to_emu_y(ch)),
         chart_data,
     )
     gf.name = el["id"]
     chart = gf.chart
     text_rgb = _hex_to_rgb((el.get("style") or {}).get("text_color", "#E8EEF5"))
     font_name = (fonts_cfg.get("minor") or {}).get("ea", "Microsoft YaHei")
+    # Override python-pptx's 18pt chartSpace default so labels/axes never inherit oversized 18pt text
+    chart.font.size = Pt(10)
+    chart.font.name = font_name
+    chart.font.color.rgb = text_rgb
 
     if el.get("title"):
         chart.has_title = True
@@ -785,7 +934,7 @@ def _emit_chart(slide: Any, el: dict[str, Any], fonts_cfg: dict[str, Any]) -> No
         for p in chart.chart_title.text_frame.paragraphs:
             for r in p.runs:
                 r.font.color.rgb = text_rgb
-                r.font.size = Pt(12)
+                r.font.size = Pt(11.5)
                 r.font.bold = True
                 r.font.name = font_name
     else:
@@ -799,14 +948,53 @@ def _emit_chart(slide: Any, el: dict[str, Any], fonts_cfg: dict[str, Any]) -> No
         chart.legend.font.size = Pt(10)
         chart.legend.font.name = font_name
 
-    # Style series colors
+    # Optional gap_width & data_labels on primary plot
+    plot = chart.plots[0] if chart.plots else None
+    if plot is not None:
+        if el.get("gap_width") is not None and raw_type in ("column", "bar"):
+            try:
+                plot.gap_width = max(0, min(500, int(el["gap_width"])))
+            except Exception:
+                pass
+        if el.get("data_labels") is True:
+            plot.has_data_labels = True
+            dl = plot.data_labels
+            dl.show_value = True
+            dl.font.color.rgb = text_rgb
+            dl.font.size = Pt(10)
+            dl.font.bold = True
+            dl.font.name = font_name
+            if raw_type in ("column", "bar"):
+                try:
+                    dl.position = XL_LABEL_POSITION.OUTSIDE_END
+                except Exception:
+                    pass
+
+    # Style series colors and optional per-point point_colors (emits <c:dPt>)
+    top_point_colors = el.get("point_colors") if isinstance(el.get("point_colors"), list) else None
     for s_idx, ser_spec in enumerate(el.get("series", [])):
-        if s_idx < len(chart.series) and ser_spec.get("color"):
-            ser_obj = chart.series[s_idx]
+        if s_idx >= len(chart.series):
+            continue
+        ser_obj = chart.series[s_idx]
+        if ser_spec.get("color"):
             ser_obj.format.fill.solid()
             ser_obj.format.fill.fore_color.rgb = _hex_to_rgb(ser_spec["color"])
+        pt_colors = ser_spec.get("point_colors") if isinstance(ser_spec.get("point_colors"), list) else (top_point_colors if s_idx == 0 else None)
+        if pt_colors:
+            if plot is not None:
+                try:
+                    plot.vary_by_categories = False
+                except Exception:
+                    pass
+            for pt_idx, pt_hex in enumerate(pt_colors):
+                if pt_hex and pt_idx < len(ser_obj.points):
+                    pt = ser_obj.points[pt_idx]
+                    pt.format.fill.solid()
+                    pt.format.fill.fore_color.rgb = _hex_to_rgb(str(pt_hex))
 
-    # Style axes for readability on dark themes
+    # Style axes (respecting optional gridlines and value_axis booleans, defaulting to True)
+    show_gridlines = el.get("gridlines", True)
+    show_value_axis = el.get("value_axis", True)
     for axis_attr in ("category_axis", "value_axis"):
         try:
             ax = getattr(chart, axis_attr)
@@ -814,10 +1002,28 @@ def _emit_chart(slide: Any, el: dict[str, Any], fonts_cfg: dict[str, Any]) -> No
             ax.tick_labels.font.size = Pt(10)
             ax.tick_labels.font.name = font_name
             if axis_attr == "value_axis":
-                ax.has_major_gridlines = True
-                ax.major_gridlines.format.line.color.rgb = RGBColor(0x2B, 0x3D, 0x57)
+                ax.has_major_gridlines = bool(show_gridlines)
+                if show_gridlines:
+                    ax.major_gridlines.format.line.color.rgb = RGBColor(0x2B, 0x3D, 0x57)
+                ax.visible = bool(show_value_axis)
+                if not show_value_axis:
+                    ax.tick_label_position = XL_TICK_LABEL_POSITION.NONE
+                    ax.major_tick_mark = XL_TICK_MARK.NONE
+                    ax.format.line.fill.background()
+                    # Ensure explicit val="1" on <c:delete> for strict desktop PowerPoint compatibility
+                    del_el = ax._element.find(qn("c:delete"))
+                    if del_el is not None:
+                        del_el.set("val", "1")
+            elif axis_attr == "category_axis" and not show_value_axis:
+                ax.major_tick_mark = XL_TICK_MARK.NONE
         except Exception:
             pass
+
+    # Bind East-Asian typeface on chart text runs/defaults so CJK matches HTML Microsoft YaHei
+    for rpr_el in chart._chartSpace.iter(f"{{{A}}}rPr", f"{{{A}}}defRPr"):
+        if rpr_el.find(f"{{{A}}}ea") is None:
+            ea_el = etree.Element(f"{{{A}}}ea", typeface=font_name)
+            rpr_el.insert(rpr_insert_index(rpr_el, f"{{{A}}}ea"), ea_el)
 
 
 def build_pptx(
@@ -979,19 +1185,36 @@ def build_pptx(
                         shp.fill.background()
                     _set_border(sp_pr, bs.get("border"), scheme_map=scheme_map)
                     _set_outer_shadow(sp_pr, bs.get("shadow"))
-                    pad = {
-                        "left": max(0.0, child["bbox"]["x"] - bbox["x"]),
-                        "top": max(0.0, child["bbox"]["y"] - bbox["y"]),
-                        "right": max(0.0, (bbox["x"] + bbox["w"]) - (child["bbox"]["x"] + child["bbox"]["w"])),
-                        "bottom": max(0.0, (bbox["y"] + bbox["h"]) - (child["bbox"]["y"] + child["bbox"]["h"])),
-                    }
-                    _populate_text_frame(shp.text_frame, child, cfg, insets_px=pad, vertical_center=True)
+                    radius_px = float(bs.get("radius_px", 0))
+                    # Compensate for DrawingML roundRect preset text-rect inset (~0.2929 * radius)
+                    rr_inset = min(radius_px, min(bbox["w"], bbox["h"]) * 0.5) * 0.2929 if radius_px > 0.5 else 0.0
+                    same_box = (
+                        abs(child["bbox"]["x"] - bbox["x"]) < 0.5
+                        and abs(child["bbox"]["w"] - bbox["w"]) < 0.5
+                    )
+                    if same_box and (child.get("text_style") or {}).get("padding"):
+                        cp = child["text_style"]["padding"]
+                        pad = {
+                            "left": max(0.0, float(cp.get("left", 0.0)) - rr_inset),
+                            "top": max(0.0, float(cp.get("top", 0.0)) - rr_inset),
+                            "right": max(0.0, float(cp.get("right", 0.0)) - rr_inset),
+                            "bottom": max(0.0, float(cp.get("bottom", 0.0)) - rr_inset),
+                        }
+                    else:
+                        pad = {
+                            "left": max(0.0, (child["bbox"]["x"] - bbox["x"]) - rr_inset),
+                            "top": max(0.0, (child["bbox"]["y"] - bbox["y"]) - rr_inset),
+                            "right": max(0.0, ((bbox["x"] + bbox["w"]) - (child["bbox"]["x"] + child["bbox"]["w"])) - rr_inset),
+                            "bottom": max(0.0, ((bbox["y"] + bbox["h"]) - (child["bbox"]["y"] + child["bbox"]["h"])) - rr_inset),
+                        }
+                    _populate_text_frame(shp.text_frame, child, cfg, insets_px=pad, vertical_center=True, preserve_shape_size=True)
                     emitted_shapes += 1
                     continue
 
                 # Case B: Multi-text native card OR glassmorphism card with movable localized panel PNG
                 group_members: list[Any] = []
-                if not baked_panel:
+                has_card_surface = bool(bs.get("fill") or bs.get("gradient") or bs.get("border") or bs.get("shadow"))
+                if not baked_panel and has_card_surface:
                     card_shp = slide.shapes.add_shape(
                         MSO_AUTO_SHAPE_TYPE.ROUNDED_RECTANGLE,
                         Emu(_px_to_emu(bbox["x"])),
@@ -1070,7 +1293,7 @@ def build_pptx(
                 emitted_tables += 1
 
             elif kind == "chart":
-                _emit_chart(slide, el, cfg)
+                _emit_chart(slide, el, cfg, scheme_map=scheme_map)
                 emitted_charts += 1
 
             elif kind == "diagram" and el.get("image_path"):

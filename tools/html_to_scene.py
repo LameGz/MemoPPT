@@ -217,17 +217,27 @@ _EXTRACT_JS = r"""
         if (r.width > 0.5 && r.height > 0.5) rects.push(r);
       }
     }
-    // Group client rects by Y band (tolerance 4px) to count visual lines
-    rects.sort((a, b) => a.top - b.top);
+    // Group client rects into visual lines by vertical overlap (center inside peer's [top, bottom])
+    // so baseline-aligned mixed-size spans (e.g. 40px "8.5" + 17px "个月") stay on line_count === 1.
+    rects.sort((a, b) => ((a.top + a.bottom) / 2) - ((b.top + b.bottom) / 2));
     const bands = [];
     for (const r of rects) {
-      const last = bands[bands.length - 1];
-      if (!last || Math.abs(r.top - last.top) > 4) {
+      const rMid = (r.top + r.bottom) / 2;
+      let matched = null;
+      for (const b of bands) {
+        const bMid = (b.top + b.bottom) / 2;
+        if ((rMid >= b.top && rMid <= b.bottom) || (bMid >= r.top && bMid <= r.bottom) || Math.abs(r.top - b.top) <= 4) {
+          matched = b;
+          break;
+        }
+      }
+      if (!matched) {
         bands.push({ top: r.top, left: r.left, right: r.right, bottom: r.bottom });
       } else {
-        last.left = Math.min(last.left, r.left);
-        last.right = Math.max(last.right, r.right);
-        last.bottom = Math.max(last.bottom, r.bottom);
+        matched.top = Math.min(matched.top, r.top);
+        matched.left = Math.min(matched.left, r.left);
+        matched.right = Math.max(matched.right, r.right);
+        matched.bottom = Math.max(matched.bottom, r.bottom);
       }
     }
     const explicitLines = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
@@ -242,6 +252,167 @@ _EXTRACT_JS = r"""
     };
   }
 
+  function applyTextTransform(str, transform) {
+    if (!str || !transform || transform === 'none') return str;
+    if (transform === 'uppercase') return str.toUpperCase();
+    if (transform === 'lowercase') return str.toLowerCase();
+    if (transform === 'capitalize') return str.replace(/\b([a-z])/g, m => m.toUpperCase());
+    return str;
+  }
+
+  function sameRunStyle(a, b) {
+    return (
+      Math.abs((a.font_size_px || 0) - (b.font_size_px || 0)) < 0.05 &&
+      (a.font_weight || 400) === (b.font_weight || 400) &&
+      Boolean(a.italic) === Boolean(b.italic) &&
+      (a.color || '') === (b.color || '') &&
+      Math.abs((a.alpha ?? 1) - (b.alpha ?? 1)) < 0.005 &&
+      Math.abs((a.letter_spacing_px || 0) - (b.letter_spacing_px || 0)) < 0.05
+    );
+  }
+
+  function extractRunsInfo(el, baseStyle, expectedText) {
+    const rawLines = [[]];
+    function curLine() { return rawLines[rawLines.length - 1]; }
+    function pushNewLine() {
+      if (curLine().length > 0) rawLines.push([]);
+    }
+    function runStyleFromCs(pcs) {
+      const col = parseRgba(pcs.color) || { hex: baseStyle.color, alpha: baseStyle.alpha };
+      const fs = Math.round((parseFloat(pcs.fontSize) || baseStyle.font_size_px) * 100) / 100;
+      const fw = parseInt(pcs.fontWeight, 10) || baseStyle.font_weight;
+      const ls = pcs.letterSpacing === 'normal' ? 0 : (parseFloat(pcs.letterSpacing) || 0);
+      return {
+        font_size_px: fs,
+        font_weight: fw,
+        italic: pcs.fontStyle === 'italic',
+        color: col.hex,
+        alpha: col.alpha,
+        letter_spacing_px: Math.round(ls * 100) / 100,
+      };
+    }
+
+    function walk(node, isRoot) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        const parent = node.parentElement || el;
+        const pcs = getComputedStyle(parent);
+        if (pcs.display === 'none' || pcs.visibility === 'hidden' || parseFloat(pcs.opacity) <= 0.001) return;
+        const txt = node.nodeValue || '';
+        const ws = pcs.whiteSpace || 'normal';
+        const preserveNl = ws === 'pre' || ws === 'pre-wrap' || ws === 'pre-line';
+        const style = runStyleFromCs(pcs);
+        if (preserveNl) {
+          const segs = txt.split(/\r?\n/);
+          segs.forEach((seg, idx) => {
+            if (idx > 0) pushNewLine();
+            const s = ws === 'pre-line' ? seg.replace(/[ \t]+/g, ' ') : seg;
+            const t2 = applyTextTransform(s, pcs.textTransform);
+            if (t2) curLine().push({ text: t2, ...style });
+          });
+        } else {
+          const collapsed = txt.replace(/[\r\n\t ]+/g, ' ');
+          const t2 = applyTextTransform(collapsed, pcs.textTransform);
+          if (t2) curLine().push({ text: t2, ...style });
+        }
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      const tag = node.tagName.toLowerCase();
+      if (['script', 'style', 'noscript', 'template'].includes(tag)) return;
+      if (tag === 'br') {
+        pushNewLine();
+        return;
+      }
+      const cs = getComputedStyle(node);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0.001) return;
+      const isInline = cs.display.startsWith('inline') || cs.display === 'contents';
+      if (!isRoot && !isInline) pushNewLine();
+
+      for (const child of node.childNodes) {
+        walk(child, false);
+      }
+      if (!isRoot && !isInline) pushNewLine();
+    }
+
+    walk(el, true);
+
+    const cleanedLines = [];
+    for (const line of rawLines) {
+      const runs = line.map(r => ({ ...r }));
+      while (runs.length && !runs[0].text.trim()) runs.shift();
+      if (runs.length) runs[0].text = runs[0].text.replace(/^\s+/, '');
+      while (runs.length && !runs[runs.length - 1].text.trim()) runs.pop();
+      if (runs.length) runs[runs.length - 1].text = runs[runs.length - 1].text.replace(/\s+$/, '');
+      const merged = [];
+      for (const r of runs) {
+        if (!r.text) continue;
+        const cleanR = {
+          text: r.text,
+          font_size_px: r.font_size_px,
+          font_weight: r.font_weight,
+          italic: r.italic,
+          color: r.color,
+          alpha: r.alpha,
+          letter_spacing_px: r.letter_spacing_px,
+        };
+        const prev = merged[merged.length - 1];
+        if (prev && sameRunStyle(prev, cleanR)) {
+          prev.text += cleanR.text;
+        } else {
+          merged.push(cleanR);
+        }
+      }
+      if (merged.length) cleanedLines.push(merged);
+    }
+
+    if (!cleanedLines.length) {
+      return { runs_by_line: null, max_font_size_px: baseStyle.font_size_px, min_font_size_px: baseStyle.font_size_px };
+    }
+
+    const normRun = cleanedLines.map(ln => ln.map(r => r.text).join('')).join('').replace(/\s+/g, '');
+    const normExp = (expectedText || '').replace(/\s+/g, '');
+    if (normExp && normRun !== normExp) {
+      return { runs_by_line: null, max_font_size_px: baseStyle.font_size_px, min_font_size_px: baseStyle.font_size_px };
+    }
+
+    let maxFs = 0;
+    let minFs = Infinity;
+    let firstRun = null;
+    let multiStyle = false;
+    let differsFromBase = false;
+    for (const ln of cleanedLines) {
+      for (const r of ln) {
+        if (r.text.trim()) {
+          maxFs = Math.max(maxFs, r.font_size_px);
+          minFs = Math.min(minFs, r.font_size_px);
+        }
+        if (!firstRun) firstRun = r;
+        else if (!sameRunStyle(firstRun, r)) multiStyle = true;
+        if (!sameRunStyle(baseStyle, r)) differsFromBase = true;
+      }
+    }
+    if (!Number.isFinite(minFs)) minFs = baseStyle.font_size_px;
+    if (maxFs <= 0) maxFs = baseStyle.font_size_px;
+
+    return {
+      runs_by_line: (multiStyle || differsFromBase) ? cleanedLines : null,
+      max_font_size_px: Math.round(maxFs * 100) / 100,
+      min_font_size_px: Math.round(minFs * 100) / 100,
+    };
+  }
+
+  function applyRunsToTextEl(el, baseStyle, m) {
+    const rinfo = extractRunsInfo(el, baseStyle, m.text);
+    const ts = { ...baseStyle };
+    if (rinfo.max_font_size_px > 0) {
+      ts.font_size_px = rinfo.max_font_size_px;
+    }
+    if (rinfo.runs_by_line && rinfo.min_font_size_px < ts.font_size_px - 0.05) {
+      ts.min_font_size_px = rinfo.min_font_size_px;
+    }
+    return { ts, runs_by_line: rinfo.runs_by_line };
+  }
+
   function styleForText(el) {
     const cs = getComputedStyle(el);
     const color = parseRgba(cs.color) || { hex: '#FFFFFF', alpha: 1.0 };
@@ -250,6 +421,11 @@ _EXTRACT_JS = r"""
     const ls = cs.letterSpacing === 'normal' ? 0 : (parseFloat(cs.letterSpacing) || 0);
     const lh = cs.lineHeight === 'normal' ? Math.round(fontSizePx * 1.25 * 100) / 100 : (parseFloat(cs.lineHeight) || fontSizePx * 1.25);
     const families = (cs.fontFamily || '').split(',').map(s => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
+    let align = cs.textAlign || 'left';
+    if ((cs.display === 'flex' || cs.display === 'inline-flex') && cs.flexDirection !== 'column') {
+      if (cs.justifyContent === 'center') align = 'center';
+      else if (cs.justifyContent === 'flex-end' || cs.justifyContent === 'end') align = 'right';
+    }
     return {
       font_family: families[0] || 'Microsoft YaHei',
       font_stack: families,
@@ -258,7 +434,7 @@ _EXTRACT_JS = r"""
       italic: cs.fontStyle === 'italic',
       color: color.hex,
       alpha: color.alpha,
-      align: cs.textAlign || 'left',
+      align,
       letter_spacing_px: Math.round(ls * 100) / 100,
       line_height_px: Math.round(lh * 100) / 100,
       padding: {
@@ -270,23 +446,120 @@ _EXTRACT_JS = r"""
     };
   }
 
+  function readBorderSide(cs, side) {
+    const st = cs[`border${side}Style`];
+    if (!st || st === 'none' || st === 'hidden') return null;
+    const w = parseFloat(cs[`border${side}Width`]) || 0;
+    if (w <= 0.05) return null;
+    const c = parseRgba(cs[`border${side}Color`]);
+    if (!c) return null;
+    return { width_px: Math.round(w * 100) / 100, color: c.hex, alpha: c.alpha };
+  }
+
+  function borderSideKey(b) {
+    if (!b) return 'none';
+    return `${Math.round(b.width_px * 2) / 2}|${b.color}|${Math.round(b.alpha * 20) / 20}`;
+  }
+
   function boxStyle(el) {
     const cs = getComputedStyle(el);
     const fill = parseRgba(cs.backgroundColor);
     const grad = parseLinearGradient(cs.backgroundImage);
-    const bw = parseFloat(cs.borderTopWidth) || 0;
-    const bc = bw > 0 ? parseRgba(cs.borderTopColor) : null;
+    const sides = {
+      top: readBorderSide(cs, 'Top'),
+      right: readBorderSide(cs, 'Right'),
+      bottom: readBorderSide(cs, 'Bottom'),
+      left: readBorderSide(cs, 'Left'),
+    };
+    const keys = ['top', 'right', 'bottom', 'left'].map(s => borderSideKey(sides[s]));
+    const allEqual = keys.every(k => k === keys[0]);
+    let border = null;
+    let accentEdges = null;
+    if (allEqual) {
+      border = sides.top;
+    } else {
+      const counts = {};
+      for (const s of ['top', 'right', 'bottom', 'left']) {
+        const k = borderSideKey(sides[s]);
+        if (!counts[k]) counts[k] = { count: 0, sample: sides[s] };
+        counts[k].count += 1;
+      }
+      const ranked = Object.entries(counts).sort((a, b) => {
+        if (b[1].count !== a[1].count) return b[1].count - a[1].count;
+        if (a[0] === 'none') return -1;
+        if (b[0] === 'none') return 1;
+        return (a[1].sample.width_px || 0) - (b[1].sample.width_px || 0);
+      });
+      const majKey = ranked[0][0];
+      border = ranked[0][1].sample;
+      accentEdges = [];
+      for (const s of ['top', 'right', 'bottom', 'left']) {
+        const cur = sides[s];
+        if (!cur) continue;
+        if (borderSideKey(cur) !== majKey) {
+          accentEdges.push({ side: s, ...cur });
+        }
+      }
+      if (!accentEdges.length) accentEdges = null;
+    }
     const br = parseFloat(cs.borderTopLeftRadius) || 0;
     const opacity = parseFloat(cs.opacity);
     const sh = parseBoxShadow(cs.boxShadow);
-    return {
+    const out = {
       fill,
       gradient: grad,
-      border: bc ? { width_px: bw, color: bc.hex, alpha: bc.alpha } : null,
+      border,
       radius_px: Math.round(br * 100) / 100,
       opacity: Number.isFinite(opacity) ? Math.round(opacity * 1000) / 1000 : 1.0,
       shadow: (sh && !sh.inset) ? sh : null,
     };
+    if (accentEdges) out.accent_edges = accentEdges;
+    return out;
+  }
+
+  function makeAccentEdgeShapes(parentName, bbox, bStyle) {
+    const edges = (bStyle && bStyle.accent_edges) || [];
+    if (!edges.length) return [];
+    const r = bStyle.radius_px || 0;
+    const shapes = [];
+    for (const e of edges) {
+      const thick = Math.max(1.0, e.width_px);
+      let eb;
+      if (e.side === 'top') {
+        const inset = r > 2 ? Math.min(r * 0.4, bbox.w * 0.05) : 0;
+        eb = { x: bbox.x + inset, y: bbox.y, w: Math.max(2, bbox.w - 2 * inset), h: thick };
+      } else if (e.side === 'bottom') {
+        const inset = r > 2 ? Math.min(r * 0.4, bbox.w * 0.05) : 0;
+        eb = { x: bbox.x + inset, y: bbox.y + bbox.h - thick, w: Math.max(2, bbox.w - 2 * inset), h: thick };
+      } else if (e.side === 'left') {
+        const inset = r > 2 ? Math.min(r * 0.4, bbox.h * 0.12) : 0;
+        eb = { x: bbox.x, y: bbox.y + inset, w: thick, h: Math.max(2, bbox.h - 2 * inset) };
+      } else {
+        const inset = r > 2 ? Math.min(r * 0.4, bbox.h * 0.12) : 0;
+        eb = { x: bbox.x + bbox.w - thick, y: bbox.y + inset, w: thick, h: Math.max(2, bbox.h - 2 * inset) };
+      }
+      shapes.push({
+        id: `${parentName}/accent-${e.side}`,
+        kind: 'shape',
+        role: 'accent-edge',
+        edge_side: e.side,
+        bbox: {
+          x: Math.round(eb.x * 100) / 100,
+          y: Math.round(eb.y * 100) / 100,
+          w: Math.round(eb.w * 100) / 100,
+          h: Math.round(eb.h * 100) / 100,
+        },
+        box_style: {
+          fill: { hex: e.color, alpha: e.alpha },
+          gradient: null,
+          border: null,
+          radius_px: r > 2 ? Math.min(thick / 2, 2) : 0,
+          opacity: bStyle.opacity ?? 1.0,
+          shadow: null,
+        },
+      });
+    }
+    return shapes;
   }
 
   function inferRole(el, fontSizePx, lineCount, rect) {
@@ -364,11 +637,15 @@ _EXTRACT_JS = r"""
       autoId += 1;
       const name = el.getAttribute('data-ppt-name') || `chart-${autoId}`;
       const p = payload || {};
-      elements.push({
+      const chartBbox = rectObj(r);
+      const chartBoxStyle = boxStyle(el);
+      const chartTs = styleForText(el);
+      const chartAccentShapes = makeAccentEdgeShapes(name, chartBbox, chartBoxStyle);
+      const chartEl = {
         id: name,
         kind: 'chart',
         role: 'chart',
-        bbox: rectObj(r),
+        bbox: chartBbox,
         chart_type: p.type || '',
         title: p.title || '',
         categories: Array.isArray(p.categories) ? p.categories : [],
@@ -376,9 +653,18 @@ _EXTRACT_JS = r"""
         parse_error: parseError,
         style: {
           text_color: (parseRgba(cs.color) || { hex: '#E8EEF5' }).hex,
-          font_family: styleForText(el).font_family,
+          font_family: chartTs.font_family,
         },
-      });
+        padding: chartTs.padding,
+        box_style: chartBoxStyle,
+      };
+      if (chartAccentShapes.length) chartEl.accent_shapes = chartAccentShapes;
+      if (Array.isArray(p.point_colors)) chartEl.point_colors = p.point_colors;
+      if (typeof p.data_labels === 'boolean') chartEl.data_labels = p.data_labels;
+      if (typeof p.gridlines === 'boolean') chartEl.gridlines = p.gridlines;
+      if (typeof p.value_axis === 'boolean') chartEl.value_axis = p.value_axis;
+      if (typeof p.gap_width === 'number') chartEl.gap_width = p.gap_width;
+      elements.push(chartEl);
       tagForBakeHide(el, 'all');
       markConsumed(el);
       continue;
@@ -431,13 +717,18 @@ _EXTRACT_JS = r"""
           const cr = cell.getBoundingClientRect();
           if (rIdx === 0) colWidths.push(Math.round(cr.width * 100) / 100);
           const ccs = getComputedStyle(cell);
-          rowCells.push({
-            text: (cell.innerText || '').trim(),
+          const cellText = (cell.innerText || '').trim();
+          const cellBaseTs = styleForText(cell);
+          const cellRuns = applyRunsToTextEl(cell, cellBaseTs, { text: cellText });
+          const cellObj = {
+            text: cellText,
             is_header: cell.tagName === 'TH',
             fill: parseRgba(ccs.backgroundColor),
             border: parseRgba(ccs.borderBottomColor),
-            text_style: styleForText(cell),
-          });
+            text_style: cellRuns.ts,
+          };
+          if (cellRuns.runs_by_line) cellObj.runs_by_line = cellRuns.runs_by_line;
+          rowCells.push(cellObj);
         });
         if (rowCells.length) rows.push(rowCells);
       });
@@ -547,11 +838,12 @@ _EXTRACT_JS = r"""
           }
           continue;
         }
-        const ts = styleForText(ch);
+        const baseTs = styleForText(ch);
+        const { ts, runs_by_line } = applyRunsToTextEl(ch, baseTs, m);
         const cr = ch.getBoundingClientRect();
         const role = inferRole(ch, ts.font_size_px, m.line_count, cr);
         const cname = ch.getAttribute('data-ppt-name') || `${name}/${role}-${childTexts.length + 1}`;
-        childTexts.push({
+        const childObj = {
           id: cname,
           kind: 'text',
           role,
@@ -561,7 +853,9 @@ _EXTRACT_JS = r"""
           line_count: m.line_count,
           measured_text_w: m.measured_text_w,
           text_style: ts,
-        });
+        };
+        if (runs_by_line) childObj.runs_by_line = runs_by_line;
+        childTexts.push(childObj);
         tagForBakeHide(ch, 'all');
         textSeen.add(ch);
         ch.querySelectorAll('*').forEach(d => textSeen.add(d));
@@ -571,9 +865,10 @@ _EXTRACT_JS = r"""
       if (childTexts.length === 0) {
         const m = measureTextLines(el);
         if (m.text) {
-          const ts = styleForText(el);
+          const baseTs = styleForText(el);
+          const { ts, runs_by_line } = applyRunsToTextEl(el, baseTs, m);
           const role = inferRole(el, ts.font_size_px, m.line_count, r);
-          childTexts.push({
+          const childObj = {
             id: `${name}/text`,
             kind: 'text',
             role,
@@ -583,15 +878,21 @@ _EXTRACT_JS = r"""
             line_count: m.line_count,
             measured_text_w: m.measured_text_w,
             text_style: ts,
-          });
+          };
+          if (runs_by_line) childObj.runs_by_line = runs_by_line;
+          childTexts.push(childObj);
         }
       }
+
+      const cardBbox = rectObj(r);
+      const accentEdgeShapes = makeAccentEdgeShapes(name, cardBbox, bStyle);
+      if (accentEdgeShapes.length) childShapes.push(...accentEdgeShapes);
 
       elements.push({
         id: name,
         kind: 'card',
         role: el.getAttribute('data-ppt-role') || 'card',
-        bbox: rectObj(r),
+        bbox: cardBbox,
         baked_panel: Boolean(bakeReason),
         bake_reason: bakeReason,
         panel_dom_id: bakeReason ? name : null,
@@ -625,38 +926,44 @@ _EXTRACT_JS = r"""
       const name = el.getAttribute('data-ppt-name') || `${directive}-${autoId}`;
       const bStyle = boxStyle(el);
       const m = measureTextLines(el);
+      const elBbox = rectObj(r);
+      const accentEdgeShapes = makeAccentEdgeShapes(name, elBbox, bStyle);
       if (m.text) {
-        const ts = styleForText(el);
+        const baseTs = styleForText(el);
+        const { ts, runs_by_line } = applyRunsToTextEl(el, baseTs, m);
         const role = inferRole(el, ts.font_size_px, m.line_count, r);
+        const childObj = {
+          id: `${name}/text`,
+          kind: 'text',
+          role,
+          bbox: elBbox,
+          text: m.text,
+          lines: m.lines,
+          line_count: m.line_count,
+          measured_text_w: m.measured_text_w,
+          text_style: ts,
+        };
+        if (runs_by_line) childObj.runs_by_line = runs_by_line;
         elements.push({
           id: name,
           kind: 'card',
           role,
-          bbox: rectObj(r),
+          bbox: elBbox,
           baked_panel: false,
           bake_reason: null,
           box_style: bStyle,
-          child_shapes: [],
-          children: [{
-            id: `${name}/text`,
-            kind: 'text',
-            role,
-            bbox: rectObj(r),
-            text: m.text,
-            lines: m.lines,
-            line_count: m.line_count,
-            measured_text_w: m.measured_text_w,
-            text_style: ts,
-          }],
+          child_shapes: accentEdgeShapes,
+          children: [childObj],
         });
       } else {
         elements.push({
           id: name,
           kind: 'shape',
           role: directive,
-          bbox: rectObj(r),
+          bbox: elBbox,
           box_style: bStyle,
         });
+        for (const ae of accentEdgeShapes) elements.push(ae);
       }
       tagForBakeHide(el, 'all');
       markConsumed(el);
@@ -672,52 +979,59 @@ _EXTRACT_JS = r"""
       const m = measureTextLines(el);
       if (m.text) {
         autoId += 1;
-        const ts = styleForText(el);
+        const baseTs = styleForText(el);
+        const { ts, runs_by_line } = applyRunsToTextEl(el, baseTs, m);
         const role = inferRole(el, ts.font_size_px, m.line_count, r);
         const name = el.getAttribute('data-ppt-name') || `${role}-${autoId}`;
+        const leafBbox = rectObj(r);
         const leafBox = !isFullSlideBox ? boxStyle(el) : null;
         const leafBake = leafBox ? hasBakeOnlyVisuals(cs) : null;
-        const hasLeafSurface = Boolean(leafBox && (leafBox.fill || leafBox.gradient || leafBox.border || leafBake));
+        const leafAccentShapes = leafBox ? makeAccentEdgeShapes(name, leafBbox, leafBox) : [];
+        const hasLeafSurface = Boolean(leafBox && (leafBox.fill || leafBox.gradient || leafBox.border || leafBake || leafAccentShapes.length));
 
         if (hasLeafSurface) {
+          const childObj = {
+            id: `${name}/text`,
+            kind: 'text',
+            role,
+            bbox: leafBbox,
+            text: m.text,
+            lines: m.lines,
+            line_count: m.line_count,
+            measured_text_w: m.measured_text_w,
+            text_style: ts,
+          };
+          if (runs_by_line) childObj.runs_by_line = runs_by_line;
           elements.push({
             id: name,
             kind: 'card',
             role,
-            bbox: rectObj(r),
+            bbox: leafBbox,
             baked_panel: Boolean(leafBake),
             bake_reason: leafBake,
             panel_dom_id: leafBake ? name : null,
             box_style: leafBox,
-            child_shapes: [],
-            children: [{
-              id: `${name}/text`,
-              kind: 'text',
-              role,
-              bbox: rectObj(r),
-              text: m.text,
-              lines: m.lines,
-              line_count: m.line_count,
-              measured_text_w: m.measured_text_w,
-              text_style: ts,
-            }],
+            child_shapes: leafAccentShapes,
+            children: [childObj],
           });
           if (leafBake) {
             el.setAttribute('data-ppt-panel-id', name);
           }
           tagForBakeHide(el, leafBake ? 'text-only' : 'all');
         } else {
-          elements.push({
+          const txtObj = {
             id: name,
             kind: 'text',
             role,
-            bbox: rectObj(r),
+            bbox: leafBbox,
             text: m.text,
             lines: m.lines,
             line_count: m.line_count,
             measured_text_w: m.measured_text_w,
             text_style: ts,
-          });
+          };
+          if (runs_by_line) txtObj.runs_by_line = runs_by_line;
+          elements.push(txtObj);
           tagForBakeHide(el, 'all');
         }
         markConsumed(el);
@@ -952,6 +1266,9 @@ def extract_deck(
                     for cs_el in el.get("child_shapes", []):
                         if not cs_el["id"].startswith(f"s{idx:02d}/"):
                             cs_el["id"] = f"s{idx:02d}/{cs_el['id']}"
+                    for ae_el in el.get("accent_shapes", []):
+                        if not ae_el["id"].startswith(f"s{idx:02d}/"):
+                            ae_el["id"] = f"s{idx:02d}/{ae_el['id']}"
 
                 # Validate strict charts & resolve native <img> files + capture diagrams
                 for el in extracted["elements"]:

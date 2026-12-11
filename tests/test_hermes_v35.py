@@ -704,7 +704,6 @@ def test_html_primary_engine_data_fact_injection_visual_critic_and_gate(tmp_path
     <div class="hdr"><h1 style="font-size:30px;" data-ppt-role="title">第三季度营收与良率全面达标</h1></div>
     <div class="chart" data-ppt="chart" data-ppt-name="c1">
       <script type="application/json">{"type":"column","title":"季度营收","categories":["Q3"],"series":[{"name":"营收","values":[{"fact":"F1"}]}]}</script>
-      <div style="font-size:18px;font-weight:700;">季度营收（原生图表）</div>
     </div>
     <div class="side">
       <div class="kpi-card" data-ppt="card" data-ppt-name="k1">

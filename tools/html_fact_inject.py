@@ -95,6 +95,337 @@ def _safe_json_for_script(obj: Any) -> str:
     return json.dumps(obj, ensure_ascii=False).replace("</", "<\\/").replace("<!--", "<\\!--")
 
 
+_CHART_CONTAINER_OPEN_RE = re.compile(
+    r'<(?P<tag>[a-zA-Z][a-zA-Z0-9_-]*)(?P<attrs>[^>]*\bdata-ppt=["\']chart["\'][^>]*)>',
+    re.IGNORECASE,
+)
+_AUTO_SVG_RE = re.compile(
+    r'<svg\b[^>]*\bdata-ppt-auto-chart=["\']1["\'][^>]*>.*?</svg>',
+    re.DOTALL | re.IGNORECASE,
+)
+_HTML_COMMENT_RE = re.compile(r'<!--.*?-->', re.DOTALL)
+_DEFAULT_CHART_COLORS = ("#2563EB", "#0EA5E9", "#10B981", "#F59E0B", "#6366F1", "#64748B")
+
+
+def _fmt_chart_num(val: Any) -> str:
+    try:
+        f = float(val)
+    except (TypeError, ValueError):
+        return str(val)
+    if f.is_integer():
+        return str(int(f))
+    return f"{f:.2f}".rstrip("0").rstrip(".")
+
+
+def _nice_axis_max(max_val: float, pad_top: bool = True) -> float:
+    if max_val <= 0:
+        return 100.0
+    target = max_val * (1.18 if pad_top else 1.05)
+    import math
+    exp = 10.0 ** math.floor(math.log10(target))
+    frac = target / exp
+    if frac <= 1.0:
+        nice = 1.0
+    elif frac <= 1.2:
+        nice = 1.2
+    elif frac <= 1.5:
+        nice = 1.5
+    elif frac <= 2.0:
+        nice = 2.0
+    elif frac <= 2.5:
+        nice = 2.5
+    elif frac <= 3.0:
+        nice = 3.0
+    elif frac <= 4.0:
+        nice = 4.0
+    elif frac <= 5.0:
+        nice = 5.0
+    elif frac <= 6.0:
+        nice = 6.0
+    elif frac <= 8.0:
+        nice = 8.0
+    else:
+        nice = 10.0
+    return nice * exp
+
+
+def _render_chart_preview_svg(obj: dict[str, Any]) -> str:
+    """Render a deterministic inline SVG preview from the exact same chart JSON used by scene_to_pptx."""
+    import math
+
+    ctype = str(obj.get("type") or "column").lower()
+    title = str(obj.get("title") or "").strip()
+    categories = [str(c) for c in (obj.get("categories") or [])]
+    series = [s for s in (obj.get("series") or []) if isinstance(s, dict)]
+    if not categories or not series:
+        return ""
+
+    top_point_colors = obj.get("point_colors") if isinstance(obj.get("point_colors"), list) else None
+    show_labels = bool(obj.get("data_labels", False))
+    show_grid = bool(obj.get("gridlines", True))
+    show_val_axis = bool(obj.get("value_axis", True))
+    gap_width = int(obj["gap_width"]) if isinstance(obj.get("gap_width"), (int, float)) else 150
+
+    W, H = 460.0, 250.0
+    parts: list[str] = [
+        f'<svg data-ppt-auto-chart="1" viewBox="0 0 {int(W)} {int(H)}" width="100%" height="100%" '
+        f'style="display:block;flex:1;min-height:0;" xmlns="http://www.w3.org/2000/svg">'
+    ]
+    if title:
+        parts.append(
+            f'<text x="{W / 2:.1f}" y="22" text-anchor="middle" font-size="14" font-weight="700" '
+            f'fill="currentColor">{html.escape(title)}</text>'
+        )
+
+    all_vals: list[float] = []
+    for s in series:
+        for v in s.get("values") or []:
+            try:
+                all_vals.append(float(v))
+            except (TypeError, ValueError):
+                all_vals.append(0.0)
+    max_val = max(all_vals) if all_vals else 100.0
+    y_max = _nice_axis_max(max_val, pad_top=show_labels or show_val_axis)
+    has_legend = len(series) > 1
+
+    def _color_for(s_idx: int, pt_idx: int) -> str:
+        s = series[s_idx]
+        s_pts = s.get("point_colors") if isinstance(s.get("point_colors"), list) else None
+        if s_pts and pt_idx < len(s_pts) and s_pts[pt_idx]:
+            return str(s_pts[pt_idx])
+        if s_idx == 0 and top_point_colors and pt_idx < len(top_point_colors) and top_point_colors[pt_idx]:
+            return str(top_point_colors[pt_idx])
+        if s.get("color"):
+            return str(s["color"])
+        if ctype in ("pie", "doughnut"):
+            return _DEFAULT_CHART_COLORS[pt_idx % len(_DEFAULT_CHART_COLORS)]
+        return _DEFAULT_CHART_COLORS[s_idx % len(_DEFAULT_CHART_COLORS)]
+
+    if ctype in ("pie", "doughnut"):
+        vals = [max(0.0, float(v)) for v in (series[0].get("values") or [])]
+        total = sum(vals) or 1.0
+        cx, cy = W * 0.42, (H + (24.0 if title else 0.0)) / 2.0
+        r_out = min(W * 0.28, (H - (44.0 if title else 20.0)) * 0.44)
+        r_in = r_out * 0.52 if ctype == "doughnut" else 0.0
+        ang = -math.pi / 2.0
+        for idx, v in enumerate(vals):
+            sweep = (v / total) * 2.0 * math.pi
+            a1, a2 = ang, ang + sweep
+            ang = a2
+            large = 1 if sweep > math.pi else 0
+            x1, y1 = cx + r_out * math.cos(a1), cy + r_out * math.sin(a1)
+            x2, y2 = cx + r_out * math.cos(a2), cy + r_out * math.sin(a2)
+            col = _color_for(0, idx)
+            if r_in > 0:
+                ix1, iy1 = cx + r_in * math.cos(a2), cy + r_in * math.sin(a2)
+                ix2, iy2 = cx + r_in * math.cos(a1), cy + r_in * math.sin(a1)
+                d = (
+                    f"M {x1:.1f} {y1:.1f} A {r_out:.1f} {r_out:.1f} 0 {large} 1 {x2:.1f} {y2:.1f} "
+                    f"L {ix1:.1f} {iy1:.1f} A {r_in:.1f} {r_in:.1f} 0 {large} 0 {ix2:.1f} {iy2:.1f} Z"
+                )
+            else:
+                d = f"M {cx:.1f} {cy:.1f} L {x1:.1f} {y1:.1f} A {r_out:.1f} {r_out:.1f} 0 {large} 1 {x2:.1f} {y2:.1f} Z"
+            parts.append(f'<path d="{d}" fill="{html.escape(col)}" />')
+        # Category legend on right
+        ly = 56.0 if title else 36.0
+        for idx, cat in enumerate(categories):
+            col = _color_for(0, idx)
+            val_str = f" ({_fmt_chart_num(vals[idx])})" if show_labels and idx < len(vals) else ""
+            parts.append(f'<rect x="{W * 0.72:.1f}" y="{ly + idx * 22:.1f}" width="10" height="10" rx="2" fill="{html.escape(col)}" />')
+            parts.append(
+                f'<text x="{W * 0.72 + 16:.1f}" y="{ly + idx * 22 + 9:.1f}" font-size="11" fill="currentColor">'
+                f'{html.escape(cat + val_str)}</text>'
+            )
+        parts.append("</svg>")
+        return "".join(parts)
+
+    plot_l = 42.0 if show_val_axis else 18.0
+    plot_r = W - 18.0
+    plot_t = 44.0 if title else 22.0
+    plot_b = H - (44.0 if has_legend else 28.0)
+    plot_w = max(40.0, plot_r - plot_l)
+    plot_h = max(40.0, plot_b - plot_t)
+
+    if ctype == "bar":
+        # Horizontal bar chart
+        bar_l = 76.0
+        bar_w_max = max(40.0, plot_r - bar_l)
+        n_cats = len(categories)
+        n_ser = len(series)
+        slot_h = plot_h / max(1, n_cats)
+        gap_frac = max(0.0, gap_width / 100.0)
+        bar_h = slot_h / max(1.0, n_ser + gap_frac)
+        cluster_h = bar_h * n_ser
+        if show_grid:
+            for ti in range(5):
+                gx = bar_l + bar_w_max * (ti / 4.0)
+                parts.append(f'<line x1="{gx:.1f}" y1="{plot_t:.1f}" x2="{gx:.1f}" y2="{plot_b:.1f}" stroke="currentColor" stroke-opacity="0.18" stroke-width="1" />')
+                if show_val_axis:
+                    parts.append(f'<text x="{gx:.1f}" y="{plot_b + 14:.1f}" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.7">{_fmt_chart_num(y_max * ti / 4.0)}</text>')
+        parts.append(f'<line x1="{bar_l:.1f}" y1="{plot_t:.1f}" x2="{bar_l:.1f}" y2="{plot_b:.1f}" stroke="currentColor" stroke-opacity="0.35" stroke-width="1" />')
+        for c_idx, cat in enumerate(categories):
+            cy_top = plot_t + c_idx * slot_h + (slot_h - cluster_h) / 2.0
+            parts.append(
+                f'<text x="{bar_l - 8:.1f}" y="{plot_t + (c_idx + 0.5) * slot_h + 4:.1f}" text-anchor="end" font-size="11" fill="currentColor">{html.escape(cat)}</text>'
+            )
+            for s_idx, ser in enumerate(series):
+                vals = ser.get("values") or []
+                v = float(vals[c_idx]) if c_idx < len(vals) else 0.0
+                bw = max(1.0, (max(0.0, v) / y_max) * bar_w_max)
+                by = cy_top + s_idx * bar_h
+                col = _color_for(s_idx, c_idx)
+                parts.append(f'<rect x="{bar_l:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{max(2.0, bar_h - 1):.1f}" fill="{html.escape(col)}" />')
+                if show_labels:
+                    parts.append(
+                        f'<text x="{bar_l + bw + 5:.1f}" y="{by + bar_h * 0.65:.1f}" font-size="11" font-weight="700" fill="currentColor">{_fmt_chart_num(v)}</text>'
+                    )
+    else:
+        # Column / Line / Area
+        n_ticks = 5
+        for ti in range(n_ticks):
+            frac = ti / (n_ticks - 1)
+            gy = plot_b - frac * plot_h
+            if show_grid and ti > 0:
+                parts.append(
+                    f'<line x1="{plot_l:.1f}" y1="{gy:.1f}" x2="{plot_r:.1f}" y2="{gy:.1f}" '
+                    f'stroke="currentColor" stroke-opacity="0.18" stroke-width="1" />'
+                )
+            if show_val_axis:
+                parts.append(
+                    f'<text x="{plot_l - 6:.1f}" y="{gy + 3.5:.1f}" text-anchor="end" font-size="10" '
+                    f'fill="currentColor" opacity="0.75">{_fmt_chart_num(y_max * frac)}</text>'
+                )
+        # Category axis baseline
+        parts.append(
+            f'<line x1="{plot_l:.1f}" y1="{plot_b:.1f}" x2="{plot_r:.1f}" y2="{plot_b:.1f}" '
+            f'stroke="currentColor" stroke-opacity="0.35" stroke-width="1" />'
+        )
+        n_cats = len(categories)
+        n_ser = len(series)
+        slot_w = plot_w / max(1, n_cats)
+
+        if ctype in ("line", "area"):
+            for s_idx, ser in enumerate(series):
+                vals = ser.get("values") or []
+                col = _color_for(s_idx, 0)
+                pts: list[tuple[float, float, float]] = []
+                for c_idx in range(n_cats):
+                    v = float(vals[c_idx]) if c_idx < len(vals) else 0.0
+                    px = plot_l + (c_idx + 0.5) * slot_w
+                    py = plot_b - (max(0.0, v) / y_max) * plot_h
+                    pts.append((px, py, v))
+                poly = " ".join(f"{x:.1f},{y:.1f}" for x, y, _ in pts)
+                if ctype == "area" and pts:
+                    area_pts = f"{pts[0][0]:.1f},{plot_b:.1f} " + poly + f" {pts[-1][0]:.1f},{plot_b:.1f}"
+                    parts.append(f'<polygon points="{area_pts}" fill="{html.escape(col)}" fill-opacity="0.22" />')
+                parts.append(f'<polyline points="{poly}" fill="none" stroke="{html.escape(col)}" stroke-width="2.4" />')
+                for px, py, v in pts:
+                    parts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="3.5" fill="{html.escape(col)}" />')
+                    if show_labels:
+                        parts.append(
+                            f'<text x="{px:.1f}" y="{py - 7:.1f}" text-anchor="middle" font-size="11" font-weight="700" fill="currentColor">{_fmt_chart_num(v)}</text>'
+                        )
+        else:
+            # Column chart: exact OOXML gapWidth math -> slot_w = n_ser * bar_w + (gap_width/100) * bar_w
+            gap_frac = max(0.0, gap_width / 100.0)
+            bar_w = slot_w / max(1.0, n_ser + gap_frac)
+            cluster_w = bar_w * n_ser
+            for c_idx in range(n_cats):
+                cx_left = plot_l + c_idx * slot_w + (slot_w - cluster_w) / 2.0
+                for s_idx, ser in enumerate(series):
+                    vals = ser.get("values") or []
+                    v = float(vals[c_idx]) if c_idx < len(vals) else 0.0
+                    bh = max(1.0, (max(0.0, v) / y_max) * plot_h)
+                    bx = cx_left + s_idx * bar_w
+                    by = plot_b - bh
+                    col = _color_for(s_idx, c_idx)
+                    parts.append(
+                        f'<rect x="{bx:.1f}" y="{by:.1f}" width="{max(2.0, bar_w):.1f}" height="{bh:.1f}" '
+                        f'fill="{html.escape(col)}" />'
+                    )
+                    if show_labels:
+                        parts.append(
+                            f'<text x="{bx + bar_w / 2.0:.1f}" y="{max(plot_t - 4.0, by - 6.0):.1f}" '
+                            f'text-anchor="middle" font-size="11" font-weight="700" fill="currentColor">{_fmt_chart_num(v)}</text>'
+                        )
+
+        # Category axis labels
+        for c_idx, cat in enumerate(categories):
+            lx = plot_l + (c_idx + 0.5) * slot_w
+            parts.append(
+                f'<text x="{lx:.1f}" y="{plot_b + 16:.1f}" text-anchor="middle" font-size="11" fill="currentColor">{html.escape(cat)}</text>'
+            )
+
+    if has_legend:
+        lx = plot_l
+        ly = H - 12.0
+        for s_idx, ser in enumerate(series):
+            col = _color_for(s_idx, 0)
+            sname = str(ser.get("name") or f"S{s_idx + 1}")
+            parts.append(f'<rect x="{lx:.1f}" y="{ly - 9:.1f}" width="10" height="10" rx="2" fill="{html.escape(col)}" />')
+            parts.append(f'<text x="{lx + 14:.1f}" y="{ly:.1f}" font-size="10" fill="currentColor">{html.escape(sname)}</text>')
+            lx += 24.0 + len(sname) * 9.0
+
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def _find_balanced_element_end(text: str, tag: str, content_start: int) -> int:
+    """Return index right after the matching </tag> starting from content_start, or -1."""
+    tok_re = re.compile(rf'<(/?){re.escape(tag)}\b[^>]*?(/?)>', re.IGNORECASE)
+    depth = 1
+    for m in tok_re.finditer(text, content_start):
+        is_close = bool(m.group(1))
+        is_self = bool(m.group(2))
+        if is_self:
+            continue
+        if is_close:
+            depth -= 1
+            if depth == 0:
+                return m.end()
+        else:
+            depth += 1
+    return -1
+
+
+def _resolve_chart_json_obj(
+    obj: Any,
+    hf_name: str,
+    facts: dict[str, Any],
+    facts_supplied: bool,
+    used_fact_numbers: set[str],
+    errors: list[str],
+) -> tuple[Any, bool]:
+    """Resolve {'fact': 'Fxx'} inside chart JSON; returns (obj, resolved_flag)."""
+    if not (isinstance(obj, dict) and isinstance(obj.get("series"), list)):
+        return obj, False
+    for s_idx, ser in enumerate(obj["series"]):
+        if not isinstance(ser, dict) or not isinstance(ser.get("values"), list):
+            continue
+        new_vals: list[Any] = []
+        for v in ser["values"]:
+            if isinstance(v, dict) and "fact" in v:
+                fid = str(v["fact"])
+                if fid not in facts:
+                    errors.append(f"{hf_name}: chart series[{s_idx}] unknown fact {fid!r}")
+                    continue
+                _format_fact(fid, facts[fid], "display", used_fact_numbers)
+                rec = facts[fid]
+                raw_num = rec.get("value") if isinstance(rec, dict) else rec
+                try:
+                    new_vals.append(float(str(raw_num).strip().replace(",", "").rstrip("%％")))
+                except (TypeError, ValueError):
+                    errors.append(f"{hf_name}: chart fact {fid!r} has non-numeric value {raw_num!r}")
+            else:
+                if facts_supplied:
+                    errors.append(
+                        f"{hf_name}: chart series[{s_idx}] literal value {v!r} forbidden when --facts active; use {{\"fact\": \"Fxx\"}}"
+                    )
+                new_vals.append(v)
+        ser["values"] = new_vals
+    return obj, True
+
+
 def inject_html_dir(
     html_dir: str | Path,
     out_dir: str | Path,
@@ -132,6 +463,7 @@ def inject_html_dir(
         (out_html_dir / "tokens.css").write_text((src_root / "tokens.css").read_text(encoding="utf-8"), encoding="utf-8")
 
     errors: list[str] = []
+    warnings: list[dict[str, Any]] = []
     used_fact_numbers: set[str] = set()
     facts_injected = 0
     charts_resolved = 0
@@ -157,44 +489,89 @@ def inject_html_dir(
 
         text = _DATA_FACT_TAG_RE.sub(_repl_fact, text)
 
-        # 2. Resolve {"fact": "Fxx"} inside native chart JSON scripts
-        def _repl_chart(m: re.Match[str]) -> str:
-            nonlocal charts_resolved
-            raw_body = m.group(2).strip()
+        # 2. Resolve [data-ppt="chart"] containers: resolve {"fact": "Fxx"} + guard manual previews + emit deterministic SVG preview
+        chart_spans: list[tuple[int, int, str]] = []
+        pos = 0
+        while True:
+            cm = _CHART_CONTAINER_OPEN_RE.search(text, pos)
+            if not cm:
+                break
+            tag = cm.group("tag")
+            end_idx = _find_balanced_element_end(text, tag, cm.end())
+            if end_idx == -1:
+                pos = cm.end()
+                continue
+            close_tag_len = len(f"</{tag}>")
+            inner = text[cm.end() : end_idx - close_tag_len]
+            sm = _CHART_SCRIPT_RE.search(inner)
+            if sm is None:
+                pos = end_idx
+                continue
+
+            # Detect hand-authored preview nodes inside [data-ppt="chart"]
+            rem = inner[: sm.start()] + inner[sm.end() :]
+            rem = _HTML_COMMENT_RE.sub("", rem)
+            rem = _AUTO_SVG_RE.sub("", rem)
+            rem_stripped = rem.strip()
+            if rem_stripped:
+                if facts_supplied:
+                    errors.append(
+                        f"{hf.name}: chart container contains hand-authored preview markup while --facts is active; remove manual preview nodes and rely on auto-generated SVG preview"
+                    )
+                else:
+                    warnings.append({
+                        "code": "chart_manual_preview_replaced",
+                        "file": hf.name,
+                        "reason": "replaced hand-authored chart preview children with deterministic SVG generated from chart JSON",
+                    })
+
+            raw_body = sm.group(2).strip()
             try:
                 obj = json.loads(raw_body)
             except Exception as exc:
                 errors.append(f"{hf.name}: invalid chart JSON script: {exc}")
-                return m.group(0)
-            if isinstance(obj, dict) and isinstance(obj.get("series"), list):
-                for s_idx, ser in enumerate(obj["series"]):
-                    if not isinstance(ser, dict) or not isinstance(ser.get("values"), list):
-                        continue
-                    new_vals: list[Any] = []
-                    for v in ser["values"]:
-                        if isinstance(v, dict) and "fact" in v:
-                            fid = str(v["fact"])
-                            if fid not in facts:
-                                errors.append(f"{hf.name}: chart series[{s_idx}] unknown fact {fid!r}")
-                                continue
-                            _format_fact(fid, facts[fid], "display", used_fact_numbers)
-                            rec = facts[fid]
-                            raw_num = rec.get("value") if isinstance(rec, dict) else rec
-                            try:
-                                new_vals.append(float(str(raw_num).strip().replace(",", "").rstrip("%％")))
-                            except (TypeError, ValueError):
-                                errors.append(f"{hf.name}: chart fact {fid!r} has non-numeric value {raw_num!r}")
-                        else:
-                            if facts_supplied:
-                                errors.append(
-                                    f"{hf.name}: chart series[{s_idx}] literal value {v!r} forbidden when --facts active; use {{\"fact\": \"Fxx\"}}"
-                                )
-                            new_vals.append(v)
-                    ser["values"] = new_vals
-                charts_resolved += 1
-            return f"{m.group(1)}{_safe_json_for_script(obj)}{m.group(3)}"
+                pos = end_idx
+                continue
 
-        text = _CHART_SCRIPT_RE.sub(_repl_chart, text)
+            obj, resolved = _resolve_chart_json_obj(
+                obj, hf.name, facts, facts_supplied, used_fact_numbers, errors
+            )
+            if resolved:
+                charts_resolved += 1
+
+            script_out = f"{sm.group(1)}{_safe_json_for_script(obj)}{sm.group(3)}"
+            svg_preview = _render_chart_preview_svg(obj) if isinstance(obj, dict) else ""
+            new_elem = f"{text[cm.start() : cm.end()]}\n{script_out}\n{svg_preview}\n</{tag}>"
+            chart_spans.append((cm.start(), end_idx, new_elem))
+            pos = end_idx
+
+        if chart_spans:
+            chunks: list[str] = []
+            last = 0
+            for s_i, e_i, rep_str in chart_spans:
+                chunks.append(text[last:s_i])
+                chunks.append(rep_str)
+                last = e_i
+            chunks.append(text[last:])
+            text = "".join(chunks)
+        else:
+            # Fallback for bare <script type="application/json"> outside a data-ppt="chart" container
+            def _repl_chart(m: re.Match[str]) -> str:
+                nonlocal charts_resolved
+                raw_body = m.group(2).strip()
+                try:
+                    obj = json.loads(raw_body)
+                except Exception as exc:
+                    errors.append(f"{hf.name}: invalid chart JSON script: {exc}")
+                    return m.group(0)
+                obj, resolved = _resolve_chart_json_obj(
+                    obj, hf.name, facts, facts_supplied, used_fact_numbers, errors
+                )
+                if resolved:
+                    charts_resolved += 1
+                return f"{m.group(1)}{_safe_json_for_script(obj)}{m.group(3)}"
+
+            text = _CHART_SCRIPT_RE.sub(_repl_chart, text)
 
         # 3. Bind verified asset slots <img data-asset-slot="p03" ...>
         if resolved_assets:
@@ -243,6 +620,7 @@ def inject_html_dir(
         "html_fact_inject",
         status,
         problems=errors,
+        warnings=warnings,
         metrics={
             "slides_processed": len(files),
             "html_dir": str(out_html_dir),

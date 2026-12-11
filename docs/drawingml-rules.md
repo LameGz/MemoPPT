@@ -43,3 +43,5 @@ These rules govern `tools/scene_to_pptx.py` and are verified by `tools/pptx_pack
 - Encode as **JPEG quality 88, `subsampling=0` (4:4:4)** — typically 50–350 KB per unique atmosphere instead of 1.5–2.0 MB PNGs.
 - Deduplicate backgrounds by SHA-256 so slides sharing an atmosphere reuse one image part.
 - Guard budgets: warn on any media part `> 600 KB`, fail if total deck media exceeds `--max-media-mb` (default `25 MB`).
+
+When runs_by_line is present, emit each line as one paragraph and each styled span as a separate DrawingML run. Table cell margins belong to a:tcPr. Asymmetric card borders use the common line style plus grouped accent-edge rectangles.

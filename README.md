@@ -74,19 +74,19 @@ workspace/
 
 ## 实测效果
 
-下面三页是同一套管线直接跑出来的 1:1 真实样片（可下载打开直接编辑：[`html_primary_3slides_b2.pptx`](samples/v35_showcase/html_primary/html_primary_3slides_b2.pptx)，共 3 页 792.6 KB，原生可编辑文字占比 100%）：
+下面三页是同一套管线直接跑出来的 1:1 真实样片（可下载打开直接编辑：[`html_primary_3slides_b2.pptx`](samples/v35_showcase/html_primary/html_primary_3slides_b2.pptx)，共 3 页 599.0 KB，原生可编辑文字占比 100%）：
 
 | 高管经营复盘（KPI 缎带 + 原生明细表 + 决议栏） |
 | --- |
-| ![高管经营复盘 1:1 样片](samples/v35_showcase/html_primary/slide_01_exec_1x1.png) |
+| ![高管经营复盘 1:1 样片](samples/v35_showcase/html_primary/slide_01_powerpoint.png)<br>Microsoft PowerPoint 真机渲染 · 全局 SSIM 0.8968 |
 
 | 硬核科技 BP（HTML 可编辑节点 + 无字 SVG 箭线 + 实拍图） |
 | --- |
-| ![科技 BP 混合架构图 1:1 样片](samples/v35_showcase/html_primary/slide_02_bp_hybrid_1x1.png) |
+| ![科技 BP 混合架构图 1:1 样片](samples/v35_showcase/html_primary/slide_02_powerpoint.png)<br>Microsoft PowerPoint 真机渲染 · 全局 SSIM 0.9046 |
 
 | 咨询战略与执行页（原生柱状图 + 锚点结论 + 开放式清单） |
 | --- |
-| ![咨询战略与执行页 1:1 样片](samples/v35_showcase/html_primary/slide_03_consulting_1x1.png) |
+| ![咨询战略与执行页 1:1 样片](samples/v35_showcase/html_primary/slide_03_powerpoint.png)<br>Microsoft PowerPoint 真机渲染 · 全局 SSIM 0.9116 |
 
 当图库里有多张候选图拿不准时，会自动拼出这样一张中文选图联系表（选 `#1..#N` 直接绑定，选 `#0` 全部拒绝）：
 
@@ -153,6 +153,7 @@ python tools/hermes_ppt.py build --engine html \
   --db lib/library.sqlite --events lib/events.jsonl \
   --facts facts.json --base-pptx corp_template.pptx \
   -o out/q3.pptx --allow-render-skip
+# 本机没有 PowerPoint 且跳过渲染时，退出码 4 表示未经 PowerPoint 真机渲染验证。
 
 # 6. 老板改完定稿后复盘（好页自动存模板库、换掉的图自动降权）
 python tools/hermes_ppt.py mark-final \

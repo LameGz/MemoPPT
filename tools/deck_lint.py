@@ -352,6 +352,18 @@ def lint_scene(
                     "actual_pt": round(pt, 2),
                     "min_pt": floor,
                 })
+            if ts.get("min_font_size_px") is not None:
+                min_run_pt = float(ts["min_font_size_px"]) * PX_TO_PT
+                run_floor = min(floor, min_pt.get("label", 9.0))
+                if min_run_pt < run_floor - 0.05:
+                    warnings.append({
+                        "code": "run_font_below_min",
+                        "page": page,
+                        "element": tb["id"],
+                        "role": role,
+                        "min_run_pt": round(min_run_pt, 2),
+                        "min_pt": run_floor,
+                    })
 
             if (ts.get("align") or "").lower() == "justify":
                 problems.append({

@@ -1,15 +1,35 @@
 {
   "pptx": "samples/v35_showcase/html_primary/html_primary_3slides_b2.pptx",
-  "size_kb": 792.6,
-  "status": "passed_unverified",
+  "size_kb": 599.0,
+  "status": "passed",
+  "renderer": "powerpoint_com",
+  "visual_verified": true,
   "engine": "html",
   "visual_critic_passed": true,
   "avg_active_ratio": 0.951,
   "native_char_ratio": 1.0,
   "rasterized_diagram_chars": 0,
+  "avg_global_ssim": 0.9043,
+  "slides_ssim": [
+    {
+      "page": 1,
+      "global_ssim": 0.8968,
+      "min_text_bbox_ssim": 0.326
+    },
+    {
+      "page": 2,
+      "global_ssim": 0.9046,
+      "min_text_bbox_ssim": 0.3192
+    },
+    {
+      "page": 3,
+      "global_ssim": 0.9116,
+      "min_text_bbox_ssim": 0.403
+    }
+  ],
   "slides_1x1": [
-    "samples/v35_showcase/html_primary/slide_01_exec_1x1.png",
-    "samples/v35_showcase/html_primary/slide_02_bp_hybrid_1x1.png",
-    "samples/v35_showcase/html_primary/slide_03_consulting_1x1.png"
+    "samples/v35_showcase/html_primary/slide_01_powerpoint.png",
+    "samples/v35_showcase/html_primary/slide_02_powerpoint.png",
+    "samples/v35_showcase/html_primary/slide_03_powerpoint.png"
   ]
 }

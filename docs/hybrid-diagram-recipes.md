@@ -67,3 +67,5 @@ Putting `<text>` inside `<svg>` rasterizes labels into PNGs. Instead, split ever
 3. **Group with surface tint and spacing, not endless borders** — Keep distinct bordered boxes `<= 4–6` per slide; use subtle background bands and hairline rules instead of putting every bullet in its own box.
 4. **Keep badges/tags close to their headings** — Never use `justify-content: space-between` across a 700px row that detaches a tiny tag `> 280px` from its title.
 5. **Inspect at full `1280×720` (1:1)** — Never judge typography, line wraps, or box harmony from a shrunken thumbnail collage.
+
+Supply only the JSON script inside the chart container. Fact injection generates the SVG preview from the resolved series. Configure point_colors, data_labels, gridlines, value_axis and gap_width in that same object. Hand-authored preview nodes cause fact-locked builds to fail.

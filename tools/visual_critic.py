@@ -210,6 +210,7 @@ _DOM_CRITIC_JS = r"""
   for (const v of document.querySelectorAll('img, svg, table, [data-ppt="chart"], [data-ppt="diagram"]')) {
     if (!isVisible(v)) continue;
     if (v.closest('svg') && v.tagName.toLowerCase() !== 'svg') continue;
+    if (v.closest('[data-ppt="chart"]') && v.getAttribute('data-ppt') !== 'chart') continue;
     const vr = v.getBoundingClientRect();
     // Skip tiny icons (< 48px)
     if (vr.width < 48 || vr.height < 48) continue;
