@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/banner.png" alt="agent-ppt：跑在 Hermes 上的自学习 PPT 助手，学别人的好 PPT、用你自己的图和知识库，出能直接改的原生 PPTX" width="100%">
+  <img src="docs/assets/banner.png" alt="MemoPPT：跑在 Hermes 上长了记性的自学习 PPT 助手，学别人的好 PPT、用你自己的图和知识库，出能直接改的原生 PPTX" width="100%">
 </p>
 
 <p align="center">
@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <b>一个跑在 Hermes 上的自学习 PPT 助手套件。</b><br>
+  <b>MemoPPT —— 一个跑在 Hermes 上、长了记性的自学习 PPT 助手。</b><br>
   给它看你喜欢的好 PPT、你本地的图片和你的业务资料，它帮你出能直接改的 PPT；<br>
   每次你改完定稿，它会把好版式存进自己的模板库，下次越做越顺手。
 </p>
@@ -29,7 +29,7 @@
 
 大部分 AI 做 PPT 的工具都是一次性的：给一段话、吐一份稿子，下次再做还是从零开始——记不住老板上次删了什么、套不上公司自己的母版，还容易把数字编错、把不相关的图贴上去，或者整页压成图片没法改。
 
-**`agent-ppt`** 换了一种做法：它以 **Hermes 的自学习能力**为底座，把“做 PPT”变成一个能攒家底的闭环。你可以先拿别人的好 PPT 或公司母版让它学，把本地实拍图和 PDF 原图建进可复用图库，业务资料继续放在你原有的知识库里；每次定稿后，没怎么大改的好页面会自动存成你自己的模板，被换掉的图会自动降权，改动的偏好也会记下来。
+**`MemoPPT`** 换了一种做法：它以 **Hermes 的自学习能力**为底座，把“做 PPT”变成一个能攒家底的闭环。你可以先拿别人的好 PPT 或公司母版让它学，把本地实拍图和 PDF 原图建进可复用图库，业务资料继续放在你原有的知识库里；每次定稿后，没怎么大改的好页面会自动存成你自己的模板，被换掉的图会自动降权，改动的偏好也会记下来。
 
 ## 说在前面
 
@@ -41,7 +41,7 @@
 ## 它是怎么工作的
 
 <p align="center">
-  <img src="docs/assets/architecture.png" alt="agent-ppt 整体架构：模板库、图片库、外部知识库、Hermes 自学习调度中枢与混合画图法" width="100%">
+  <img src="docs/assets/architecture.png" alt="MemoPPT 整体架构：模板库、图片库、外部知识库、Hermes 自学习调度中枢与混合画图法" width="100%">
 </p>
 
 整套方案围绕 **Hermes 自学习闭环**，拆成了四块最实在的事情：
@@ -117,7 +117,7 @@ workspace/
 把仓库（或 Release 里的 Hermes 安装 zip）丢给你的 Hermes，发这段话即可：
 
 ```text
-请帮我安装并配置这个目录里的 agent-to-ppt-kit 技能：
+请帮我安装并配置这个目录里的 MemoPPT 技能：
 1. 阅读 SKILL.md，安装 requirements.txt 依赖和 playwright chromium；
 2. 帮我初始化 lib/library.sqlite，并问我本地图片文件夹路径、历史好 PPT 路径（可选）和公司母版 .pptx（可选）；
 3. 以后我让你做 PPT 时，先从我的知识库整理 facts.json，再按 prepare -> resolve -> build 的顺序走完，等我改完定稿后跑一次 mark-final --save-templates 存进我的模板库。

@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "agent-to-ppt-kit"
+name = "memoppt"
 version = "3.6.0"
-description = "Hermes-native HTML-to-PPTX pipeline with reference PPT dissection, grounded asset/PDF discovery, native DrawingML emission, and honest quality gates."
+description = "MemoPPT: Hermes-scheduled self-learning HTML+SVG-to-PPTX kit with PDF/PPTX reference dissection, grounded asset reuse, self-growing templates, and honest quality gates."
 readme = "SKILL.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"

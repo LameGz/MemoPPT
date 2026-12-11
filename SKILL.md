@@ -1,11 +1,11 @@
 ---
-name: agent-to-ppt-kit
-description: Use when a Hermes agent must learn from reference PPTX decks, discover and reuse grounded local images or PDF figures, and compile HTML slide designs into editable native DrawingML PPTX decks with honest, deterministic quality gates.
+name: memoppt
+description: MemoPPT — Use when a Hermes agent must learn from reference PPTX/PDF decks, discover and reuse grounded local images or PDF figures, grow a reusable HTML+SVG template library, and compile slide designs into editable native DrawingML PPTX decks with honest, deterministic quality gates.
 version: 3.6.0
 license: MIT
 ---
 
-# Agent-to-PPT Kit v3.6 (Hermes-Scheduled Self-Learning HTML+SVG Architecture)
+# MemoPPT v3.6 (Hermes-Scheduled Self-Learning HTML+SVG Architecture)
 
 Single-source HTML-to-PPTX pipeline (`HTML+SVG → scene.json → PPTX`) with unified canonical taxonomy (`taxonomy.json`), WAL SQLite library (`library.sqlite` + `events.jsonl`) housing both trusted local photos and a **self-growing reusable HTML+SVG template store (`template_store.py`)**, falsifiable ruling ledger (`judgments.jsonl` with `retire`), visual density/harmony critic (`visual_critic.py`), boss-diff learning (`deck_diff.py`), and a 4-command Hermes-scheduled closed loop (`hermes_ppt.py`). External factual knowledge stays in Hermes's own knowledge base and enters cleanly via `facts.json`.
 
