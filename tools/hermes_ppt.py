@@ -870,6 +870,10 @@ def main() -> None:
 
     p_p.add_argument("--pages")
     outline_plan.args_for(sub.add_parser("plan"))
+    sync = sub.add_parser("plan-sync")
+    for key in ("project","draft","edited","outline"):
+        sync.add_argument("--"+key, required=True)
+    sync.add_argument("--apply",action="store_true")
     approve = sub.add_parser("approve-plan")
     outline_plan.args_for(approve)
     approve.add_argument("--by", choices=["user","waived"], required=True)
@@ -925,6 +929,9 @@ def main() -> None:
             report = cmd_prepare(args.project, args.genre, args.db, args.judgments, args.facts, args.theme, args.base_pptx, args.style, args.pages)
         elif args.cmd == "plan":
             report = outline_plan.run(args.project, args.outline, args.facts, args.pages, args.allow_gaps)
+        elif args.cmd == "plan-sync":
+            from plan_sync import update
+            report = update(args.project,args.draft,args.edited,args.outline,args.apply)
         elif args.cmd == "approve-plan":
             report = cmd_approve(args.project,args.outline,args.facts,args.by,args.allow_gaps,args.events,args.pages)
         elif args.cmd == "draft":

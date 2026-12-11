@@ -115,3 +115,30 @@ def test_outline_learning_is_separate_and_replayable(tmp_path):
     assert rebuild_from_events(rebuilt,events)["status"] == "passed"
     with sqlite3.connect(rebuilt) as conn:
         assert json.loads(conn.execute("SELECT signals FROM outline_outcomes").fetchone()[0]) == signals
+
+
+def test_roundtrip_draft_edits(tmp_path):
+    from plan_sync import update
+    from pptx import Presentation
+    from pptx.util import Inches
+    doc = outline()
+    path = tmp_path/"outline.json"
+    path.write_text(json.dumps(doc))
+    lock = tmp_path/"plan_lock.json"
+    lock.write_text("{}")
+    prs = Presentation()
+    for s in plan.expand(doc):
+        slide = prs.slides.add_slide(prs.slide_layouts[6])
+        slide.shapes.add_textbox(0,0, Inches(8), Inches(1)).text = s["claim"]
+        slide.shapes.add_textbox(0, Inches(1), Inches(8), Inches(1)).text = "Revenue 23"
+        slide.notes_slide.notes_text_frame.text = json.dumps({"page_id":s["page_id"]})
+    a,b = tmp_path/"draft.pptx",tmp_path/"edited.pptx"
+    prs.save(a)
+    prs.slides[3].shapes[0].text = "Capacity must expand"
+    prs.slides[3].shapes[1].text = "Revenue 30"
+    prs.save(b)
+    assert not update(tmp_path,a,b,path)["metrics"]["applied"]
+    result = update(tmp_path,a,b,path,True)
+    assert result["warnings"][0]["kind"] == "fact_conflict"
+    assert plan.read(path)["parts"][0]["pages"][0]["claim"] == "Capacity must expand"
+    assert plan.read(lock)["invalidated"]
