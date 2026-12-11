@@ -40,6 +40,9 @@
 
 ## 它是怎么工作的
 
+自学习账本由 MemoPPT 维护，Hermes 按技能说明调度。定稿后，偏好指针由 Hermes 的 `memory` 工具同步。
+
+
 <p align="center">
   <img src="docs/assets/architecture.png" alt="MemoPPT 整体架构：模板库、图片库、外部知识库、Hermes 自学习调度中枢与混合画图法" width="100%">
 </p>
@@ -70,7 +73,7 @@ workspace/
     └── events.jsonl          # 每次确认实体、选图、定稿的流水记录，删库也能一键重放恢复
 ```
 
-> 偏好本里最常用的规则会自动浓缩成一段不超过 300 字的摘要指针，同步进 Hermes 的 `MEMORY.md`，不会撑爆上下文。
+> `sync-memory` 返回一条不超过 300 字符的偏好指针。Hermes 按技能说明调用自己的记忆工具，将指针新增到记忆或更新已有条目。
 
 ## 实测效果
 

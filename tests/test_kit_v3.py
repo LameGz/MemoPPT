@@ -324,11 +324,13 @@ def test_judgment_store_record_recall_distill_and_memory_sync(tmp_path: Path) ->
 
     mem_md = tmp_path / "MEMORY.md"
     mem_md.write_text("# Hermes Memory\n\nExisting note.\n", encoding="utf-8")
-    rc_m1, _ = run_tool("judgment_store.py", "sync-memory", "--store", str(store), "--memory-md", str(mem_md))
-    rc_m2, _ = run_tool("judgment_store.py", "sync-memory", "--store", str(store), "--memory-md", str(mem_md))
+    rc_m1, _ = run_tool("judgment_store.py", "sync-memory", "--write-file", "--store", str(store), "--memory-md", str(mem_md))
+    rc_m2, _ = run_tool("judgment_store.py", "sync-memory", "--write-file", "--store", str(store), "--memory-md", str(mem_md))
     assert rc_m1 == 0 and rc_m2 == 0
     text = mem_md.read_text(encoding="utf-8")
-    assert text.count("AGENT-PPT-JUDGMENTS:START") == 1
+    assert "AGENT-PPT-JUDGMENTS:START" not in text
+    assert text.count("MemoPPT rulings") == 1
+    assert len(text.split("\n§\n")) == 2
     assert ("J001" in text or "J002" in text) and "Existing note." in text
 
 
@@ -921,8 +923,8 @@ def test_p0_4_utf8_stdout_with_non_gbk_unicode_and_judgment_windows_path(tmp_pat
 
     # Second sync-memory with Windows \U path must NOT crash re.sub!
     mem = tmp_path / "MEMORY.md"
-    rc_s1, _ = run_tool("judgment_store.py", "sync-memory", "--store", str(store), "--memory-md", str(mem))
-    rc_s2, _ = run_tool("judgment_store.py", "sync-memory", "--store", str(store), "--memory-md", str(mem))
+    rc_s1, _ = run_tool("judgment_store.py", "sync-memory", "--write-file", "--store", str(store), "--memory-md", str(mem))
+    rc_s2, _ = run_tool("judgment_store.py", "sync-memory", "--write-file", "--store", str(store), "--memory-md", str(mem))
     assert rc_s1 == 0 and rc_s2 == 0
 
 

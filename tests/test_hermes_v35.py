@@ -62,7 +62,8 @@ def test_m0_taxonomy_normalizes_aliases_and_rejects_unknown(tmp_path: Path) -> N
     run_tool("judgment_store.py", "record", "--store", str(store), "--genre", "bp", "--page-type", "chart", "--rule", "图表页主结论句不超过二十二字", "--verdict", "approved")
     rc_m, d_m = run_tool("judgment_store.py", "sync-memory", "--store", str(store), "--memory-md", str(mem))
     assert rc_m == 0
-    assert len(mem.read_text(encoding="utf-8").strip()) <= 300, f"MEMORY block too long: {d_m}"
+    assert 0 < len(d_m["memory_entry"]) <= 300
+    assert not mem.exists()
 
     # P1-7: Misspelled page_type MUST fail loudly on record; legacy v3.0 genre 'executive' still recalls!
     rc_typo, _ = run_tool("judgment_store.py", "record", "--store", str(store), "--genre", "bp", "--page-type", "split_imag_txt_typo", "--rule", "拼错的版式名必须报错拦截")

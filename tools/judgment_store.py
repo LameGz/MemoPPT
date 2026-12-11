@@ -11,7 +11,7 @@ Subcommands:
   record           Validate & append a falsifiable layout/style judgment
   recall           Retrieve Top-K approved rules & avoid anti-patterns
   distill-preview  Group accumulated rulings (default threshold=10) for review
-  sync-memory      Update bounded digest block inside Hermes MEMORY.md
+  sync-memory      Suggest one bounded Hermes memory entry
 
 Exit codes: 0=passed, 1=failed, 2=error.
 """
@@ -253,59 +253,55 @@ def distill_preview(store_path: str | Path, threshold: int = 10) -> dict[str, An
     )
 
 
-def sync_memory_markdown(store_path: str | Path, memory_md: str | Path, max_entries: int = 3) -> dict[str, Any]:
-    """Write a compact <=300-char pointer block into Hermes MEMORY.md (respects 2,200-char cap)."""
+MEMORY_PREFIX = "MemoPPT rulings"
+MEMORY_DELIMITER = "\n§\n"
+
+
+def sync_memory_markdown(store_path: str | Path, memory_md: str | Path | None = None,
+                         max_entries: int = 3, *, write_file: bool = False) -> dict[str, Any]:
+    """Return one Hermes memory entry and optionally migrate an explicit export file."""
     sp = Path(store_path)
-    mp = Path(memory_md)
     records = [r for r in _load_records(sp) if r.get("status", "active") == "active"]
-    # Keep pointer strictly <=300 chars total: pointer line + at most 1 latest AVOID (or latest ruling)
-    pointer = f"PPT rulings({len(records)}): `{sp.name}`; run `judgment_store.py recall --genre <g>`."
+    entry = f"{MEMORY_PREFIX} ({len(records)}): {sp.name}. Use judgment_store.py recall --genre <g>."
     rejected = [r for r in records if r.get("verdict") == "rejected"]
-    highlight = rejected[-1] if rejected else (records[-1] if records else None)
-
-    lines = [MEMORY_START, pointer]
-    synced = 0
-    if highlight is not None and max_entries > 0:
-        tag = "AVOID" if highlight.get("verdict") == "rejected" else "OK"
-        rid = str(highlight.get("id", "?"))[:12]
-        rg = str(highlight.get("genre", ""))[:16]
-        base_len = len("\n".join(lines + [MEMORY_END])) + 1
-        prefix = f"- [{rid}][{tag}] {rg}: "
-        budget = 300 - base_len - len(prefix)
-        if budget >= 12:
-            summary = str(highlight.get("rule_summary", "")).strip()[:budget]
-            lines.append(f"{prefix}{summary}")
-            synced = 1
-    lines.append(MEMORY_END)
-    block = "\n".join(lines)
-    if len(block) > 300:
-        # Hard safety cap: drop summary line and trim pointer so block is strictly <=300 chars
-        max_ptr = 300 - len(MEMORY_START) - len(MEMORY_END) - 2
-        block = f"{MEMORY_START}\n{pointer[:max_ptr]}\n{MEMORY_END}"
-        synced = 0
-
-    mp.parent.mkdir(parents=True, exist_ok=True)
-    if mp.is_file():
-        existing = mp.read_text(encoding="utf-8")
-        pattern = re.compile(re.escape(MEMORY_START) + r".*?" + re.escape(MEMORY_END), re.DOTALL)
-        if pattern.search(existing):
-            updated = pattern.sub(lambda _m: block, existing)
-        else:
-            updated = existing.rstrip() + "\n\n" + block + "\n"
-    else:
-        updated = block + "\n"
-    mp.write_text(updated, encoding="utf-8")
-
-    return make_report(
-        "judgment_store",
-        "passed",
-        metrics={
-            "action": "sync-memory",
-            "memory_file": str(mp),
-            "entries_synced": synced,
-            "block_chars": len(block),
-        },
-    )
+    if records and max_entries > 0:
+        highlight = (rejected or records)[-1]
+        entry += f" [{highlight.get('id')}] {highlight.get('verdict')}: {highlight.get('rule_summary', '')}"
+    entry = " ".join(entry.replace("§", " ").replace("<!--", "").replace("-->", "").split())[:300]
+    if write_file:
+        if not memory_md:
+            return make_report("judgment_store", "failed", problems=["--write-file requires --memory-md"])
+        mp = Path(memory_md)
+        existing = mp.read_text(encoding="utf-8") if mp.exists() else ""
+        legacy = re.compile(re.escape(MEMORY_START) + r".*?" + re.escape(MEMORY_END), re.DOTALL)
+        entries = []
+        replaced = False
+        for part in existing.split(MEMORY_DELIMITER):
+            if legacy.search(part):
+                part = legacy.sub("", part).strip()
+            if part.startswith(MEMORY_PREFIX):
+                if not replaced:
+                    entries.append(entry)
+                replaced = True
+            elif part:
+                entries.append(part)
+        if not replaced:
+            entries.append(entry)
+        updated = MEMORY_DELIMITER.join(entries)
+        if len(updated) > 2200:
+            return make_report("judgment_store", "failed", problems=["memory exceeds 2200 characters"])
+        if updated != existing:
+            mp.parent.mkdir(parents=True, exist_ok=True)
+            from tempfile import NamedTemporaryFile
+            with NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n", dir=mp.parent, delete=False) as tmp:
+                temp_path = Path(tmp.name)
+                tmp.write(updated)
+            try:
+                temp_path.replace(mp)
+            finally:
+                temp_path.unlink(missing_ok=True)
+    return make_report("judgment_store", "passed", memory_entry=entry, replace_hint=MEMORY_PREFIX,
+                       metrics={"action": "sync-memory", "block_chars": len(entry), "write_file": write_file})
 
 
 def retire_judgment(
@@ -370,7 +366,8 @@ def main() -> None:
 
     p_mem = sub.add_parser("sync-memory", help="Sync bounded digest into Hermes MEMORY.md")
     p_mem.add_argument("--store", required=True)
-    p_mem.add_argument("--memory-md", required=True)
+    p_mem.add_argument("--memory-md", help="Destination for an explicit file export")
+    p_mem.add_argument("--write-file", action="store_true")
     p_mem.add_argument("--max-entries", type=int, default=12)
 
     p_ret = sub.add_parser("retire", help="Retire or supersede an outdated judgment")
@@ -415,7 +412,7 @@ def main() -> None:
         elif args.cmd == "retire":
             report = retire_judgment(args.store, args.id, superseded_by=args.superseded_by, reason=args.reason)
         else:
-            report = sync_memory_markdown(args.store, args.memory_md, max_entries=args.max_entries)
+            report = sync_memory_markdown(args.store, args.memory_md, max_entries=args.max_entries, write_file=args.write_file)
     except Exception as exc:
         report = make_report("judgment_store", "error", problems=[str(exc)])
         print(json.dumps(report, ensure_ascii=False, indent=2))

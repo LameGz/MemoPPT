@@ -3,6 +3,9 @@ name: memoppt
 description: MemoPPT — Use when a Hermes agent must learn from reference PPTX/PDF decks, discover and reuse grounded local images or PDF figures, grow a reusable HTML+SVG template library, and compile slide designs into editable native DrawingML PPTX decks with honest, deterministic quality gates.
 version: 3.6.0
 license: MIT
+metadata:
+  hermes:
+    tags: [presentations, powerpoint]
 ---
 
 # MemoPPT v3.6 (Hermes-Scheduled Self-Learning HTML+SVG Architecture)
@@ -84,8 +87,8 @@ python tools/judgment_store.py recall --store memory/judgments.jsonl --genre exe
 # 4. Retire/supersede an outdated ruling cleanly (keeps JSONL audit history)
 python tools/judgment_store.py retire --store memory/judgments.jsonl --id J001 --superseded-by J005 --reason "老板改用新规范"
 
-# 5. Sync compact <=300-char pointer into Hermes MEMORY.md or preview 10-ruling distillation
-python tools/judgment_store.py sync-memory --store memory/judgments.jsonl --memory-md MEMORY.md
+# 5. Preview a compact <=300-character memory entry or preview 10-ruling distillation
+python tools/judgment_store.py sync-memory --store memory/judgments.jsonl
 python tools/judgment_store.py distill-preview --store memory/judgments.jsonl --threshold 10
 ```
 
@@ -165,3 +168,10 @@ Use `list --lib lib` and `show --id STYLE_ID --lib lib` to inspect evidence. Sel
 `hermes_ppt.py prepare --db lib/library.sqlite --style STYLE_ID`. Review proposed style updates after
 finalization. Only after confirmation run `style_profile.py apply-update --lib lib --id STYLE_ID --updates changes.json`
 with a JSON field map such as `{"type_scale_px.body": 18}`. Use `retire --lib lib --id STYLE_ID` to retire a profile.
+
+## 定稿之后
+
+逐项审阅 `mark-final` 的 `next_actions`。判例和风格更新经用户确认后才写入项目账本。
+运行 `judgment_store.py sync-memory --store <账本路径>` 获取最新的 `memory_entry` 和
+`replace_hint`。用 Hermes 自带的 `memory` 工具在 memory 目标中新增该条目，已有对应前缀时
+用当前条目文本定位并更新。由 Hermes 管理其用户目录下的记忆文件。

@@ -207,6 +207,7 @@ def cmd_prepare(
         "hybrid_diagram_rule": "Use HTML <div> for all diagram node boxes & text (native editable DrawingML) and text-free <svg data-ppt='diagram'> strictly for connectors, arrows, curves, and visual frames (native_char_ratio=1.0).",
         "fact_injection_rule": "Use <span data-fact='F12' data-fact-mode='split'></span> in HTML and {\"fact\":\"F12\"} inside chart JSON scripts; never hardcode statistics.",
         "self_built_templates": self_built_templates,
+        "judgments_path": str(Path(judgments_path).resolve()) if judgments_path else None,
         "template_reuse_rule": 'For a reused template, copy its reuse_meta_tag into the slide head. Omit it for original layouts. Include <meta name="ppt-intent" content="…"/> for every slide.',
         "exemplar_htmls": exemplar_htmls,
         "approved_rules": approved_rules,
@@ -634,6 +635,7 @@ def cmd_mark_final(
     slot_map_path: str | Path | None = None,
     save_templates: bool = False,
     accepted_as_is: bool = False,
+    judgments_path: str | Path | None = None,
 ) -> dict[str, Any]:
     d_rep = diff_decks(generated_pptx, finalized_pptx)
     if d_rep["status"] != "passed":
@@ -719,6 +721,17 @@ def cmd_mark_final(
         item = style_changes.setdefault(key, {"kind": change["kind"], "from": before, "to": after, "evidence": []})
         item["evidence"].append({"page": change["page"], "shape": change["name"]})
 
+    from judgment_store import sync_memory_markdown
+    prepare_file = sm_candidate.parent / "prepare.json"
+    prepared = json.loads(prepare_file.read_text(encoding="utf-8")) if prepare_file.is_file() else {}
+    ledger = judgments_path or prepared.get("judgments_path") or Path(events_path).parent / "judgments.jsonl"
+    suggestion = sync_memory_markdown(ledger)
+    actions = []
+    if d_rep.get("proposed_rulings"):
+        actions.append("review_proposed_rulings")
+    if style_changes:
+        actions.append("review_proposed_style_updates")
+    actions.append("sync_memory_with_hermes")
     # Record ONLY factual finalization metadata to events.jsonl; unconfirmed proposed_rulings stay in report until human confirms!
     _append_event(
         Path(events_path),
@@ -750,6 +763,8 @@ def cmd_mark_final(
         retained_pages=retained_pages,
         proposed_rulings=d_rep.get("proposed_rulings", []),
         proposed_style_updates=list(style_changes.values()),
+        memory_entry_suggestion={k: suggestion[k] for k in ("memory_entry", "replace_hint")},
+        next_actions=actions,
         saved_templates=templates_saved,
         diff=d_rep,
         archive=arch_rep,
@@ -803,6 +818,7 @@ def main() -> None:
     p_m.add_argument("--curate-pages")
     p_m.add_argument("--entities")
     p_m.add_argument("--slot-map", help="Optional slot_map.json emitted by build (auto-detected if beside --generated)")
+    p_m.add_argument("--judgments", help="Judgment ledger for the Hermes memory suggestion")
     p_m.add_argument("--accepted-as-is", action="store_true", help="Count an identical final as approved")
     p_m.add_argument("--save-templates", action="store_true", help="Admit boss-retained HTML slides into self-built template store")
 
@@ -829,7 +845,7 @@ def main() -> None:
             report = cmd_mark_final(
                 args.generated, args.final, args.genre, args.db, args.events,
                 curate_pages=cpages, entities_path=args.entities,
-                slot_map_path=args.slot_map, save_templates=args.save_templates, accepted_as_is=args.accepted_as_is,
+                slot_map_path=args.slot_map, save_templates=args.save_templates, accepted_as_is=args.accepted_as_is, judgments_path=args.judgments,
             )
     except Exception as exc:
         report = make_report("hermes_ppt", "error", problems=[str(exc)])
