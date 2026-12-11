@@ -40,6 +40,7 @@ from adaptive_render import (  # noqa: E402
     generate_tokens_css,
     render_adaptive_deck,
 )
+import outline_plan
 from deck_diff import diff_decks  # noqa: E402
 from html_fact_inject import inject_html_dir  # noqa: E402
 from judgment_store import recall_judgments  # noqa: E402
@@ -148,6 +149,7 @@ def cmd_prepare(
     theme_id: str = "executive_light",
     base_pptx: str | Path | None = None,
     style: str | Path | None = None,
+    pages: str | None = None,
 ) -> dict[str, Any]:
     pdir = Path(project_dir)
     pdir.mkdir(parents=True, exist_ok=True)
@@ -198,6 +200,9 @@ def cmd_prepare(
         "rhythm_rule": style_doc["rhythm"]["value"] if style_doc else None,
         "style_overrides": overrides,
         "recommended_engine": "html",
+        "outline_rules": {"pages": pages, "html_page_id": '<meta name="ppt-page-id" content="p03"/>'},
+        "outline_schema": {"genre":"canonical genre", "governing_thought":"claim", "page_budget":{"min":6,"max":12}, "cover":{"page_id":"p01","claim":"title"}, "parts":[{"part_id":"A","part_title":"title","part_claim":"claim","pages":[{"page_id":"p03","intent":"metrics","claim":"claim","supports":["F1"],"points":[{"text":"evidence","fact":"F1"}],"evidence_gap":[]}]}], "closing":{"page_id":"end","intent":"summary","claim":"decision","supports":["F1"]}},
+        "outline_rulings": [],
         "canonical_intents": sorted(tax["intents"].keys()),
         "budgets": budgets,
         "theme": theme,
@@ -785,6 +790,8 @@ def main() -> None:
     p_p.add_argument("--base-pptx")
     p_p.add_argument("--style", help="Style ID in the selected library or path to a style profile")
 
+    p_p.add_argument("--pages")
+    outline_plan.args_for(sub.add_parser("plan"))
     p_r = sub.add_parser("resolve", help="Step 2: Validate payload & batch-resolve media slots")
     p_r.add_argument("--project", required=True)
     p_r.add_argument("--payload", required=True)
@@ -825,7 +832,9 @@ def main() -> None:
     args = ap.parse_args()
     try:
         if args.cmd == "prepare":
-            report = cmd_prepare(args.project, args.genre, args.db, args.judgments, args.facts, args.theme, args.base_pptx, args.style)
+            report = cmd_prepare(args.project, args.genre, args.db, args.judgments, args.facts, args.theme, args.base_pptx, args.style, args.pages)
+        elif args.cmd == "plan":
+            report = outline_plan.run(args.project, args.outline, args.facts, args.pages, args.allow_gaps)
         elif args.cmd == "resolve":
             report = cmd_resolve(args.project, args.payload, args.db)
         elif args.cmd == "build":
@@ -857,6 +866,8 @@ def main() -> None:
     st = report["status"]
     if st == "passed":
         raise SystemExit(EXIT_PASSED)
+    if st == "needs_evidence":
+        raise SystemExit(6)
     if st == "missing_asset":
         raise SystemExit(5)
     if st == "passed_smoke":

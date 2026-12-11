@@ -1,0 +1,190 @@
+"""Plan validation and deterministic planning artifacts."""
+import argparse
+import json
+import re
+from pathlib import Path
+from itertools import combinations, groupby
+
+from _ooxml import make_report, write_json
+from _taxonomy import load_taxonomy
+from adaptive_render import compute_budget, _normalize_facts_map
+
+
+def read(path):
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def required(obj, key):
+    value = obj[key]
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"missing {key}")
+    return value
+
+
+def rows(obj, key, optional=False):
+    values = obj.get(key, []) if optional else obj[key]
+    if not isinstance(values, list):
+        raise ValueError(f"{key} must be an array")
+    return values
+
+
+def budget(value):
+    if isinstance(value, str):
+        lo, hi = map(int, value.split("-"))
+    else:
+        lo, hi = value["min"], value["max"]
+    if type(lo) != int or type(hi) != int or not 1 <= lo <= hi:
+        raise ValueError("invalid page_budget")
+    return lo, hi
+
+
+def similarity(a, b):
+    def grams(s):
+        s = "".join(s.split()).casefold()
+        return {s[i:i+2] for i in range(max(1, len(s)-1))}
+    x, y = grams(a), grams(b)
+    return 2 * len(x & y) / (len(x) + len(y))
+
+
+def expand(doc):
+    required(doc, "governing_thought")
+    parts = rows(doc, "parts")
+    if not parts:
+        raise ValueError("parts empty")
+    toc = []
+    body = []
+    start = 3
+    part_ids = set()
+    for part in parts:
+        pid = required(part, "part_id")
+        if pid in part_ids:
+            raise ValueError(f"duplicate part_id {pid}")
+        part_ids.add(pid)
+        title = required(part, "part_title")
+        claim = required(part, "part_claim")
+        pages = rows(part, "pages")
+        if not pages:
+            raise ValueError(f"{pid}: no pages")
+        toc.append({"head": title, "body": claim, "tag": f"{start}–{start+len(pages)}"})
+        body.append(dict(page_id=f"section-{pid}", intent="section", claim=claim,
+                         subtitle=title, part_id=pid, part_title=title))
+        body.extend(dict(page, part_id=pid, part_title=title) for page in pages)
+        start += len(pages) + 1
+    return [dict(doc["cover"], intent="cover"), dict(page_id="agenda", intent="summary",
+            claim="汇报结构与分章结论", items=toc), *body, dict(doc["closing"])]
+
+
+def lint(doc, facts, pages=None, allow_gaps=False):
+    problems, warnings = [], []
+    used = set()
+    gaps = []
+    try:
+        tax = load_taxonomy()
+        if doc["genre"] not in tax["genres"]:
+            raise ValueError("invalid genre")
+        slides = expand(doc)
+        lo, hi = budget(pages or doc["page_budget"])
+        if not lo <= len(slides) <= hi:
+            problems.append(f"page_budget: {len(slides)} outside {lo}-{hi}")
+        ids = set()
+        for slide in slides:
+            pid = required(slide, "page_id")
+            if pid in ids:
+                problems.append(f"duplicate page_id {pid}")
+            ids.add(pid)
+            intent = required(slide, "intent")
+            if intent not in tax["intents"]:
+                raise ValueError(f"{pid}: invalid intent")
+            claim = required(slide, "claim")
+            if len(claim) > compute_budget(intent)["budget"]["claim_max_chars"]:
+                problems.append(f"{pid}: claim_max_chars")
+            if len(claim) < 8 or claim in {"概览", "进展", "市场分析", "总结", "目录"}:
+                warnings.append(f"{pid}: topic_title_not_claim")
+            refs = set(rows(slide, "supports", True))
+            sourced = False
+            for point in rows(slide, "points", True):
+                required(point, "text")
+                sourced |= bool(str(point.get("source") or "").strip())
+                if "fact" in point and point["fact"] not in refs:
+                    problems.append(f"{pid}: point fact outside supports")
+            needs = rows(slide, "evidence_gap", True)
+            if not all(isinstance(n, str) and n.strip() for n in needs):
+                raise ValueError(f"{pid}: invalid evidence_gap")
+            gaps.extend(needs)
+            if pid != "agenda" and intent not in {"cover", "section"} and not (refs or sourced or needs):
+                problems.append(f"{pid}: unsupported claim")
+            if refs - facts.keys():
+                problems.append(f"{pid}: unknown facts {sorted(refs-facts.keys())}")
+            used.update(refs)
+        for a,b in combinations(slides, 2):
+            if similarity(a["claim"], b["claim"]) >= .8:
+                warnings.append(f"near_duplicate_claims: {a['page_id']} {b['page_id']}")
+        for intent, group in groupby(slides, key=lambda s:s["intent"]):
+            if len(list(group)) > 2:
+                warnings.append(f"intent_streak: {intent}")
+        if not 2 <= len(doc["parts"]) <= 5 or any(len(p["pages"]) > 6 for p in doc["parts"]):
+            warnings.append("part_size")
+        if facts.keys()-used:
+            warnings.append(f"unused_facts: {sorted(facts.keys()-used)}")
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        problems.append(f"invalid outline: {exc}")
+    status = "failed" if problems else "needs_evidence" if gaps and not allow_gaps else "passed"
+    return make_report("outline_plan", status, problems=problems, warnings=warnings)
+
+
+def artifacts(doc):
+    slides = expand(doc)
+    lines = ["# Storyline", "", "机器只检查结构，逻辑是否成立仍由人审阅。", "", doc["governing_thought"]]
+    queries = []
+    for s in slides:
+        if s["intent"] == "section":
+            lines.append(f"\n## {s['part_title']} · {s['claim']}")
+        refs = s.setdefault("supports", [])
+        lines.append(f"- {s['page_id']} {s['claim']} [{', '.join(refs)}]")
+        points = s.get("points", [])
+        if points or refs:
+            s["items"] = [{"body": p["text"], "metric": {"fact":p["fact"]} if "fact" in p else "",
+                           "head":p.get("source","")} for p in points]
+            bound = {p.get("fact") for p in points}
+            s["items"].extend({"metric":{"fact":ref}} for ref in refs if ref not in bound)
+        for need in s.get("evidence_gap", []):
+            title = s.get("part_title", "")
+            queries.append(dict(page_id=s["page_id"], part_title=title, claim=s["claim"], need=need,
+                                search_query=" ".join(filter(None,[title,s["claim"],need]))))
+    return "\n".join(lines)+"\n", queries, {"genre":doc["genre"], "slides":slides}
+
+
+def run(project, outline, facts=None, pages=None, allow_gaps=False, action="plan"):
+    project = Path(project)
+    project.mkdir(parents=True, exist_ok=True)
+    doc = read(outline)
+    prepared = read(project/"prepare.json") if (project/"prepare.json").exists() else {}
+    fact_map = _normalize_facts_map(read(facts) if facts else prepared.get("facts", {}))
+    report = lint(doc, fact_map, pages or prepared.get("outline_rules",{}).get("pages"), allow_gaps)
+    if report["status"] == "failed" or action == "lint":
+        return report
+    story, queries, payload = artifacts(doc)
+    if action in ("plan","storyline"):
+        (project/"storyline.md").write_text(story, encoding="utf-8")
+    if action in ("plan","gaps"):
+        write_json(project/"retrieval_queries.json", queries)
+    if action in ("plan","to-payload") and report["status"] == "passed":
+        write_json(project/"payload.json", payload)
+    return report
+
+
+def args_for(parser):
+    parser.add_argument("--project", default=".")
+    parser.add_argument("--outline", required=True)
+    parser.add_argument("--facts")
+    parser.add_argument("--pages")
+    parser.add_argument("--allow-gaps", action="store_true")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("action", choices=["lint","storyline","gaps","to-payload"])
+    args_for(parser)
+    report = run(**vars(parser.parse_args()))
+    print(json.dumps(report, ensure_ascii=True))
+    raise SystemExit({"passed":0,"needs_evidence":6}.get(report["status"],1))
