@@ -6,7 +6,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0F766E?style=flat-square" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/version-3.6.0-0F172A?style=flat-square" alt="Version 3.6.0">
   <img src="https://img.shields.io/badge/Python-3.10%2B-2563EB?style=flat-square" alt="Python 3.10+">
-  <a href="tests/test_hermes_v35.py"><img src="https://img.shields.io/badge/tests-50%20passed-0F766E?style=flat-square" alt="50 tests passed"></a>
+  <a href="tests/test_hermes_v35.py"><img src="https://img.shields.io/badge/tests-51%20passed-0F766E?style=flat-square" alt="51 tests passed"></a>
 </p>
 
 <p align="center">
@@ -36,7 +36,7 @@
 - **它不是用来取代专业设计师的。** 它解决的是日常汇报、商业计划书、项目复盘这类 PPT“从零到能交稿、且打开就能改”的问题。
 - **它吃模型。** 主路径是让大模型直接写高密度页面，指令遵循弱的模型容易跑偏；如果模型较弱或只要快速草稿，可以切到自带的保底模式（`--engine adaptive`）。
 - **没有内置笨重的知识库。** 业务文档、行业研报继续留在你 Hermes 现有的知识库里，出稿前由 Hermes 整理出一份 `facts.json` 传进来即可，尽量轻量。
-- **关于真机渲染校验。** 仓库自带 50 项自动化测试全部在本地可跑通；但要把生成的 `.pptx` 交给桌面版 PowerPoint 截图做逐像素比对，需要 Windows 上装有桌面版 PowerPoint。没有装也能加 `--allow-render-skip` 正常出可编辑 PPTX，脚本会明确标记“未做真机渲染”，不会给假绿灯。
+- **关于真机渲染校验。** 仓库自带 51 项自动化测试全部在本地可跑通；要把生成的 `.pptx` 交给桌面版 PowerPoint 截图做逐像素比对，需要 Windows 上装有桌面版 PowerPoint（装有 PowerPoint 时会自动走 COM 真机渲染出退出码 `0`；没装时加 `--allow-render-skip` 也能照常出可编辑 PPTX，脚本会明确标记“未做真机渲染”，不会给假绿灯）。
 
 ## 它是怎么工作的
 
@@ -47,7 +47,7 @@
 整套方案围绕 **Hermes 自学习闭环**，拆成了四块最实在的事情：
 
 1. **学别人的 PPT，攒自己的模板库**
-   看到做得好的外部 PPT 或公司母版，直接丢给它拆出真实的配色、字体和排版安全区，不靠截图瞎猜。每次你改完定稿后，留下来没大改的好页面会自动存进你自己的模板库（保留数据和图片占位槽），下一次做同类型 PPT 优先拿你自己的高留存模板来套。
+   看到做得好的外部 PPT（`.pptx` 或 `.pdf` 演讲稿都支持）或公司母版，直接丢给它拆出真实的章节深浅色节奏、配色、Logo 禁区和排版安全区，并拼出总览图挑代表页学。每次你改完定稿后，留下来没大改的好页面会自动存进你自己的模板库（保留数据和图片占位槽），下一次做同类型 PPT 优先拿你自己的高留存模板来套。
 2. **复用你已有的图，绝不瞎编产品图**
    直接扫你本地的照片文件夹、以前 PPT 里用过的实拍图、甚至 PDF 报告里的原图。能确定唯一对应产品时自动贴上；有多张候选或拿不准时，自动拼一张带编号的选图联系表交给你挑（选 `#0` 就是都不合适，不会硬凑，更不会偷偷用 AI 编一张假图）。你挑过的图下次排更前，老板手工换掉的旧图会自动降权。
 3. **接你已有的知识库，上页数字锁死源头**
@@ -161,7 +161,7 @@ python tools/hermes_ppt.py mark-final \
   --slot-map work/q3/slot_map.json --entities entities.json --save-templates
 ```
 
-想先跑一遍仓库自带的样片和全部 50 项回归测试：
+想先跑一遍仓库自带的样片和全部 51 项回归测试：
 
 ```bash
 python samples/v35_showcase/run_v35_html_primary_demo.py

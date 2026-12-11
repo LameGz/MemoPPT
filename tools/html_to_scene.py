@@ -459,6 +459,8 @@ _EXTRACT_JS = r"""
     if (directive === 'diagram' || tag === 'svg') {
       autoId += 1;
       const name = el.getAttribute('data-ppt-name') || `diagram-${autoId}`;
+      const diagDomId = `d${autoId}`;
+      el.setAttribute('data-ppt-diag-id', diagDomId);
       const diagramTexts = [];
       if (tag === 'svg') {
         el.querySelectorAll('text').forEach(tNode => {
@@ -481,6 +483,7 @@ _EXTRACT_JS = r"""
         id: name,
         kind: 'diagram',
         role: 'diagram',
+        diag_dom_id: diagDomId,
         bbox: rectObj(r),
         svg_markup: tag === 'svg' ? el.outerHTML : null,
         diagram_texts: diagramTexts,
@@ -1004,11 +1007,35 @@ def extract_deck(
                         clip = {
                             "x": max(0, bbox["x"]),
                             "y": max(0, bbox["y"]),
-                            "width": max(1, bbox["w"]),
-                            "height": max(1, bbox["h"]),
+                            "width": max(1, min(1280 - max(0, bbox["x"]), bbox["w"])),
+                            "height": max(1, min(720 - max(0, bbox["y"]), bbox["h"])),
                         }
                         d_rel = f"diagrams/s{idx:02d}_{re.sub(r'[^a-zA-Z0-9_-]', '_', el['id'])}.png"
+                        # Isolate ONLY this diagram on a transparent canvas so overlapping HTML text/cards
+                        # in hybrid diagrams NEVER bake as double-ghost text inside the diagram PNG!
+                        diag_id = el.get("diag_dom_id")
+                        if diag_id:
+                            page.evaluate(
+                                """(curId) => {
+                                    let st = document.getElementById('__ppt_diag_iso');
+                                    if (!st) {
+                                        st = document.createElement('style');
+                                        st.id = '__ppt_diag_iso';
+                                        document.head.appendChild(st);
+                                    }
+                                    st.textContent = `
+                                        html, body { background: transparent !important; background-image: none !important; }
+                                        body * { visibility: hidden !important; }
+                                        [data-ppt-diag-id="${curId}"], [data-ppt-diag-id="${curId}"] * { visibility: visible !important; }
+                                    `;
+                                }""",
+                                diag_id,
+                            )
                         page.screenshot(path=str(out / d_rel), clip=clip, type="png", omit_background=True)
+                        if diag_id:
+                            page.evaluate(
+                                "() => { const st = document.getElementById('__ppt_diag_iso'); if (st) st.remove(); }"
+                            )
                         el["image_path"] = d_rel
 
                 # 3a. Hide native elements & glass-card text; isolate EACH glass card individually

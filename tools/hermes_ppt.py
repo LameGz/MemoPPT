@@ -63,12 +63,12 @@ from visual_critic import critique_html_dir  # noqa: E402
 KIT_ROOT = Path(__file__).resolve().parent.parent
 
 _GENRE_EXEMPLAR_MAP: dict[str, list[str]] = {
-    "research": ["01_research.html"],
+    "academic": ["01_research.html"],
     "bp": ["02_bp.html"],
     "executive_report": ["03_report.html"],
     "product_launch": ["04_promo.html"],
-    "consulting": ["05_commercial.html"],
-    "technical_arch": ["06_tech.html"],
+    "commercial": ["05_commercial.html"],
+    "technical": ["06_tech.html"],
 }
 _TPL_META_RE = re.compile(r'<meta\s+name=["\']ppt-template-id["\']\s+content=["\']([^"\']+)["\']', re.I)
 _INTENT_META_RE = re.compile(r'<meta\s+name=["\']ppt-intent["\']\s+content=["\']([^"\']+)["\']', re.I)
@@ -84,10 +84,10 @@ def _select_exemplar_htmls(canon_genre: str) -> list[str]:
             out.append(str(fp))
     sc_dir = KIT_ROOT / "samples" / "showcase_svg" / "html"
     if sc_dir.is_dir():
-        if canon_genre == "technical_arch":
+        if canon_genre == "technical":
             for hf in sorted(sc_dir.glob("*.html")):
                 out.append(str(hf))
-        elif canon_genre in ("executive_report", "bp", "consulting"):
+        elif canon_genre in ("executive_report", "bp", "commercial"):
             first_sc = sorted(sc_dir.glob("*.html"))[:1]
             out.extend(str(hf) for hf in first_sc)
     return out

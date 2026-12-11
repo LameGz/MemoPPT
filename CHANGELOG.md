@@ -10,7 +10,9 @@
   - Emits `slot_map.json` on `build` and blocks trust-laundering during `mark-final` via `exclude_trust_upgrade_shas` (generated-deck soft photos never get promoted to trusted `pptx_context`, while genuinely boss-added photos still do).
   - Skips full-canvas baked Track B2 `BackgroundAtmosphere` layers during `ingest_pptx_archive` so slide backgrounds never pollute the foreground photo library.
   - Added `judgment_store.py retire`, `deck_diff.py` `retained_pages` & structured `proposed_rulings`, and full `events.jsonl` replay of `asset_picked`/`asset_rejected`/`template_*` in `library_db.py rebuild`.
-  - Verified with an end-to-end 2-consecutive-decks self-learning acceptance test (`50/50` pytest tests passing on default Windows GBK).
+  - **PDF Slide-Deck Reference Dissector (`tools/ref_ingest.py`)**: Upgraded `ref_ingest.py` to auto-dispatch both `.pptx` and `.pdf` slide decks — separates `vector_native` vs `raster_slide_only` (honestly flagging `Glyphless` OCR overlays), extracts dark/light chapter rhythm, median dark/light backgrounds, brand accent palette, and recurring corner Logo chrome zones at zero LLM tokens, and emits 3-column overview contact sheets (`--overview-out`) + 150 DPI page renders (`--render-pages-dir`).
+  - **Hybrid Diagram Isolation Fix (`tools/html_to_scene.py`)**: Isolated each `[data-ppt="diagram"]` SVG on a transparent stage during capture so full-canvas connector/divider SVGs overlapping HTML text never bake double-ghost text into real PowerPoint renders (verified via PowerPoint COM SSIM `0.9008`, `visual_verified=true`, exit `0`).
+  - Verified with an end-to-end 2-consecutive-decks self-learning acceptance test + PDF ingest & diagram isolation tests (`51/51` pytest tests passing on default Windows GBK).
 
 ## 3.5.0
 

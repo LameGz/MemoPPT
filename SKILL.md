@@ -61,10 +61,11 @@ python tools/library_db.py rebuild --db library.sqlite --events events.jsonl
 
 ## 1. Upstream Hermes Workflows (Run Before Authoring HTML)
 
-### 1A. Learn from Reference PPTX & Recall Rulings
+### 1A. Learn from Reference PPTX / PDF & Recall Rulings
 ```bash
-# 1. Dissect any external reference .pptx into objective OOXML facts (never guess fonts from pixels)
+# 1. Dissect any external reference .pptx OR .pdf slide deck into objective facts (never guess fonts from pixels)
 python tools/ref_ingest.py reference.pptx --pages 1,2,5 -o work/ref_profile.json
+python tools/ref_ingest.py keynote.pdf -o work/pdf_profile.json --overview-out work/overview.png --render-pages-dir work/pages/
 
 # 2. Record a validated falsifiable ruling after verifying it on a new slide
 python tools/judgment_store.py record \

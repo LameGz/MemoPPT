@@ -1008,3 +1008,78 @@ def test_closed_loop_two_consecutive_decks_learn_template_and_image_reuse(tmp_pa
     assert rc_rb == 0 and d_rb["metrics"]["replayed_feedback"] >= 2 and d_rb["metrics"]["replayed_templates"] >= 1
     _, d_tr = run_tool("template_store.py", "recall", "--db", str(db), "--genre", "executive_report")
     assert d_tr["metrics"]["templates_found"] == 1 and d_tr["templates"][0]["edited_count"] == 1
+
+
+def test_ref_ingest_pdf_vector_raster_rhythm_and_diagram_isolation(tmp_path: Path) -> None:
+    """ref_ingest handles .pdf slide decks (separating vector_native vs raster_slide_only,
+    extracting dark/light chapter rhythm, median palette, recurring top-right logo chrome,
+    and overview contact sheet); html_to_scene isolates full-canvas <svg data-ppt='diagram'>
+    so overlapping HTML text NEVER leaks as ghost pixels into the diagram PNG."""
+    import fitz
+    import numpy as np
+    from PIL import ImageDraw
+
+    # 1. Build a 3-page hybrid PDF: P1 dark raster cover, P2 light raster content, P3 light vector content;
+    #    all 3 pages carry a high-contrast top-right corner Logo box!
+    pdf_p = tmp_path / "sample_deck.pdf"
+    doc = fitz.open()
+    for idx, (is_dark, is_raster) in enumerate([(True, True), (False, True), (False, False)], 1):
+        pg = doc.new_page(width=960, height=540)
+        if is_raster:
+            bg = (8, 31, 62) if is_dark else (243, 246, 251)
+            im = Image.new("RGB", (960, 540), bg)
+            dr = ImageDraw.Draw(im)
+            # Top-right logo chrome on every slide
+            dr.rectangle([790, 24, 920, 74], fill=(220, 50, 50))
+            dr.rectangle([820, 34, 890, 64], fill=(255, 255, 255))
+            # Accent block
+            dr.rectangle([60, 200, 360, 340], fill=(21, 101, 192))
+            img_p = tmp_path / f"p{idx}.png"
+            im.save(img_p)
+            pg.insert_image(pg.rect, filename=str(img_p))
+        else:
+            pg.draw_rect(pg.rect, fill=(243 / 255, 246 / 255, 251 / 255), color=None)
+            pg.draw_rect(fitz.Rect(790, 24, 920, 74), fill=(220 / 255, 50 / 255, 50 / 255), color=None)
+            pg.draw_rect(fitz.Rect(820, 34, 890, 64), fill=(1, 1, 1), color=None)
+            pg.insert_text((60, 120), "Vector Native Slide Heading With Real Selectable Fonts", fontsize=28)
+            pg.insert_text((60, 190), "Body paragraph content extracted with exact coordinates and sizes.", fontsize=16)
+    doc.save(str(pdf_p))
+    doc.close()
+
+    ov_p = tmp_path / "overview.png"
+    rc_pdf, d_pdf = run_tool("ref_ingest.py", str(pdf_p), "--overview-out", str(ov_p))
+    assert rc_pdf == 0 and d_pdf["status"] == "passed", d_pdf
+    assert d_pdf["metrics"]["source_format"] == "pdf"
+    assert d_pdf["metrics"]["raster_only_slides"] == 2
+    assert d_pdf["metrics"]["vector_native_slides"] == 1
+    assert ov_p.is_file()
+    rhythm = d_pdf["profile"]["pdf_rhythm"]
+    assert rhythm["dark_pages"] == [1] and rhythm["light_pages"] == [2, 3]
+    assert any(z["zone"] == "top_right_logo" for z in rhythm["recurring_chrome_zones"])
+    assert d_pdf["profile"]["slides"][2]["page_mode"] == "vector_native"
+
+    # 2. Verify html_to_scene isolates full-canvas <svg data-ppt="diagram"> from overlapping bright-red HTML text
+    hdir = tmp_path / "diag_iso"
+    hdir.mkdir()
+    (hdir / "01_iso.html").write_text(
+        """<!DOCTYPE html><html><head><meta charset="UTF-8"/><style>
+        *{margin:0;padding:0;} body{width:1280px;height:720px;background:#F0F4FA;position:relative;}
+        svg{position:absolute;left:0;top:0;width:1280px;height:720px;}
+        .ov-txt{position:absolute;left:100px;top:100px;font-size:64px;font-weight:900;color:#FF0000;}
+        </style></head><body>
+        <svg data-ppt="diagram" viewBox="0 0 1280 720"><line x1="600" y1="600" x2="1100" y2="600" stroke="#0000FF" stroke-width="6"/></svg>
+        <div class="ov-txt">RED GHOST TEXT</div>
+        </body></html>""",
+        encoding="utf-8",
+    )
+    scene_out = tmp_path / "scene_iso"
+    rc_sc, d_sc = run_tool("html_to_scene.py", str(hdir), "-o", str(scene_out))
+    assert rc_sc == 0, d_sc
+    scene = json.loads((scene_out / "scene.json").read_text(encoding="utf-8"))
+    diag_el = next(el for el in scene["slides"][0]["elements"] if el["kind"] == "diagram")
+    diag_im = Image.open(scene_out / diag_el["image_path"]).convert("RGBA")
+    arr = np.asarray(diag_im)
+    # In the region where RED GHOST TEXT sits (x: 100..600, y: 100..220 at 2x scale -> 200..1200, 200..440),
+    # alpha MUST be 0 (zero red ghost pixels baked into the diagram PNG)!
+    patch = arr[200:440, 200:1000]
+    assert int((patch[:, :, 3] > 0).sum()) == 0, "Overlapping HTML text leaked into isolated SVG diagram PNG!"

@@ -1,16 +1,24 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Read-only PPTX reference dissector for Hermes self-learning (v3).
+"""Read-only PPTX & PDF slide-deck reference dissector for Hermes self-learning (v3.6).
 
 Extracts objective, hallucination-free structural facts from any external `.pptx`
-into `reference_profile.json` so Hermes can learn real layouts, grids, and brand
-identities without guessing font names or colors from screenshots:
-  1. Declared theme identity (`theme1.xml`: clrScheme, fontScheme incl. a:ea/Hans, txStyles)
-  2. Observed slide identity (actual frequency-ranked fonts, font-size ladder, srgb vs scheme ratio)
-  3. Slide Master & Layouts inventory (placeholders type/idx, normalized bbox, capacity)
-  4. Per-slide background inheritance chain (`slide -> layout -> master`)
-  5. Z-ordered visual layers (`sp`, `pic` with `srcRect` + `media_sha256`, `grpSp`, `table`, `chart`)
-  6. Honest `raster_slide_only` detection (prevents learning screenshot-only slides as native layouts)
+OR `.pdf` slide deck into `reference_profile.json` so Hermes can learn real
+layouts, grids, chapter rhythms, and brand identities:
+  - `.pptx` (stdlib OOXML):
+      1. Declared theme identity (`theme1.xml`: clrScheme, fontScheme incl. a:ea/Hans, txStyles)
+      2. Observed slide identity (frequency-ranked fonts, font-size ladder, srgb vs scheme ratio)
+      3. Slide Master & Layouts inventory (placeholders type/idx, normalized bbox, capacity)
+      4. Per-slide background inheritance chain (`slide -> layout -> master`)
+      5. Z-ordered visual layers (`sp`, `pic` with `srcRect` + `media_sha256`, `grpSp`, `table`, `chart`)
+      6. Honest `raster_slide_only` detection
+  - `.pdf` (PyMuPDF + Pillow/NumPy):
+      1. Automatic split between `vector_native` PDFs (real fonts, bboxes, sizes, images)
+         and `raster_slide_only` / OCR-over-image PDFs (flags Glyphless OCR honestly)
+      2. Zero-token deck rhythm & visual palette extraction (dark divider vs light content pages,
+         median dark/light backgrounds, saturated brand accents, recurring corner Logo chrome)
+      3. Optional 3-column numbered overview contact sheet (`--overview-out`) + 150 DPI
+         page renders (`--render-pages-dir`) for selective VLM inspection & `pdf_figure.py crop`
 
 Exit codes: 0=passed, 1=failed, 2=error.
 """
@@ -777,16 +785,366 @@ def dissect_pptx(pptx_path: str | Path, pages: set[int] | None = None) -> dict[s
     )
 
 
+def _sample_pdf_page_visuals(pg: Any) -> dict[str, Any]:
+    """Sample low-DPI canvas pixels from a PyMuPDF page to extract exact bg hex, tone,
+    saturated brand accents, and corner chrome presence (0 LLM tokens)."""
+    import numpy as np
+
+    pix = pg.get_pixmap(dpi=48, alpha=False)
+    arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)[:, :, :3]
+    h, w, _ = arr.shape
+    pad_y = max(4, int(h * 0.06))
+    pad_x = max(4, int(w * 0.03))
+    edge = np.concatenate(
+        [
+            arr[pad_y : max(pad_y + 1, h - pad_y), :pad_x].reshape(-1, 3),
+            arr[max(0, h - pad_y) :, pad_x : max(pad_x + 1, w - pad_x)].reshape(-1, 3),
+        ],
+        axis=0,
+    )
+    med = np.median(edge, axis=0).astype(int)
+    bg_hex = "#{:02X}{:02X}{:02X}".format(int(med[0]), int(med[1]), int(med[2]))
+    luma = 0.299 * float(med[0]) + 0.587 * float(med[1]) + 0.114 * float(med[2])
+    tone = "dark" if luma < 110.0 else "light"
+
+    # Quantize saturated pixels (skip near-gray/near-white/near-black) to surface brand accent colors
+    flat = arr.reshape(-1, 3).astype(np.float32)
+    mx = flat.max(axis=1)
+    mn = flat.min(axis=1)
+    sat = np.where(mx > 1.0, (mx - mn) / np.maximum(mx, 1.0), 0.0)
+    mask = (sat >= 0.35) & (mx >= 55.0) & (mn <= 220.0)
+    accents: list[str] = []
+    if int(mask.sum()) >= 30:
+        q = (flat[mask] // 24 * 24 + 12).clip(0, 255).astype(np.uint8)
+        uniq, counts = np.unique(q, axis=0, return_counts=True)
+        top_idx = np.argsort(-counts)[:4]
+        for ti in top_idx:
+            c = uniq[ti]
+            accents.append("#{:02X}{:02X}{:02X}".format(int(c[0]), int(c[1]), int(c[2])))
+
+    def _zone_active(x0: float, y0: float, x1: float, y1: float) -> bool:
+        patch = arr[int(h * y0) : max(int(h * y0) + 1, int(h * y1)), int(w * x0) : max(int(w * x0) + 1, int(w * x1))]
+        return bool(float(patch.std()) > 16.0)
+
+    return {
+        "bg_hex": bg_hex,
+        "bg_rgb": [int(med[0]), int(med[1]), int(med[2])],
+        "tone": tone,
+        "accents": accents,
+        "chrome_hits": {
+            "top_right_logo": _zone_active(0.80, 0.03, 0.97, 0.16),
+            "top_left_logo": _zone_active(0.03, 0.03, 0.20, 0.16),
+            "bottom_right_pagenum": _zone_active(0.90, 0.90, 0.98, 0.98),
+        },
+    }
+
+
+def dissect_pdf(
+    pdf_path: str | Path,
+    pages: set[int] | None = None,
+    *,
+    overview_out: str | Path | None = None,
+    render_pages_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """Read-only dissector for `.pdf` slide decks (handles both vector PDFs and 4K raster-only slide PDFs)."""
+    p = Path(pdf_path)
+    if not p.is_file():
+        return make_report("ref_ingest", "error", problems=[f"PDF file not found: {p}"])
+    try:
+        import fitz  # PyMuPDF
+        import numpy as np
+        from PIL import Image, ImageDraw
+    except ImportError as exc:
+        return make_report(
+            "ref_ingest",
+            "error",
+            problems=[f"PDF slide dissection requires PyMuPDF, Pillow, and numpy: {exc}"],
+        )
+
+    doc = fitz.open(str(p))
+    total_pages = len(doc)
+    if total_pages == 0:
+        doc.close()
+        return make_report("ref_ingest", "failed", problems=["PDF contains 0 pages"])
+
+    r0 = doc[0].rect
+    w_pt, h_pt = float(r0.width), float(r0.height)
+    w_in, h_in = round(w_pt / 72.0, 3), round(h_pt / 72.0, 3)
+    aspect = round(w_pt / max(1.0, h_pt), 4)
+
+    obs_fonts: Counter[str] = Counter()
+    obs_sizes: Counter[float] = Counter()
+    accent_counter: Counter[str] = Counter()
+    chrome_counts: Counter[str] = Counter()
+    dark_pages: list[int] = []
+    light_pages: list[int] = []
+    dark_rgbs: list[list[int]] = []
+    light_rgbs: list[list[int]] = []
+    raster_pages: list[int] = []
+    ocr_pages: list[int] = []
+    slide_profiles: list[dict[str, Any]] = []
+    thumbs: list[tuple[int, Any, str]] = []
+    rendered_files: list[str] = []
+
+    render_dir = Path(render_pages_dir) if render_pages_dir else None
+    if render_dir is not None:
+        render_dir.mkdir(parents=True, exist_ok=True)
+
+    try:
+        for idx in range(1, total_pages + 1):
+            if pages is not None and idx not in pages:
+                continue
+            pg = doc[idx - 1]
+            rect = pg.rect
+            pw, ph = max(1.0, float(rect.width)), max(1.0, float(rect.height))
+            vis = _sample_pdf_page_visuals(pg)
+            if vis["tone"] == "dark":
+                dark_pages.append(idx)
+                dark_rgbs.append(vis["bg_rgb"])
+            else:
+                light_pages.append(idx)
+                light_rgbs.append(vis["bg_rgb"])
+            for ac in vis["accents"]:
+                accent_counter[ac] += 1
+            for ck, hit in vis["chrome_hits"].items():
+                if hit:
+                    chrome_counts[ck] += 1
+
+            # Inspect PDF text spans, vector paths, and embedded images
+            tdict = pg.get_text("dict")
+            native_chars = 0
+            ocr_chars = 0
+            native_texts: list[str] = []
+            ocr_texts: list[str] = []
+            layers: list[dict[str, Any]] = []
+            z_idx = 0
+
+            for blk in tdict.get("blocks", []):
+                if blk.get("type") != 0:
+                    continue
+                b_texts: list[str] = []
+                b_pts: list[float] = []
+                b_fonts: list[str] = []
+                b_is_ocr = True
+                for ln in blk.get("lines", []):
+                    for sp in ln.get("spans", []):
+                        txt = (sp.get("text") or "").strip()
+                        if not txt:
+                            continue
+                        fname = str(sp.get("font") or "")
+                        sz = round(float(sp.get("size") or 0.0), 1)
+                        is_ocr_span = ("glyphless" in fname.lower()) or (int(sp.get("flags", 0)) & 0)
+                        if is_ocr_span:
+                            ocr_chars += len(txt)
+                            ocr_texts.append(txt)
+                        else:
+                            b_is_ocr = False
+                            native_chars += len(txt)
+                            native_texts.append(txt)
+                            if fname:
+                                obs_fonts[fname] += 1
+                                b_fonts.append(fname)
+                            if sz > 0:
+                                obs_sizes[sz] += 1
+                                b_pts.append(sz)
+                        b_texts.append(txt)
+                if b_texts and not b_is_ocr:
+                    bx0, by0, bx1, by1 = blk["bbox"]
+                    full_t = " ".join(b_texts)
+                    layers.append({
+                        "z": z_idx,
+                        "kind": "text_shape",
+                        "bbox": [round(bx0 / pw, 4), round(by0 / ph, 4), round((bx1 - bx0) / pw, 4), round((by1 - by0) / ph, 4)],
+                        "fonts": sorted(set(b_fonts)),
+                        "font_sizes_pt": sorted(set(b_pts)),
+                        "observed_chars": len(full_t),
+                        "text_preview": full_t[:80],
+                        "full_text": full_t[:2000],
+                    })
+                    z_idx += 1
+
+            vec_count = len(pg.get_drawings())
+            raw_imgs = pg.get_images(full=True)
+            raw_img_px = [int(raw_imgs[0][2]), int(raw_imgs[0][3])] if raw_imgs else None
+            img_infos = pg.get_image_info(xrefs=True)
+            for info in img_infos:
+                ib = info.get("bbox")
+                if ib and len(ib) == 4:
+                    layers.append({
+                        "z": z_idx,
+                        "kind": "pic",
+                        "bbox": [round(ib[0] / pw, 4), round(ib[1] / ph, 4), round((ib[2] - ib[0]) / pw, 4), round((ib[3] - ib[1]) / ph, 4)],
+                        "px_size": [int(info.get("width", 0)), int(info.get("height", 0))],
+                    })
+                    z_idx += 1
+
+            raster_only = (native_chars < 10) and (vec_count < 5) and (len(raw_imgs) >= 1)
+            if raster_only:
+                raster_pages.append(idx)
+            if ocr_chars > 0 and native_chars < 10:
+                ocr_pages.append(idx)
+
+            page_type = "raster_only" if raster_only else _infer_slide_page_type(layers, False, idx)
+            if raster_only and vis["tone"] == "dark":
+                page_type = "cover_or_divider_raster"
+
+            slide_profiles.append({
+                "page": idx,
+                "page_mode": "raster_slide_only" if raster_only else "vector_native",
+                "raster_slide_only": raster_only,
+                "tone": vis["tone"],
+                "bg_hex": vis["bg_hex"],
+                "native_chars": native_chars,
+                "ocr_chars": ocr_chars,
+                "vector_drawings": vec_count,
+                "embedded_images": len(raw_imgs),
+                "raw_image_px": raw_img_px,
+                "inferred_page_type": page_type,
+                "ocr_text_preview": (" ".join(ocr_texts))[:160] if (ocr_texts and raster_only) else "",
+                "visual_layers": layers,
+            })
+
+            if overview_out is not None or render_dir is not None:
+                dpi = 150 if render_dir is not None else 72
+                pix_r = pg.get_pixmap(dpi=dpi, alpha=False)
+                im = Image.frombytes("RGB", [pix_r.width, pix_r.height], pix_r.samples)
+                if render_dir is not None:
+                    rfile = render_dir / f"slide_{idx:02d}.png"
+                    im.save(rfile)
+                    rendered_files.append(str(rfile.resolve()))
+                if overview_out is not None:
+                    tag = f"P{idx:02d} [{vis['tone'].upper()} {vis['bg_hex']}]"
+                    if raw_img_px and raster_only:
+                        tag += f" {raw_img_px[0]}x{raw_img_px[1]}"
+                    thumbs.append((idx, im.resize((420, int(round(420 / max(0.5, aspect)))), Image.Resampling.LANCZOS), tag))
+    finally:
+        doc.close()
+
+    overview_saved: str | None = None
+    if overview_out is not None and thumbs:
+        cols = 3
+        rows = (len(thumbs) + cols - 1) // cols
+        cw, ch = thumbs[0][1].size
+        pad, hdr = 12, 24
+        grid = Image.new("RGB", (cols * (cw + pad) + pad, rows * (ch + hdr + pad) + pad), (241, 245, 249))
+        dr = ImageDraw.Draw(grid)
+        for ti, (_pnum, th, tag) in enumerate(thumbs):
+            r_i, c_i = divmod(ti, cols)
+            x = pad + c_i * (cw + pad)
+            y = pad + r_i * (ch + hdr + pad)
+            dr.rectangle([x, y, x + cw, y + hdr], fill=(15, 23, 42))
+            dr.text((x + 8, y + 5), tag, fill=(255, 255, 255))
+            grid.paste(th, (x, y + hdr))
+        ov_p = Path(overview_out)
+        ov_p.parent.mkdir(parents=True, exist_ok=True)
+        grid.save(ov_p)
+        overview_saved = str(ov_p.resolve())
+
+    inspected = max(1, len(slide_profiles))
+    med_dark = (
+        "#{:02X}{:02X}{:02X}".format(*[int(v) for v in np.median(dark_rgbs, axis=0)]) if dark_rgbs else None
+    )
+    med_light = (
+        "#{:02X}{:02X}{:02X}".format(*[int(v) for v in np.median(light_rgbs, axis=0)]) if light_rgbs else None
+    )
+    recurring_chrome: list[dict[str, Any]] = []
+    zone_boxes = {
+        "top_right_logo": [0.80, 0.03, 0.17, 0.13],
+        "top_left_logo": [0.03, 0.03, 0.17, 0.13],
+        "bottom_right_pagenum": [0.90, 0.90, 0.08, 0.08],
+    }
+    for zk, cnt in chrome_counts.items():
+        ratio = round(cnt / inspected, 3)
+        if ratio >= 0.7:
+            recurring_chrome.append({"zone": zk, "coverage_ratio": ratio, "bbox": zone_boxes[zk]})
+
+    profile = {
+        "source_file": p.name,
+        "source_format": "pdf",
+        "source_sha256": hashlib.sha256(p.read_bytes()).hexdigest(),
+        "canvas": {
+            "width_pt": round(w_pt, 2),
+            "height_pt": round(h_pt, 2),
+            "width_in": w_in,
+            "height_in": h_in,
+            "aspect_ratio": aspect,
+        },
+        "pdf_rhythm": {
+            "dark_pages": dark_pages,
+            "light_pages": light_pages,
+            "median_dark_bg": med_dark,
+            "median_light_bg": med_light,
+            "top_accent_colors": [{"hex": h, "pages": c} for h, c in accent_counter.most_common(6)],
+            "recurring_chrome_zones": recurring_chrome,
+        },
+        "observed_identity": {
+            "top_fonts": [{"typeface": k, "runs": v} for k, v in obs_fonts.most_common(8)],
+            "font_size_ladder_pt": [{"pt": k, "runs": v} for k, v in obs_sizes.most_common(12)],
+        },
+        "overview_image": overview_saved,
+        "rendered_pages": rendered_files,
+        "slides": slide_profiles,
+    }
+
+    warnings: list[dict[str, Any]] = []
+    if raster_pages:
+        warnings.append({
+            "code": "raster_only_pdf_slides",
+            "pages": raster_pages,
+            "ocr_overlay_pages": ocr_pages,
+            "reason": "these PDF pages are full-slide raster images (or Glyphless OCR over raster); use overview_image + selective VLM inspection for layout grammar and pdf_figure.py crop for individual photos",
+        })
+
+    return make_report(
+        "ref_ingest",
+        "passed",
+        warnings=warnings,
+        metrics={
+            "source_format": "pdf",
+            "total_slides": total_pages,
+            "slides_inspected": len(slide_profiles),
+            "vector_native_slides": len(slide_profiles) - len(raster_pages),
+            "raster_only_slides": len(raster_pages),
+            "dark_pages": len(dark_pages),
+            "light_pages": len(light_pages),
+            "overview_image": overview_saved,
+            "page_types": dict(Counter(s["inferred_page_type"] for s in slide_profiles)),
+        },
+        profile=profile,
+    )
+
+
+def dissect_reference(
+    ref_path: str | Path,
+    pages: set[int] | None = None,
+    *,
+    overview_out: str | Path | None = None,
+    render_pages_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """Auto-dispatch `.pptx` (OOXML) vs `.pdf` (vector/raster slide deck) reference dissection."""
+    p = Path(ref_path)
+    if p.suffix.lower() == ".pdf":
+        return dissect_pdf(p, pages=pages, overview_out=overview_out, render_pages_dir=render_pages_dir)
+    return dissect_pptx(p, pages=pages)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("pptx", help="Path to external reference .pptx")
+    ap.add_argument("pptx", help="Path to external reference .pptx or .pdf slide deck")
     ap.add_argument("--pages", help="Optional comma-separated 1-based page numbers, e.g. 1,2,5")
     ap.add_argument("-o", "--output", help="Optional path to write full reference_profile JSON")
+    ap.add_argument("--overview-out", help="PDF only: write 3-column numbered overview contact sheet PNG")
+    ap.add_argument("--render-pages-dir", help="PDF only: render inspected pages at 150 DPI PNGs into directory")
     args = ap.parse_args()
 
     try:
         page_set = {int(x.strip()) for x in args.pages.split(",") if x.strip()} if args.pages else None
-        report = dissect_pptx(args.pptx, pages=page_set)
+        report = dissect_reference(
+            args.pptx,
+            pages=page_set,
+            overview_out=args.overview_out,
+            render_pages_dir=args.render_pages_dir,
+        )
     except Exception as exc:
         report = make_report("ref_ingest", "error", problems=[str(exc)])
         print(json.dumps(report, ensure_ascii=False, indent=2))
