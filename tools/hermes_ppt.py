@@ -412,6 +412,8 @@ def cmd_build(
     allow_render_skip: bool = False,
     allow_overflow: bool = False,
     allow_placeholder: bool = False,
+    strict_claim: bool = False,
+    outline: str | Path | None = None,
     skip_visual_critic: bool = False,
     force_overwrite: bool = False,
 ) -> dict[str, Any]:
@@ -428,6 +430,14 @@ def cmd_build(
         return make_report("hermes_ppt", "failed", problems=["--engine adaptive requires --payload <payload.json>"])
 
     payload = json.loads(Path(payload_path).read_text(encoding="utf-8")) if payload_path else {"slides": []}
+    from plan_lock import check
+    lock_errors, lock_warnings, locked_pages = check(pdir,payload,html_dir if eff_engine=="html" else None,strict_claim,outline)
+    if lock_errors:
+        return make_report("hermes_ppt","failed",problems=lock_errors,warnings=lock_warnings)
+    render_dir = pdir/"render_work"
+    if locked_pages:
+        import tempfile
+        render_dir = Path(tempfile.mkdtemp(prefix="plan_render_", dir=pdir))
     selections = json.loads(Path(selections_path).read_text(encoding="utf-8")) if selections_path else {}
 
     # Apply selections and snapshot every verified image into project delivery_assets/ + immutable assets.json
@@ -524,7 +534,7 @@ def cmd_build(
 
     assets_manifest_path = write_json(pdir / "assets.json", {"assets": assets_entries}) if assets_entries else None
     critic_rep: dict[str, Any] | None = None
-    extra_warnings: list[Any] = []
+    extra_warnings: list[Any] = lock_warnings
 
     if eff_engine == "html":
         # Primary visual-first LLM HTML+SVG engine: inject data-fact & verified assets -> visual_critic -> ppt_gate
@@ -534,7 +544,7 @@ def cmd_build(
             tokens_p.write_text(generate_tokens_css(thm, safe), encoding="utf-8")
         st_render = inject_html_dir(
             html_dir,
-            pdir / "render_work",
+            render_dir,
             facts_path=facts_path,
             resolved_assets=slot_asset_map,
             tokens_css_path=tokens_p,
@@ -562,7 +572,7 @@ def cmd_build(
         final_payload_path = write_json(pdir / "payload.build.json", payload)
         st_render = render_adaptive_deck(
             final_payload_path,
-            pdir / "render_work",
+            render_dir,
             facts_path=facts_path,
             theme_id=theme_id,
             base_pptx=base_pptx,
@@ -647,6 +657,11 @@ def cmd_build(
                 "ref_png": None,
             })
 
+    for i, meta in enumerate(slides_meta):
+        page = locked_pages[i] if locked_pages else (payload_slides[i] if i < len(payload_slides) else {})
+        meta["part_id"] = page.get("part_id")
+        if locked_pages:
+            meta.update({k:page[k] for k in ("page_id","intent","claim")})
     all_gen_shas = sorted(set(generated_asset_shas) | _pptx_media_shas(output_pptx))
     slot_map_path = write_json(
         pdir / "slot_map.json",
@@ -875,6 +890,8 @@ def main() -> None:
     p_b.add_argument("--allow-render-skip", action="store_true")
     p_b.add_argument("--allow-overflow", action="store_true")
     p_b.add_argument("--allow-placeholder", action="store_true")
+    p_b.add_argument("--outline")
+    p_b.add_argument("--strict-claim", action="store_true")
     p_b.add_argument("--skip-visual-critic", action="store_true")
     p_b.add_argument("--force-overwrite", action="store_true")
 
@@ -912,7 +929,7 @@ def main() -> None:
                 theme_id=args.theme, base_pptx=args.base_pptx,
                 de_ai=args.de_ai, allow_render_skip=args.allow_render_skip,
                 allow_overflow=args.allow_overflow, allow_placeholder=args.allow_placeholder,
-                skip_visual_critic=args.skip_visual_critic,
+                skip_visual_critic=args.skip_visual_critic,strict_claim=args.strict_claim,outline=args.outline,
                 force_overwrite=args.force_overwrite,
             )
         else:

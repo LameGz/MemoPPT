@@ -71,3 +71,27 @@ def test_wireframe_source():
                               dict(top=32,bottom=32,left=60,right=60),"normal","cover",{},set(),[])
     assert "策划稿 · 未设计" in html and "配图占位 · Factory" in html
     assert "<svg" not in html and 'data-ppt="notes"' in html
+
+
+def test_locked_html_and_adaptive(tmp_path):
+    from hermes_ppt import cmd_approve
+    from plan_lock import check
+    doc = outline()
+    src, facts = tmp_path/"outline.json", tmp_path/"facts.json"
+    src.write_text(json.dumps(doc))
+    facts.write_text('{"F1":10}')
+    payload = plan.artifacts(doc)[2]
+    assert check(tmp_path,payload)[1][0]["code"] == "no_plan_lock"
+    cmd_approve(tmp_path,src,facts,"user")
+    for i,s in enumerate(payload["slides"]):
+        (tmp_path/f"{i}.html").write_text(f'<meta name="ppt-page-id" content="{s["page_id"]}"><h1>{s["claim"]}</h1><span data-fact="F1"></span>',encoding="utf-8")
+    assert check(tmp_path,payload,tmp_path)[0] == []
+    assert check(tmp_path,payload,tmp_path)[1][0]["code"] == "plan_fact_unplanned"
+    last = tmp_path/"4.html"
+    last.write_text('<meta name="ppt-page-id" content="end"><h1>Approve expansions</h1>')
+    assert check(tmp_path,payload,tmp_path)[0] == ["plan_fact_missing: end F1"]
+    assert "plan_claim_drift: end" in check(tmp_path,payload,tmp_path,True)[0]
+    payload["slides"].reverse()
+    assert "plan_page_order" in check(tmp_path,payload)[0]
+    src.write_text(json.dumps(doc, indent=2))
+    assert check(tmp_path,payload)[0] == ["plan_lock_stale"]
