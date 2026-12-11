@@ -21,6 +21,8 @@ import re
 import shutil
 import sqlite3
 import sys
+from lxml import html as html_parser
+
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -39,6 +41,30 @@ from visual_critic import critique_html_dir  # noqa: E402
 _FACT_SLOT_RE = re.compile(r'\bdata-fact=["\']([^"\']+)["\']')
 _CHART_FACT_RE = re.compile(r'"fact"\s*:\s*"([^"]+)"')
 _ASSET_SLOT_RE = re.compile(r'\bdata-asset-slot=["\']([^"\']+)["\']')
+
+
+def structure_fingerprint(markup: str) -> frozenset[str]:
+    """Capture parent/child layout edges independent of copy and bound facts."""
+    if not markup.strip():
+        return frozenset()
+    root = html_parser.document_fromstring(markup)
+    body = root.find("body")
+    if body is None:
+        return frozenset()
+
+    def signature(node):
+        classes = ".".join(sorted(node.get("class", "").split()))
+        return f"{node.tag}.{classes}[{node.get('data-ppt', '')}]"
+
+    return frozenset(
+        f"{signature(node.getparent())}>{signature(node)}"
+        for node in body.iterdescendants()
+        if isinstance(node.tag, str) and node.tag not in {"script", "style", "meta"}
+    )
+
+
+def structure_similarity(left: frozenset[str], right: frozenset[str]) -> float:
+    return len(left & right) / len(left | right) if left and right else 0.0
 
 
 def _ensure_template_table(conn: sqlite3.Connection) -> None:
@@ -188,7 +214,7 @@ def recall_templates(
     genre: str,
     *,
     intent: str | None = None,
-    top_k: int = 4,
+    top_k: int | None = 4,
 ) -> dict[str, Any]:
     canon_genre = normalize_genre(genre, strict=True)
     canon_intent = normalize_intent(intent, strict=True) if intent else None

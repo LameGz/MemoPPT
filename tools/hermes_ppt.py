@@ -54,6 +54,8 @@ from library_db import (  # noqa: E402
 )
 from ppt_gate import run_pipeline  # noqa: E402
 from template_store import (  # noqa: E402
+    structure_fingerprint,
+    structure_similarity,
     recall_templates,
     record_template_outcome,
     save_template,
@@ -168,6 +170,9 @@ def cmd_prepare(
         tpl_rep = recall_templates(db_path, genre=canon_genre, top_k=4)
         self_built_templates = tpl_rep.get("templates", [])
 
+    for template in self_built_templates:
+        template["reuse_meta_tag"] = f'<meta name="ppt-template-id" content="{template["tpl_id"]}"/>'
+
     facts_summary: dict[str, Any] = {}
     if facts_path and Path(facts_path).is_file():
         f_doc = json.loads(Path(facts_path).read_text(encoding="utf-8"))
@@ -191,6 +196,7 @@ def cmd_prepare(
         "hybrid_diagram_rule": "Use HTML <div> for all diagram node boxes & text (native editable DrawingML) and text-free <svg data-ppt='diagram'> strictly for connectors, arrows, curves, and visual frames (native_char_ratio=1.0).",
         "fact_injection_rule": "Use <span data-fact='F12' data-fact-mode='split'></span> in HTML and {\"fact\":\"F12\"} inside chart JSON scripts; never hardcode statistics.",
         "self_built_templates": self_built_templates,
+        "template_reuse_rule": 'For a reused template, copy its reuse_meta_tag into the slide head. Omit it for original layouts. Include <meta name="ppt-intent" content="…"/> for every slide.',
         "exemplar_htmls": exemplar_htmls,
         "approved_rules": approved_rules,
         "avoid_rules": avoid_rules,
@@ -525,6 +531,14 @@ def cmd_build(
     slides_meta: list[dict[str, Any]] = []
     payload_slides = payload.get("slides") or []
     if eff_engine == "html" and html_dir:
+        prepare_path = pdir / "prepare.json"
+        prepared = json.loads(prepare_path.read_text(encoding="utf-8")) if prepare_path.is_file() else {}
+        genre = prepared.get("genre") or payload.get("genre")
+        candidates = recall_templates(fb_db, genre, top_k=None)["templates"] if fb_db and genre else []
+        fingerprints = {
+            t["tpl_id"]: structure_fingerprint(Path(t["html_path"]).read_text(encoding="utf-8"))
+            for t in candidates if Path(t["html_path"]).is_file()
+        }
         src_html_files = sorted(Path(html_dir).glob("*.html"))
         for i, hf in enumerate(src_html_files, 1):
             sl_p = payload_slides[i - 1] if i - 1 < len(payload_slides) else {}
@@ -532,6 +546,12 @@ def cmd_build(
             m_tpl = _TPL_META_RE.search(raw_h)
             m_int = _INTENT_META_RE.search(raw_h)
             tid = sl_p.get("template_id") or (m_tpl.group(1).strip() if m_tpl else None)
+            lineage = "declared" if tid else None
+            if not tid and fingerprints:
+                fp = structure_fingerprint(raw_h)
+                score, candidate = max((structure_similarity(fp, other), key) for key, other in fingerprints.items())
+                if score >= 0.85:
+                    tid, lineage = candidate, "inferred"
             sl_intent = sl_p.get("intent") or (m_int.group(1).strip() if m_int else "metrics")
             ref_png = pdir / "gate_work" / "html_refs" / f"slide_{i:02d}.png"
             rend_h = Path(rendered_html_dir) / hf.name
@@ -542,8 +562,11 @@ def cmd_build(
                 "source_html": str(hf.resolve()),
                 "rendered_html": str(rend_h.resolve()) if rend_h.is_file() else None,
                 "template_id": tid,
+                "lineage": lineage,
                 "ref_png": str(ref_png.resolve()) if ref_png.is_file() else None,
             })
+        if candidates and not any(sl["template_id"] for sl in slides_meta):
+            extra_warnings.append({"code": "template_lineage_missing", "genre": genre})
     else:
         for i, sl_p in enumerate(payload_slides, 1):
             slides_meta.append({

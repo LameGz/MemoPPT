@@ -12,6 +12,8 @@ Single-source HTML-to-PPTX pipeline (`HTML+SVG → scene.json → PPTX`) with un
 ## 0. Recommended Hermes Batch Flow (`tools/hermes_ppt.py`)
 
 **Primary engine (`--engine html`)**: LLM authors bespoke visual-first HTML+SVG slides using the auto-generated `tokens.css`, `<span data-fact="F12" data-fact-mode="split"></span>`, `<img data-asset-slot="p03">`, and hybrid editable diagrams (`<div>` nodes + text-free `<svg>` connectors — see [docs/hybrid-diagram-recipes.md](docs/hybrid-diagram-recipes.md)), gated by `html_fact_inject.py` + `visual_critic.py` + `ppt_gate.py`.
+When adapting a recalled template, copy its `reuse_meta_tag` into the page head. Omit the template ID for a new layout. Set `<meta name="ppt-intent" content="…"/>` on every page.
+
 For build exit codes 3 and 4, report “未经 PowerPoint 真机渲染验证”.
 
 **Fallback engine (`--engine adaptive`)**: Deterministic `SlidePayload` template FSM for weak models or rapid drafts.

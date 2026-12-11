@@ -748,7 +748,8 @@ def test_html_primary_engine_data_fact_injection_visual_critic_and_gate(tmp_path
 # Closed Self-Learning Loop: Template Library + Image Reuse + Anti-Laundering
 # ---------------------------------------------------------------------------
 
-def test_closed_loop_two_consecutive_decks_learn_template_and_image_reuse(tmp_path: Path) -> None:
+@pytest.mark.parametrize("lineage", ["declared", "inferred"])
+def test_closed_loop_two_consecutive_decks_learn_template_and_image_reuse(tmp_path: Path, lineage: str) -> None:
     """Two-deck end-to-end self-learning proof:
     - Deck 1: soft image pick logs feedback -> build emits slot_map.json -> mark-final --save-templates
       saves reusable HTML template AND blocks trust-laundering of generated-deck photos.
@@ -931,6 +932,10 @@ def test_closed_loop_two_consecutive_decks_learn_template_and_image_reuse(tmp_pa
         "<meta charset=\"UTF-8\"/>",
         f'<meta charset="UTF-8"/><meta name="ppt-template-id" content="{tpl_id}"/>',
     )
+    assert recalled_tpl["reuse_meta_tag"] in cloned_html
+    assert "reuse_meta_tag" in prep2["template_reuse_rule"]
+    if lineage == "inferred":
+        cloned_html = cloned_html.replace(recalled_tpl["reuse_meta_tag"], "")
     (hdir2 / "01_reused.html").write_text(cloned_html, encoding="utf-8")
 
     pay2_p = proj2 / "payload.json"
@@ -950,6 +955,8 @@ def test_closed_loop_two_consecutive_decks_learn_template_and_image_reuse(tmp_pa
     )
     assert rc_b2 in (0, 3, 4), d_b2
     assert d_b2["metrics"]["visual_critic_passed"] is True
+    saved_slide = json.loads((proj2 / "slot_map.json").read_text(encoding="utf-8"))["slides"][0]
+    assert (saved_slide["lineage"], saved_slide["template_id"]) == (lineage, tpl_id)
     # Confirm Deck 2 PPTX carries brand-new Round 2 numbers (including inside grouped cards) and zero stale Round 1 numbers!
     prs2 = Presentation(str(deck2_pptx))
     all_txt2 = " ".join(
