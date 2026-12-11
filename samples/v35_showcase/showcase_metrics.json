@@ -1,0 +1,94 @@
+{
+  "templates": {
+    "slate_light": {
+      "path": "samples/v35_showcase/templates/corp_slate_light.pptx",
+      "size_kb": 27.0,
+      "chrome_shapes": 3,
+      "clr_map": {
+        "bg1": "lt1",
+        "tx1": "dk1",
+        "bg2": "lt2",
+        "tx2": "dk2",
+        "accent1": "accent1",
+        "accent2": "accent2",
+        "accent3": "accent3",
+        "accent4": "accent4",
+        "accent5": "accent5",
+        "accent6": "accent6",
+        "hlink": "hlink",
+        "folHlink": "folHlink"
+      }
+    },
+    "midnight_dark": {
+      "path": "samples/v35_showcase/templates/corp_midnight_dark.pptx",
+      "size_kb": 27.0,
+      "chrome_shapes": 3,
+      "clr_map": {
+        "bg1": "dk1",
+        "tx1": "lt1",
+        "bg2": "dk2",
+        "tx2": "lt2",
+        "accent1": "accent1",
+        "accent2": "accent2",
+        "accent3": "accent3",
+        "accent4": "accent4",
+        "accent5": "accent5",
+        "accent6": "accent6",
+        "hlink": "hlink",
+        "folHlink": "folHlink"
+      }
+    },
+    "warm_consulting": {
+      "path": "samples/v35_showcase/templates/corp_warm_consulting.pptx",
+      "size_kb": 27.0,
+      "chrome_shapes": 3,
+      "clr_map": {
+        "bg1": "lt1",
+        "tx1": "dk1",
+        "bg2": "lt2",
+        "tx2": "dk2",
+        "accent1": "accent1",
+        "accent2": "accent2",
+        "accent3": "accent3",
+        "accent4": "accent4",
+        "accent5": "accent5",
+        "accent6": "accent6",
+        "hlink": "hlink",
+        "folHlink": "folHlink"
+      }
+    }
+  },
+  "decks": {
+    "executive_q3": {
+      "pptx": "samples/v35_showcase/deck_executive_q3.pptx",
+      "template": "corp_slate_light.pptx",
+      "slides": 5,
+      "size_kb": 491.5,
+      "native_char_ratio": 1.0,
+      "status": "passed_unverified",
+      "visual_verified": false,
+      "auto_bound": 1,
+      "boss_diff_changes": 2,
+      "curated_exemplars_saved": 2
+    },
+    "bp_dark": {
+      "pptx": "samples/v35_showcase/deck_bp_dark.pptx",
+      "template": "corp_midnight_dark.pptx",
+      "slides": 4,
+      "size_kb": 400.2,
+      "native_char_ratio": 1.0,
+      "status": "passed_unverified",
+      "visual_verified": false,
+      "contact_sheet": "samples/v35_showcase/v35_contact_sheet_demo.png"
+    },
+    "consulting_strategy": {
+      "pptx": "samples/v35_showcase/deck_consulting_strategy.pptx",
+      "template": "corp_warm_consulting.pptx",
+      "slides": 4,
+      "size_kb": 154.2,
+      "native_char_ratio": 1.0,
+      "status": "passed_unverified",
+      "visual_verified": false
+    }
+  }
+}

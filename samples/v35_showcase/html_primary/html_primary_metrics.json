@@ -1,0 +1,15 @@
+{
+  "pptx": "samples/v35_showcase/html_primary/html_primary_3slides_b2.pptx",
+  "size_kb": 792.6,
+  "status": "passed_unverified",
+  "engine": "html",
+  "visual_critic_passed": true,
+  "avg_active_ratio": 0.951,
+  "native_char_ratio": 1.0,
+  "rasterized_diagram_chars": 0,
+  "slides_1x1": [
+    "samples/v35_showcase/html_primary/slide_01_exec_1x1.png",
+    "samples/v35_showcase/html_primary/slide_02_bp_hybrid_1x1.png",
+    "samples/v35_showcase/html_primary/slide_03_consulting_1x1.png"
+  ]
+}

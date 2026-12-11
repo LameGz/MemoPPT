@@ -308,6 +308,38 @@ def sync_memory_markdown(store_path: str | Path, memory_md: str | Path, max_entr
     )
 
 
+def retire_judgment(
+    store_path: str | Path,
+    judgment_id: str,
+    *,
+    superseded_by: str | None = None,
+    reason: str = "",
+) -> dict[str, Any]:
+    """Mark an outdated ruling as retired/superseded without deleting audit history."""
+    sp = Path(store_path)
+    records = _load_records(sp)
+    found = False
+    new_status = "superseded" if superseded_by else "retired"
+    for r in records:
+        if r.get("id") == judgment_id:
+            r["status"] = new_status
+            r["retired_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            if superseded_by:
+                r["superseded_by"] = superseded_by
+            if reason:
+                r["retire_reason"] = reason
+            found = True
+            break
+    if not found:
+        return make_report("judgment_store", "failed", problems=[f"judgment id not found: {judgment_id}"])
+    sp.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in records) + "\n", encoding="utf-8")
+    return make_report(
+        "judgment_store",
+        "passed",
+        metrics={"action": "retire", "id": judgment_id, "new_status": new_status, "superseded_by": superseded_by},
+    )
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -340,6 +372,12 @@ def main() -> None:
     p_mem.add_argument("--store", required=True)
     p_mem.add_argument("--memory-md", required=True)
     p_mem.add_argument("--max-entries", type=int, default=12)
+
+    p_ret = sub.add_parser("retire", help="Retire or supersede an outdated judgment")
+    p_ret.add_argument("--store", required=True)
+    p_ret.add_argument("--id", required=True)
+    p_ret.add_argument("--superseded-by")
+    p_ret.add_argument("--reason", default="")
 
     args = ap.parse_args()
     try:
@@ -374,6 +412,8 @@ def main() -> None:
             )
         elif args.cmd == "distill-preview":
             report = distill_preview(args.store, threshold=args.threshold)
+        elif args.cmd == "retire":
+            report = retire_judgment(args.store, args.id, superseded_by=args.superseded_by, reason=args.reason)
         else:
             report = sync_memory_markdown(args.store, args.memory_md, max_entries=args.max_entries)
     except Exception as exc:

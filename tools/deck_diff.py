@@ -152,27 +152,52 @@ def diff_decks(generated_pptx: str | Path, finalized_pptx: str | Path) -> dict[s
         lg = _index_layers(sg)
         lf = _index_layers(sf)
 
-        # Deleted shapes / cards
+        # Deleted shapes / cards (and detect real-world Delete + Paste photo swaps across shape names!)
+        sf_pic_shas = {ly.get("media_sha256_16") for ly in lf.values() if ly.get("kind") == "pic" and ly.get("media_sha256_16")}
+        sg_pic_shas = {ly.get("media_sha256_16") for ly in lg.values() if ly.get("kind") == "pic" and ly.get("media_sha256_16")}
+        del_pics: list[tuple[str, dict[str, Any]]] = []
+        add_pics: list[tuple[str, dict[str, Any]]] = []
+
         for name, item_g in lg.items():
             if name not in lf:
-                changes.append({
+                entry = {
                     "page": pnum,
                     "kind": "shape_deleted",
                     "name": name,
                     "element_kind": item_g.get("kind"),
                     "text_preview": item_g.get("text_preview", "")[:40],
-                })
+                }
+                if item_g.get("kind") == "pic" and item_g.get("media_sha256_16"):
+                    entry["media_sha256_16"] = item_g["media_sha256_16"]
+                    if not str(name).lower().startswith("background") and item_g["media_sha256_16"] not in sf_pic_shas:
+                        del_pics.append((name, item_g))
+                changes.append(entry)
 
         # Added shapes
         for name, item_f in lf.items():
             if name not in lg:
-                changes.append({
+                entry = {
                     "page": pnum,
                     "kind": "shape_added",
                     "name": name,
                     "element_kind": item_f.get("kind"),
                     "text_preview": item_f.get("text_preview", "")[:40],
-                })
+                }
+                if item_f.get("kind") == "pic" and item_f.get("media_sha256_16"):
+                    entry["media_sha256_16"] = item_f["media_sha256_16"]
+                    if not str(name).lower().startswith("background") and item_f["media_sha256_16"] not in sg_pic_shas:
+                        add_pics.append((name, item_f))
+                changes.append(entry)
+
+        # Pair deleted & pasted foreground pictures on the same slide as image_replaced
+        for (dn, dg), (an, af) in zip(del_pics, add_pics):
+            changes.append({
+                "page": pnum,
+                "kind": "image_replaced",
+                "name": f"{dn}->{an}",
+                "from_sha": dg["media_sha256_16"],
+                "to_sha": af["media_sha256_16"],
+            })
 
         # Modified shapes (position, size, font pt, full text, image SHA)
         for name in sorted(set(lg) & set(lf)):
@@ -222,32 +247,84 @@ def diff_decks(generated_pptx: str | Path, finalized_pptx: str | Path) -> dict[s
                         "to_sha": sb,
                     })
 
-    # Summarize actionable learning candidates for Hermes (for human confirmation before recording)
+    # Identify boss-retained pages (aligned, zero shape deletions, zero image swaps, <=1 minor edit)
+    deleted_page_nums = {int(c["page"]) for c in changes if c["kind"] == "slide_deleted"}
+    heavily_edited_pages: set[int] = set()
+    minor_edit_counts: dict[int, int] = {}
+    for c in changes:
+        pg_num = c.get("page")
+        if pg_num is None:
+            continue
+        k = c["kind"]
+        if k in ("shape_deleted", "image_replaced", "shape_resized"):
+            heavily_edited_pages.add(int(pg_num))
+        elif k in ("text_edited", "font_size_changed", "shape_moved"):
+            minor_edit_counts[int(pg_num)] = minor_edit_counts.get(int(pg_num), 0) + 1
+    retained_pages = [
+        int(sg["page"])
+        for sg, _sf in aligned
+        if int(sg["page"]) not in deleted_page_nums
+        and int(sg["page"]) not in heavily_edited_pages
+        and minor_edit_counts.get(int(sg["page"]), 0) <= 1
+    ]
+
+    # Summarize structured actionable ruling proposals for Hermes (require human confirmation before recording!)
+    proposed_rulings: list[dict[str, Any]] = []
     sl_del = [c for c in changes if c["kind"] == "slide_deleted"]
     if sl_del:
         candidate_insights.append(
             f"Boss removed {len(sl_del)} slide(s) (e.g. p{sl_del[0]['page']} {sl_del[0]['title_preview']!r}); review deck pacing/outline"
         )
+        proposed_rulings.append({
+            "kind": "slide_deleted",
+            "suggested_verdict": "rejected",
+            "rule_summary": f"避免冗余过渡/同类页（老板删除了 p{sl_del[0]['page']}）",
+            "evidence": sl_del[:3],
+        })
     font_changes = [c for c in changes if c["kind"] == "font_size_changed"]
     if font_changes:
         candidate_insights.append(
             f"Boss adjusted font sizes on {len(font_changes)} shape(s) (e.g. p{font_changes[0]['page']} {font_changes[0]['name']}: {font_changes[0]['from_pt']} -> {font_changes[0]['to_pt']}pt)"
         )
+        proposed_rulings.append({
+            "kind": "font_size_changed",
+            "suggested_verdict": "approved",
+            "rule_summary": f"主标题/关键元素字号按老板偏好调整至 {font_changes[0]['to_pt']}pt",
+            "evidence": font_changes[:3],
+        })
     shortened = [c for c in changes if c["kind"] == "text_edited" and c["delta_chars"] < -4]
     if shortened:
         candidate_insights.append(
             f"Boss shortened text on {len(shortened)} shape(s); consider tighter character budget for this genre"
         )
+        proposed_rulings.append({
+            "kind": "text_shortened",
+            "suggested_verdict": "approved",
+            "rule_summary": f"同体裁单框文案需更精炼（老板在 {len(shortened)} 处大幅删字）",
+            "evidence": shortened[:3],
+        })
     deleted = [c for c in changes if c["kind"] == "shape_deleted"]
     if deleted:
         candidate_insights.append(
             f"Boss deleted {len(deleted)} element(s) (e.g. p{deleted[0]['page']} {deleted[0]['name']}); inspect for clutter/box-itis"
         )
+        proposed_rulings.append({
+            "kind": "shape_deleted",
+            "suggested_verdict": "rejected",
+            "rule_summary": f"减少装饰/冗余模块（老板删除了 {len(deleted)} 个元素）",
+            "evidence": deleted[:3],
+        })
     img_rep = [c for c in changes if c["kind"] == "image_replaced"]
     if img_rep:
         candidate_insights.append(
             f"Boss replaced {len(img_rep)} image(s); ingest finalized deck to capture preferred pptx_context media"
         )
+        proposed_rulings.append({
+            "kind": "image_replaced",
+            "suggested_verdict": "rejected",
+            "rule_summary": f"替换不匹配配图并优先复用老板终稿新图（共替换 {len(img_rep)} 张）",
+            "evidence": img_rep[:3],
+        })
 
     return make_report(
         "deck_diff",
@@ -257,10 +334,13 @@ def diff_decks(generated_pptx: str | Path, finalized_pptx: str | Path) -> dict[s
             "finalized_sha256": pf["source_sha256"],
             "identical_file": pg["source_sha256"] == pf["source_sha256"],
             "total_changes": len(changes),
+            "retained_pages_count": len(retained_pages),
             "candidate_insights_count": len(candidate_insights),
         },
         changes=changes,
+        retained_pages=retained_pages,
         candidate_insights=candidate_insights,
+        proposed_rulings=proposed_rulings,
     )
 
 

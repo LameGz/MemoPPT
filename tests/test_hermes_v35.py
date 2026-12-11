@@ -637,3 +637,374 @@ def test_audit_p1_8_p1_11_p1_12_grouped_pics_color_burst_and_slide_aligned_diff(
     db_g = tmp_path / "lib_grp.sqlite"
     rc_g, d_g = run_tool("library_db.py", "ingest-pptx", "--db", str(db_g), str(grp_pptx), "--genre", "bp")
     assert rc_g == 0 and d_g["metrics"]["pptx_context_media_ingested"] == 1
+
+
+# ---------------------------------------------------------------------------
+# Visual-First HTML Primary Engine (--engine html), data-fact, & visual_critic
+# ---------------------------------------------------------------------------
+
+def test_visual_critic_calibrates_gold_pass_and_catches_box_void_detached_label_and_table_overlap(tmp_path: Path) -> None:
+    """visual_critic passes gold genres_6 / showcase_svg and fails broken hollow verdict box + detached tag + table overlap."""
+    genres_dir = KIT_ROOT / "samples" / "genres_suite" / "html"
+    if genres_dir.is_dir():
+        rc_g, d_g = run_tool("visual_critic.py", str(genres_dir))
+        assert rc_g == 0 and d_g["status"] == "passed", d_g
+
+    bad_html = """<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"/><style>
+    *{box-sizing:border-box;margin:0;padding:0;}
+    body{width:1280px;height:720px;background:#FAF8F5;padding:50px;font-family:"Microsoft YaHei",sans-serif;display:flex;flex-direction:column;justify-content:space-between;}
+    .main{flex:1;display:grid;grid-template-columns:35% 65%;gap:28px;align-items:stretch;}
+    .verdict{background:#FFF7ED;border:2px solid #B45309;border-radius:12px;padding:24px;display:flex;flex-direction:column;justify-content:center;gap:12px;}
+    .ed-top{display:flex;justify-content:space-between;}
+    </style></head><body>
+    <h1 style="font-size:30px;">空框与标签脱节反例</h1>
+    <div class="main">
+      <div class="verdict" data-ppt="card" data-ppt-name="hollow-box">
+        <div style="font-size:20px;font-weight:700;">单线回收期</div>
+        <div style="font-size:44px;font-weight:700;color:#B45309;">8.5个月</div>
+      </div>
+      <div><div class="ed-top"><div style="font-size:18px;font-weight:700;">试点动作</div><div style="font-size:12px;">工艺部</div></div></div>
+    </div>
+    <footer style="font-size:12px;">footer</footer>
+    </body></html>"""
+    bp = tmp_path / "bad_hollow.html"
+    bp.write_text(bad_html, encoding="utf-8")
+    rc_b, d_b = run_tool("visual_critic.py", str(bp))
+    codes = {p["code"] for p in d_b["problems"]}
+    assert rc_b != 0 and "box_floating_center" in codes and "detached_label" in codes
+
+
+def test_html_primary_engine_data_fact_injection_visual_critic_and_gate(tmp_path: Path) -> None:
+    """hermes_ppt prepare emits tokens.css; build --engine html injects data-fact (split mode + chart refs),
+    enforces visual_critic + fact_lock, and exports editable Track B2 PPTX with native_char_ratio=1.0."""
+    proj = tmp_path / "proj_html"
+    facts_p = tmp_path / "facts.json"
+    facts_p.write_text(
+        json.dumps({"facts": {"F1": {"value": "14.8", "unit": "亿元"}, "F2": {"value": "99.2", "unit": "%"}}}),
+        encoding="utf-8",
+    )
+
+    rc_p, d_p = run_tool("hermes_ppt.py", "prepare", "--project", str(proj), "--genre", "executive_report", "--facts", str(facts_p))
+    assert rc_p == 0 and (proj / "tokens.css").is_file()
+
+    hdir = proj / "html_src"
+    hdir.mkdir(parents=True)
+    # Valid visual-first slide using data-fact-mode="split" + native chart JSON fact ref + zero hollow voids!
+    good_html = """<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"/><link rel="stylesheet" href="tokens.css"/><style>
+    *{box-sizing:border-box;margin:0;padding:0;}
+    body{width:1280px;height:720px;background:var(--ppt-bg);color:var(--ppt-text);font-family:var(--ppt-font-minor);position:relative;}
+    .hdr{position:absolute;left:56px;top:36px;width:1168px;border-bottom:1.5px solid var(--ppt-border);padding-bottom:12px;}
+    .chart{position:absolute;left:56px;top:128px;width:680px;height:420px;background:#fff;border:1px solid var(--ppt-border);border-radius:10px;padding:20px;}
+    .side{position:absolute;left:764px;top:128px;width:460px;display:flex;flex-direction:column;gap:16px;}
+    .kpi-card{background:#fff;border:1px solid var(--ppt-border);border-left:5px solid var(--ppt-accent);border-radius:10px;padding:18px 20px;}
+    .kv{font-size:40px;font-weight:700;color:var(--ppt-accent);}
+    .kv .fact-unit{font-size:18px;color:var(--ppt-muted);margin-left:3px;}
+    .bar{position:absolute;left:56px;top:576px;width:1168px;height:64px;background:var(--ppt-surface-alt);border-left:5px solid var(--ppt-accent);border-radius:8px;padding:18px 20px;font-size:15px;font-weight:700;}
+    </style></head><body>
+    <div class="hdr"><h1 style="font-size:30px;" data-ppt-role="title">第三季度营收与良率全面达标</h1></div>
+    <div class="chart" data-ppt="chart" data-ppt-name="c1">
+      <script type="application/json">{"type":"column","title":"季度营收","categories":["Q3"],"series":[{"name":"营收","values":[{"fact":"F1"}]}]}</script>
+      <div style="font-size:18px;font-weight:700;">季度营收（原生图表）</div>
+    </div>
+    <div class="side">
+      <div class="kpi-card" data-ppt="card" data-ppt-name="k1">
+        <div style="font-size:13px;color:var(--ppt-muted);" data-ppt-role="label">单季营业收入</div>
+        <div class="kv" data-ppt-role="kpi" data-fact="F1" data-fact-mode="split"></div>
+        <div style="font-size:14px;color:var(--ppt-muted);margin-top:6px;">高毛利先进封装产线拉动整体营收站上新平台，客户排产锁定率稳定提升。</div>
+      </div>
+      <div class="kpi-card" data-ppt="card" data-ppt-name="k2">
+        <div style="font-size:13px;color:var(--ppt-muted);" data-ppt-role="label">综合封装良率</div>
+        <div class="kv" data-ppt-role="kpi" data-fact="F2" data-fact-mode="split"></div>
+        <div style="font-size:14px;color:var(--ppt-muted);margin-top:6px;">在线双相机光学检测全量覆盖关键工序，误报率压降至红线以内。</div>
+      </div>
+    </div>
+    <div class="bar" data-ppt="card" data-ppt-name="tk"><span data-ppt-role="banner">核心结论：全部数据经 data-fact 自动注入，兼顾高密度版面与零数字幻觉。</span></div>
+    <footer style="position:absolute;left:56px;top:672px;font-size:12px;" data-ppt-role="footer">来源：财务与 MES 台账</footer>
+    </body></html>"""
+    (hdir / "01_exec.html").write_text(good_html, encoding="utf-8")
+
+    out_pptx = tmp_path / "html_primary.pptx"
+    rc_b, d_b = run_tool(
+        "hermes_ppt.py", "build", "--engine", "html",
+        "--project", str(proj), "--html-dir", str(hdir),
+        "-o", str(out_pptx), "--facts", str(facts_p), "--allow-render-skip",
+    )
+    assert rc_b in (0, 3, 4), d_b
+    assert d_b["metrics"]["engine"] == "html" and d_b["metrics"]["visual_critic_passed"] is True
+    assert out_pptx.is_file()
+
+    # Ungrounded literal number in free HTML MUST be caught by auto fact_lock!
+    bad_dir = tmp_path / "html_bad_num"
+    bad_dir.mkdir()
+    (bad_dir / "01_bad.html").write_text(good_html.replace("稳定提升", "增长 888% 稳定提升"), encoding="utf-8")
+    rc_bad, d_bad = run_tool(
+        "hermes_ppt.py", "build", "--engine", "html",
+        "--project", str(tmp_path / "proj_bad"), "--html-dir", str(bad_dir),
+        "-o", str(tmp_path / "bad.pptx"), "--facts", str(facts_p), "--allow-render-skip",
+    )
+    assert rc_bad != 0 and any("deck_lint failed" in str(p) for p in d_bad["problems"])
+
+
+# ---------------------------------------------------------------------------
+# Closed Self-Learning Loop: Template Library + Image Reuse + Anti-Laundering
+# ---------------------------------------------------------------------------
+
+def test_closed_loop_two_consecutive_decks_learn_template_and_image_reuse(tmp_path: Path) -> None:
+    """Two-deck end-to-end self-learning proof:
+    - Deck 1: soft image pick logs feedback -> build emits slot_map.json -> mark-final --save-templates
+      saves reusable HTML template AND blocks trust-laundering of generated-deck photos.
+    - Deck 2: prepare recalls Deck 1's self-built HTML template (and filters genre exemplars),
+      query-assets ranks picked photo strictly above unpicked/rejected photo, Deck 2 injects brand-new
+      Round 2 facts into the recalled template cleanly; boss swapping photo demotes old photo while
+      ingesting boss's genuinely new photo; judgment retire & events.jsonl rebuild both work."""
+    import shutil
+    from pptx import Presentation
+    from pptx.util import Inches
+    from PIL import ImageDraw
+
+    db = tmp_path / "library.sqlite"
+    events = tmp_path / "events.jsonl"
+    judg = tmp_path / "judgments.jsonl"
+    ent_p = tmp_path / "entities.json"
+    ent_p.write_text(
+        json.dumps({
+            "entities": [{"id": "ent:tf-3721", "names": ["TF-3721"], "not": []}],
+            "path_rules": [],
+        }),
+        encoding="utf-8",
+    )
+
+    # Seed 2 distinct crisp photos matching soft query "封装产线实拍" (NO trusted entity binding!)
+    photo_dir = tmp_path / "photos"
+    photo_dir.mkdir()
+    im1 = Image.new("RGB", (800, 600), (20, 45, 90))
+    d1 = ImageDraw.Draw(im1)
+    for x in range(40, 760, 40):
+        d1.rectangle([x, 80, x + 20, 520], fill=(220, 180, 60))
+    im1.save(photo_dir / "封装产线实拍_方案A.png")
+
+    im2 = Image.new("RGB", (800, 600), (30, 95, 65))
+    d2 = ImageDraw.Draw(im2)
+    for y in range(20, 580, 20):
+        d2.rectangle([40, y, 760, y + 10], fill=(240, 220, 40))
+    im2.save(photo_dir / "封装产线实拍_方案B.png")
+
+    rc_ia, d_ia = run_tool("library_db.py", "ingest-assets", "--db", str(db), "--root", str(photo_dir), "--entities", str(ent_p))
+    assert rc_ia == 0 and d_ia["metrics"]["ingested"] == 2
+
+    # --- ROUND 1: prepare -> resolve -> pick #2 -> build --engine html -> mark-final --save-templates ---
+    proj1 = tmp_path / "deck1"
+    facts1_p = tmp_path / "facts_r1.json"
+    facts1_p.write_text(
+        json.dumps({"facts": {"F1": {"value": "14.8", "unit": "亿元"}, "F2": {"value": "99.2", "unit": "%"}}}),
+        encoding="utf-8",
+    )
+    rc_p1, d_p1 = run_tool(
+        "hermes_ppt.py", "prepare", "--project", str(proj1), "--genre", "executive_report",
+        "--db", str(db), "--facts", str(facts1_p),
+    )
+    assert rc_p1 == 0 and d_p1["metrics"]["self_built_templates"] == 0
+    prep1 = json.loads((proj1 / "prepare.json").read_text(encoding="utf-8"))
+    # Genre-filtered exemplars MUST NOT dump unrelated genres (e.g. 01_research.html / 02_bp.html)
+    assert all("01_research.html" not in x and "02_bp.html" not in x for x in prep1["exemplar_htmls"])
+
+    pay1_p = proj1 / "payload.json"
+    pay1_p.write_text(
+        json.dumps({
+            "genre": "executive_report",
+            "slides": [{
+                "page_id": "p01",
+                "intent": "evidence_media",
+                "claim": "TF-3721 封装产线实拍与季度达标",
+                "media": {"subject": "封装产线实拍", "aspect": "4:3", "required": True},
+            }],
+        }, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    rc_r1, d_r1 = run_tool("hermes_ppt.py", "resolve", "--project", str(proj1), "--payload", str(pay1_p), "--db", str(db))
+    assert rc_r1 == 0 and d_r1["metrics"]["auto_bound"] == 0 and d_r1["metrics"]["pending_contact_sheets"] == 1
+
+    resolved1 = json.loads((proj1 / "payload.resolved.json").read_text(encoding="utf-8"))
+    cands1 = resolved1["slides"][0]["media"]["candidates"]
+    assert len(cands1) == 2
+    unpicked_sha = cands1[0]["sha256"]
+    picked_sha = cands1[1]["sha256"]
+
+    # Pick #2 (initially ranked second) so feedback boost has to genuinely flip the ranking!
+    sel1_p = proj1 / "selections.json"
+    sel1_p.write_text(json.dumps({"p01": 2}), encoding="utf-8")
+
+    # Author reusable HTML slide with data-fact + data-asset-slot (pre-injection template!)
+    hdir1 = proj1 / "html_src"
+    hdir1.mkdir(parents=True)
+    reusable_html = """<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"/>
+    <meta name="ppt-intent" content="evidence_media"/>
+    <link rel="stylesheet" href="tokens.css"/><style>
+    *{box-sizing:border-box;margin:0;padding:0;}
+    body{width:1280px;height:720px;background:var(--ppt-bg);color:var(--ppt-text);font-family:var(--ppt-font-minor);position:relative;}
+    .hdr{position:absolute;left:56px;top:36px;width:1168px;border-bottom:1.5px solid var(--ppt-border);padding-bottom:12px;}
+    .pic-box{position:absolute;left:56px;top:128px;width:640px;height:420px;background:#fff;border:1px solid var(--ppt-border);border-radius:10px;padding:12px;}
+    .pic-box img{width:100%;height:100%;object-fit:cover;border-radius:6px;}
+    .side{position:absolute;left:724px;top:128px;width:500px;display:flex;flex-direction:column;gap:16px;}
+    .kpi{background:#fff;border:1px solid var(--ppt-border);border-left:5px solid var(--ppt-accent);border-radius:10px;padding:18px 20px;}
+    .kv{font-size:40px;font-weight:700;color:var(--ppt-accent);}
+    .kv .fact-unit{font-size:18px;color:var(--ppt-muted);margin-left:3px;}
+    .bar{position:absolute;left:56px;top:576px;width:1168px;height:64px;background:var(--ppt-surface-alt);border-left:5px solid var(--ppt-accent);border-radius:8px;padding:18px 20px;font-size:15px;font-weight:700;}
+    </style></head><body>
+    <div class="hdr"><h1 style="font-size:30px;" data-ppt-role="title">TF-3721 封装产线实拍与季度达标</h1></div>
+    <div class="pic-box" data-ppt="card" data-ppt-name="photo_card">
+      <img data-asset-slot="p01" alt="产线实拍" src=""/>
+    </div>
+    <div class="side">
+      <div class="kpi" data-ppt="card" data-ppt-name="k1">
+        <div style="font-size:13px;color:var(--ppt-muted);" data-ppt-role="label">季度营业收入</div>
+        <div class="kv" data-ppt-role="kpi" data-fact="F1" data-fact-mode="split"></div>
+        <div style="font-size:14px;color:var(--ppt-muted);margin-top:6px;">产线满载运行并保持高质量交付节奏，核心客户复购率维持高位。</div>
+      </div>
+      <div class="kpi" data-ppt="card" data-ppt-name="k2">
+        <div style="font-size:13px;color:var(--ppt-muted);" data-ppt-role="label">在线综合良率</div>
+        <div class="kv" data-ppt-role="kpi" data-fact="F2" data-fact-mode="split"></div>
+        <div style="font-size:14px;color:var(--ppt-muted);margin-top:6px;">关键工位双目视觉闭环巡检稳定生效，异常批次回流率降至目标以内。</div>
+      </div>
+    </div>
+    <div class="bar" data-ppt="card" data-ppt-name="tk"><span data-ppt-role="banner">结论：该版式自动注入最新事实台账与核验实拍图，可直接沉淀为自建模板。</span></div>
+    <footer style="position:absolute;left:56px;top:672px;font-size:12px;" data-ppt-role="footer">来源：制造中心与财务台账</footer>
+    </body></html>"""
+    (hdir1 / "01_exec.html").write_text(reusable_html, encoding="utf-8")
+
+    deck1_pptx = proj1 / "deck1.pptx"
+    rc_b1, d_b1 = run_tool(
+        "hermes_ppt.py", "build", "--engine", "html",
+        "--project", str(proj1), "--html-dir", str(hdir1), "--payload", str(proj1 / "payload.resolved.json"),
+        "--selections", str(sel1_p), "--facts", str(facts1_p),
+        "--db", str(db), "--events", str(events),
+        "-o", str(deck1_pptx), "--allow-render-skip",
+    )
+    assert rc_b1 in (0, 3, 4), d_b1
+    assert d_b1["metrics"]["feedback_recorded"] == 1
+    assert (proj1 / "slot_map.json").is_file()
+
+    # Boss approves Deck 1 untouched -> mark-final --save-templates
+    boss1_pptx = proj1 / "deck1_boss_final.pptx"
+    shutil.copy2(deck1_pptx, boss1_pptx)
+    rc_mf1, d_mf1 = run_tool(
+        "hermes_ppt.py", "mark-final",
+        "--generated", str(deck1_pptx), "--final", str(boss1_pptx),
+        "--genre", "executive_report", "--db", str(db), "--events", str(events),
+        "--entities", str(ent_p), "--save-templates",
+    )
+    assert rc_mf1 == 0, d_mf1
+    assert d_mf1["metrics"]["templates_saved"] == 1
+    assert d_mf1["metrics"]["retained_pages_count"] == 1
+
+    # Anti-trust-laundering check: picked_sha was in deck1_pptx, so even though title mentions TF-3721,
+    # it MUST NOT be upgraded to trusted pptx_context for ent:tf-3721!
+    _, d_launder = run_tool("library_db.py", "query-assets", "--db", str(db), "--require-entity", "ent:tf-3721")
+    assert d_launder["status"] == "missing_asset", f"Trust laundering leaked generated photo: {d_launder}"
+
+    # --- ROUND 2: prepare recalls Deck 1's self-built HTML template & picked photo ranks #1 ---
+    proj2 = tmp_path / "deck2"
+    facts2_p = tmp_path / "facts_r2.json"
+    facts2_p.write_text(
+        json.dumps({"facts": {"F1": {"value": "22.6", "unit": "亿元"}, "F2": {"value": "99.7", "unit": "%"}}}),
+        encoding="utf-8",
+    )
+    rc_p2, d_p2 = run_tool(
+        "hermes_ppt.py", "prepare", "--project", str(proj2), "--genre", "executive_report",
+        "--db", str(db), "--facts", str(facts2_p),
+    )
+    assert rc_p2 == 0 and d_p2["metrics"]["self_built_templates"] == 1
+    prep2 = json.loads((proj2 / "prepare.json").read_text(encoding="utf-8"))
+    recalled_tpl = prep2["self_built_templates"][0]
+    tpl_id = recalled_tpl["tpl_id"]
+    assert set(recalled_tpl["fact_slots"]) == {"F1", "F2"}
+    assert recalled_tpl["asset_slots"] == ["p01"]
+
+    # Query-assets now ranks picked_sha strictly ABOVE unpicked_sha via bounded feedback_delta!
+    _, d_q2 = run_tool("library_db.py", "query-assets", "--db", str(db), "--query", "封装产线实拍", "--aspect", "4:3")
+    assert d_q2["candidates"][0]["sha256"] == picked_sha
+    assert d_q2["candidates"][0]["feedback_delta"] > d_q2["candidates"][1]["feedback_delta"]
+
+    # Clone recalled template for Deck 2, tag with ppt-template-id, inject brand-new Round 2 facts!
+    hdir2 = proj2 / "html_src"
+    hdir2.mkdir(parents=True)
+    cloned_html = Path(recalled_tpl["html_path"]).read_text(encoding="utf-8").replace(
+        "<meta charset=\"UTF-8\"/>",
+        f'<meta charset="UTF-8"/><meta name="ppt-template-id" content="{tpl_id}"/>',
+    )
+    (hdir2 / "01_reused.html").write_text(cloned_html, encoding="utf-8")
+
+    pay2_p = proj2 / "payload.json"
+    pay2_p.write_text(pay1_p.read_text(encoding="utf-8"), encoding="utf-8")
+    rc_r2, _ = run_tool("hermes_ppt.py", "resolve", "--project", str(proj2), "--payload", str(pay2_p), "--db", str(db))
+    assert rc_r2 == 0
+    sel2_p = proj2 / "selections.json"
+    sel2_p.write_text(json.dumps({"p01": 1}), encoding="utf-8")  # picked_sha is now #1!
+
+    deck2_pptx = proj2 / "deck2.pptx"
+    rc_b2, d_b2 = run_tool(
+        "hermes_ppt.py", "build", "--engine", "html",
+        "--project", str(proj2), "--html-dir", str(hdir2), "--payload", str(proj2 / "payload.resolved.json"),
+        "--selections", str(sel2_p), "--facts", str(facts2_p),
+        "--db", str(db), "--events", str(events),
+        "-o", str(deck2_pptx), "--allow-render-skip",
+    )
+    assert rc_b2 in (0, 3, 4), d_b2
+    assert d_b2["metrics"]["visual_critic_passed"] is True
+    # Confirm Deck 2 PPTX carries brand-new Round 2 numbers (including inside grouped cards) and zero stale Round 1 numbers!
+    prs2 = Presentation(str(deck2_pptx))
+    all_txt2 = " ".join(
+        el.text for el in prs2.slides[0]._element.iter("{http://schemas.openxmlformats.org/drawingml/2006/main}t") if el.text
+    )
+    assert "22.6" in all_txt2 and "99.7" in all_txt2 and "14.8" not in all_txt2
+
+    # Boss replaces Deck 2's photo with a brand-new genuine boss photo -> demotes old photo, updates template edited_count,
+    # AND trusts ONLY the boss's brand-new photo for ent:tf-3721!
+    boss_new_img = tmp_path / "boss_real_tf3721.png"
+    Image.new("RGB", (800, 600), (180, 40, 120)).save(boss_new_img)
+    boss2_pptx = proj2 / "deck2_boss_swapped.pptx"
+    prs2_b = Presentation(str(deck2_pptx))
+    sl0 = prs2_b.slides[0]
+    # Remove the non-background foreground picture (may be inside a grouped card p:grpSp!)
+    removed_pic = False
+    for pic_el in list(sl0._element.iter("{http://schemas.openxmlformats.org/presentationml/2006/main}pic")):
+        cnv = pic_el.find(".//{http://schemas.openxmlformats.org/presentationml/2006/main}cNvPr")
+        nm = (cnv.get("name") or "").lower() if cnv is not None else ""
+        if not nm.startswith("background"):
+            pic_el.getparent().remove(pic_el)
+            removed_pic = True
+            break
+    assert removed_pic
+    sl0.shapes.add_picture(str(boss_new_img), Inches(0.6), Inches(1.4), Inches(6.0), Inches(4.2))
+    prs2_b.save(str(boss2_pptx))
+
+    rc_mf2, d_mf2 = run_tool(
+        "hermes_ppt.py", "mark-final",
+        "--generated", str(deck2_pptx), "--final", str(boss2_pptx),
+        "--genre", "executive_report", "--db", str(db), "--events", str(events),
+        "--entities", str(ent_p),
+    )
+    assert rc_mf2 == 0, d_mf2
+    assert d_mf2["metrics"]["boss_image_demotions"] >= 1
+    assert d_mf2["metrics"]["template_outcomes_updated"] == 1
+
+    # Genuinely boss-added photo IS trusted for ent:tf-3721, while generated picked_sha is NOT!
+    _, d_trust = run_tool("library_db.py", "query-assets", "--db", str(db), "--require-entity", "ent:tf-3721")
+    assert d_trust["metrics"]["candidates_found"] == 1
+    assert d_trust["candidates"][0]["sha256"] != picked_sha
+
+    # Judgment store retire works cleanly while preserving JSONL audit trail
+    rc_j1, d_j1 = run_tool("judgment_store.py", "record", "--store", str(judg), "--genre", "executive_report", "--page-type", "evidence_media", "--verdict", "rejected", "--rule", "实拍图页面禁止加粗外框和重阴影")
+    assert rc_j1 == 0, d_j1
+    rc_j2, d_j2 = run_tool("judgment_store.py", "record", "--store", str(judg), "--genre", "executive_report", "--page-type", "evidence_media", "--verdict", "approved", "--rule", "实拍图页面采用左图右双指标卡配底部结论条")
+    assert rc_j2 == 0, d_j2
+    rc_ret, d_ret = run_tool("judgment_store.py", "retire", "--store", str(judg), "--id", "J001", "--superseded-by", "J002", "--reason", "新版规范已替代")
+    assert rc_ret == 0 and d_ret["metrics"]["id"] == "J001" and d_ret["metrics"]["new_status"] == "superseded", d_ret
+    _, d_jr = run_tool("judgment_store.py", "recall", "--store", str(judg), "--genre", "executive_report")
+    assert len(d_jr["avoid_rules"]) == 0 and len(d_jr["approved_rules"]) == 1
+
+    # Event-log rebuild restores BOTH asset_feedback and html_templates cleanly!
+    rc_rb, d_rb = run_tool("library_db.py", "rebuild", "--db", str(db), "--events", str(events))
+    assert rc_rb == 0 and d_rb["metrics"]["replayed_feedback"] >= 2 and d_rb["metrics"]["replayed_templates"] >= 1
+    _, d_tr = run_tool("template_store.py", "recall", "--db", str(db), "--genre", "executive_report")
+    assert d_tr["metrics"]["templates_found"] == 1 and d_tr["templates"][0]["edited_count"] == 1

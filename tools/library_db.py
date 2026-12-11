@@ -237,6 +237,13 @@ def _open_db(db_path: Path) -> sqlite3.Connection:
             page_num INTEGER NOT NULL,
             PRIMARY KEY (sha256, deck_sha256, page_num)
         );
+        CREATE TABLE IF NOT EXISTS asset_feedback (
+            sha256 TEXT NOT NULL,
+            context_key TEXT NOT NULL,
+            picked_count INTEGER NOT NULL DEFAULT 0,
+            rejected_count INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (sha256, context_key)
+        );
         CREATE VIRTUAL TABLE IF NOT EXISTS assets_fts USING fts5(
             sha256 UNINDEXED,
             rel_path,
@@ -467,6 +474,7 @@ def ingest_pptx_archive(
     entities_path: str | Path | None = None,
     source_kind: str = "external_ref",
     parent_deck_sha: str | None = None,
+    exclude_trust_upgrade_shas: set[str] | None = None,
 ) -> dict[str, Any]:
     """Ingest a PPTX into archive_decks, extract ppt/media/* with slide-title pptx_context into assets,
     and optionally map curated exemplar pages into archetype parameter space."""
@@ -542,6 +550,15 @@ def ingest_pptx_archive(
                     for ly in sl.get("visual_layers", []):
                         if ly.get("kind") != "pic":
                             continue
+                        # Skip full-canvas baked slide backgrounds (Track B2 atmosphere layers, cover wallpapers)
+                        # so they never pollute the foreground photo library!
+                        ly_name = str(ly.get("name") or "").lower()
+                        ly_bbox = ly.get("bbox")
+                        if ly_name.startswith("background") or (
+                            isinstance(ly_bbox, list) and len(ly_bbox) == 4
+                            and float(ly_bbox[2]) >= 0.92 and float(ly_bbox[3]) >= 0.92
+                        ):
+                            continue
                         mpath = ly.get("media")
                         if not mpath or mpath not in z_names:
                             continue
@@ -578,11 +595,15 @@ def ingest_pptx_archive(
                             "INSERT OR IGNORE INTO asset_sources (sha256, deck_sha256, page_num) VALUES (?, ?, ?)",
                             (msha, deck_sha, pnum),
                         )
-                        for eid, matched_nm in title_ent_hits:
-                            conn.execute(
-                                "INSERT OR REPLACE INTO asset_entities (sha256, entity_id, source, confidence, evidence) VALUES (?, ?, 'pptx_context', 0.92, ?)",
-                                (msha, eid, f"{p.name}:p{pnum} title matched {matched_nm!r}"),
-                            )
+                        # Anti-trust-laundering: NEVER upgrade an image that came from our own generated deck into
+                        # trusted `pptx_context` during mark-final! Only NEW images added/swapped by boss earn pptx_context.
+                        skip_shas = exclude_trust_upgrade_shas or set()
+                        if msha not in skip_shas and msha[:16] not in skip_shas:
+                            for eid, matched_nm in title_ent_hits:
+                                conn.execute(
+                                    "INSERT OR REPLACE INTO asset_entities (sha256, entity_id, source, confidence, evidence) VALUES (?, ?, 'pptx_context', 0.92, ?)",
+                                    (msha, eid, f"{p.name}:p{pnum} title matched {matched_nm!r}"),
+                                )
                         _sync_asset_fts(conn, msha)
                         media_ingested += 1
 
@@ -700,6 +721,19 @@ def query_assets_db(
         else:
             rows = []
 
+        # Load bounded feedback ranking signals (ONLY adjusts score, NEVER upgrades entity trust!)
+        fb_ctx_keys = [k for k in (require_entity, _cjk_bigram_text(query)[:60] if query.strip() else None, "*") if k]
+        fb_deltas: dict[str, float] = {}
+        if fb_ctx_keys:
+            fph = ",".join("?" for _ in fb_ctx_keys)
+            fb_rows = conn.execute(
+                f"SELECT sha256, SUM(picked_count) AS pc, SUM(rejected_count) AS rc FROM asset_feedback WHERE context_key IN ({fph}) GROUP BY sha256",
+                fb_ctx_keys,
+            ).fetchall()
+            for fr in fb_rows:
+                raw_delta = float(fr["pc"] or 0) * 4.0 - float(fr["rc"] or 0) * 12.0
+                fb_deltas[fr["sha256"]] = max(-24.0, min(12.0, raw_delta))
+
         scored: list[tuple[float, dict[str, Any]]] = []
         seen_burst: set[str] = set()
         for r in rows:
@@ -720,10 +754,13 @@ def query_assets_db(
             if target_aspect and r["aspect_ratio"]:
                 score += max(0.0, 15.0 - abs(float(r["aspect_ratio"]) - target_aspect) * 12.0)
             score += min(10.0, float(r["blur_score"] or 0.0) / 80.0)
+            fb_d = fb_deltas.get(r["sha256"], 0.0)
+            score += fb_d
             if r["sha256"] in used_shas:
                 score -= 25.0  # Demote already-used asset within same deck
             item_d = dict(r)
             item_d["entity_verified"] = allowed_shas is not None
+            item_d["feedback_delta"] = round(fb_d, 2)
             scored.append((score, item_d))
 
         scored.sort(key=lambda pair: pair[0], reverse=True)
@@ -895,6 +932,43 @@ def tag_batch_vlm(
     return make_report("library_db", "passed", metrics={"action": "tag-batch", "updated": updated})
 
 
+def record_asset_feedback(
+    db_path: str | Path,
+    events_path: str | Path | None,
+    sha256: str,
+    context_key: str,
+    outcome: str = "picked",
+    *,
+    log_event: bool = True,
+) -> dict[str, Any]:
+    """Record contact-sheet pick (#1..#N), rejection (#0), or boss swap as a ranking-only feedback signal.
+    NEVER upgrades entity trust or auto-binding."""
+    if outcome not in ("picked", "rejected"):
+        return make_report("library_db", "failed", problems=[f"outcome must be picked|rejected, got {outcome!r}"])
+    ck = (context_key or "*").strip()[:60] or "*"
+    conn = _open_db(Path(db_path))
+    try:
+        inc_p = 1 if outcome == "picked" else 0
+        inc_r = 1 if outcome == "rejected" else 0
+        conn.execute(
+            """
+            INSERT INTO asset_feedback (sha256, context_key, picked_count, rejected_count)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(sha256, context_key) DO UPDATE SET
+                picked_count = asset_feedback.picked_count + excluded.picked_count,
+                rejected_count = asset_feedback.rejected_count + excluded.rejected_count
+            """,
+            (sha256, ck, inc_p, inc_r),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    if log_event and events_path is not None:
+        ev_type = "asset_picked" if outcome == "picked" else "asset_rejected"
+        _append_event(Path(events_path), ev_type, {"sha256": sha256, "context_key": ck})
+    return make_report("library_db", "passed", metrics={"action": "record-feedback", "sha256": sha256, "context_key": ck, "outcome": outcome})
+
+
 def query_archive_exemplars(
     db_path: str | Path,
     genre: str,
@@ -911,6 +985,7 @@ def query_archive_exemplars(
                 SELECT p.*, d.title, d.genre, d.source_kind, d.theme_tokens_json
                 FROM archive_pages p JOIN archive_decks d ON p.deck_sha256 = d.deck_sha256
                 WHERE d.genre = ? AND p.intent = ? AND p.reference_only = 0
+                ORDER BY CASE WHEN d.source_kind='boss_approved' THEN 0 ELSE 1 END, p.rowid DESC
                 LIMIT ?
                 """,
                 (canon_genre, canon_intent, top_k),
@@ -921,6 +996,7 @@ def query_archive_exemplars(
                 SELECT p.*, d.title, d.genre, d.source_kind, d.theme_tokens_json
                 FROM archive_pages p JOIN archive_decks d ON p.deck_sha256 = d.deck_sha256
                 WHERE d.genre = ? AND p.reference_only = 0
+                ORDER BY CASE WHEN d.source_kind='boss_approved' THEN 0 ELSE 1 END, p.rowid DESC
                 LIMIT ?
                 """,
                 (canon_genre, top_k),
@@ -1017,14 +1093,37 @@ def forget_deck(
 
 
 def rebuild_from_events(db_path: str | Path, events_path: str | Path) -> dict[str, Any]:
-    """Replay human decision events (entity_confirmed, deck_deleted) from events.jsonl onto library.sqlite."""
+    """Replay human decision events (entity_confirmed, asset_picked/rejected, template_*, deck_deleted) from events.jsonl."""
     ep = Path(events_path)
     if not ep.is_file():
         return make_report("library_db", "failed", problems=[f"events.jsonl not found: {ep}"])
     conn = _open_db(Path(db_path))
     replayed_confirms = 0
+    replayed_feedback = 0
+    replayed_templates = 0
     replayed_deletes = 0
     try:
+        conn.execute("DELETE FROM asset_feedback")
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS html_templates (
+                tpl_id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                genre TEXT NOT NULL,
+                intent TEXT NOT NULL,
+                html_path TEXT NOT NULL,
+                preview_path TEXT DEFAULT '',
+                fact_slots_json TEXT NOT NULL,
+                asset_slots_json TEXT NOT NULL,
+                source_deck_sha TEXT DEFAULT '',
+                kept_count INTEGER NOT NULL DEFAULT 0,
+                edited_count INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'active',
+                created_at TEXT NOT NULL
+            );
+            """
+        )
+        conn.execute("DELETE FROM html_templates")
         lines = [ln.strip() for ln in ep.read_text(encoding="utf-8").splitlines() if ln.strip()]
         for ln in lines:
             ev = json.loads(ln)
@@ -1039,6 +1138,60 @@ def rebuild_from_events(db_path: str | Path, events_path: str | Path) -> dict[st
                     )
                     _sync_asset_fts(conn, sha)
                     replayed_confirms += 1
+            elif et in ("asset_picked", "asset_rejected"):
+                sha = str(ev.get("sha256") or "")
+                ck = str(ev.get("context_key") or "*")
+                if sha:
+                    inc_p = 1 if et == "asset_picked" else 0
+                    inc_r = 1 if et == "asset_rejected" else 0
+                    conn.execute(
+                        """
+                        INSERT INTO asset_feedback (sha256, context_key, picked_count, rejected_count)
+                        VALUES (?, ?, ?, ?)
+                        ON CONFLICT(sha256, context_key) DO UPDATE SET
+                            picked_count = asset_feedback.picked_count + excluded.picked_count,
+                            rejected_count = asset_feedback.rejected_count + excluded.rejected_count
+                        """,
+                        (sha, ck, inc_p, inc_r),
+                    )
+                    replayed_feedback += 1
+            elif et == "template_saved":
+                tid = str(ev.get("tpl_id") or "")
+                hpath = str(ev.get("html_path") or "")
+                if tid and hpath and Path(hpath).is_file():
+                    conn.execute(
+                        """
+                        INSERT INTO html_templates
+                            (tpl_id, name, genre, intent, html_path, preview_path, fact_slots_json, asset_slots_json,
+                             source_deck_sha, kept_count, edited_count, status, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, 'active', ?)
+                        ON CONFLICT(tpl_id) DO UPDATE SET
+                            kept_count = html_templates.kept_count + 1,
+                            status = 'active'
+                        """,
+                        (
+                            tid,
+                            str(ev.get("name") or tid),
+                            str(ev.get("genre") or "executive_report"),
+                            str(ev.get("intent") or "metrics"),
+                            hpath,
+                            str(ev.get("preview_path") or ""),
+                            json.dumps(ev.get("fact_slots") or [], ensure_ascii=False),
+                            json.dumps(ev.get("asset_slots") or [], ensure_ascii=False),
+                            str(ev.get("source_deck_sha") or ""),
+                            str(ev.get("ts") or ""),
+                        ),
+                    )
+                    replayed_templates += 1
+            elif et == "template_outcome":
+                tid = str(ev.get("tpl_id") or "")
+                col = "kept_count" if ev.get("kept", True) else "edited_count"
+                if tid:
+                    conn.execute(f"UPDATE html_templates SET {col} = {col} + 1 WHERE tpl_id = ?", (tid,))
+            elif et == "template_retired":
+                tid = str(ev.get("tpl_id") or "")
+                if tid:
+                    conn.execute("UPDATE html_templates SET status = 'retired' WHERE tpl_id = ?", (tid,))
         conn.commit()
     finally:
         conn.close()
@@ -1056,6 +1209,8 @@ def rebuild_from_events(db_path: str | Path, events_path: str | Path) -> dict[st
         metrics={
             "action": "rebuild",
             "replayed_entity_confirms": replayed_confirms,
+            "replayed_feedback": replayed_feedback,
+            "replayed_templates": replayed_templates,
             "replayed_deck_deletes": replayed_deletes,
         },
     )
@@ -1116,9 +1271,16 @@ def main() -> None:
     p_fg.add_argument("--events", required=True)
     p_fg.add_argument("--deck-sha", required=True)
 
-    p_rb = sub.add_parser("rebuild", help="Replay entity_confirmed and deck_deleted events from events.jsonl")
+    p_rb = sub.add_parser("rebuild", help="Replay entity_confirmed, feedback, template & deck_deleted events from events.jsonl")
     p_rb.add_argument("--db", required=True)
     p_rb.add_argument("--events", required=True)
+
+    p_fb = sub.add_parser("record-feedback", help="Record bounded picked/rejected ranking signal for an asset")
+    p_fb.add_argument("--db", required=True)
+    p_fb.add_argument("--events")
+    p_fb.add_argument("--sha", required=True)
+    p_fb.add_argument("--context", default="*")
+    p_fb.add_argument("--outcome", choices=("picked", "rejected"), required=True)
 
     args = ap.parse_args()
     try:
@@ -1144,6 +1306,8 @@ def main() -> None:
             report = query_archive_exemplars(args.db, args.genre, intent=args.intent, top_k=args.top)
         elif args.cmd == "rebuild":
             report = rebuild_from_events(args.db, args.events)
+        elif args.cmd == "record-feedback":
+            report = record_asset_feedback(args.db, args.events, args.sha, args.context, outcome=args.outcome)
         else:
             report = forget_deck(args.db, args.events, args.deck_sha)
     except Exception as exc:

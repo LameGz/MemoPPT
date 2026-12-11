@@ -16,8 +16,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import shutil
 import sys
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -32,17 +34,107 @@ from _ooxml import (  # noqa: E402
     write_json,
 )
 from _taxonomy import load_taxonomy, normalize_genre, normalize_intent  # noqa: E402
-from adaptive_render import compute_budget, derive_theme_and_safe_area, render_adaptive_deck  # noqa: E402
+from adaptive_render import (  # noqa: E402
+    compute_budget,
+    derive_theme_and_safe_area,
+    generate_tokens_css,
+    render_adaptive_deck,
+)
 from deck_diff import diff_decks  # noqa: E402
+from html_fact_inject import inject_html_dir  # noqa: E402
 from judgment_store import recall_judgments  # noqa: E402
 from library_db import (  # noqa: E402
     _append_event,
+    _cjk_bigram_text,
     build_contact_sheet,
     ingest_pptx_archive,
     query_archive_exemplars,
     query_assets_db,
+    record_asset_feedback,
 )
 from ppt_gate import run_pipeline  # noqa: E402
+from template_store import (  # noqa: E402
+    recall_templates,
+    record_template_outcome,
+    save_template,
+)
+from visual_critic import critique_html_dir  # noqa: E402
+
+KIT_ROOT = Path(__file__).resolve().parent.parent
+
+_GENRE_EXEMPLAR_MAP: dict[str, list[str]] = {
+    "research": ["01_research.html"],
+    "bp": ["02_bp.html"],
+    "executive_report": ["03_report.html"],
+    "product_launch": ["04_promo.html"],
+    "consulting": ["05_commercial.html"],
+    "technical_arch": ["06_tech.html"],
+}
+_TPL_META_RE = re.compile(r'<meta\s+name=["\']ppt-template-id["\']\s+content=["\']([^"\']+)["\']', re.I)
+_INTENT_META_RE = re.compile(r'<meta\s+name=["\']ppt-intent["\']\s+content=["\']([^"\']+)["\']', re.I)
+
+
+def _select_exemplar_htmls(canon_genre: str) -> list[str]:
+    """Return genre-matched bundled HTML exemplars (avoid dumping all 8 unrelated genres into context)."""
+    out: list[str] = []
+    gs_dir = KIT_ROOT / "samples" / "genres_suite" / "html"
+    for fname in _GENRE_EXEMPLAR_MAP.get(canon_genre, []):
+        fp = gs_dir / fname
+        if fp.is_file():
+            out.append(str(fp))
+    sc_dir = KIT_ROOT / "samples" / "showcase_svg" / "html"
+    if sc_dir.is_dir():
+        if canon_genre == "technical_arch":
+            for hf in sorted(sc_dir.glob("*.html")):
+                out.append(str(hf))
+        elif canon_genre in ("executive_report", "bp", "consulting"):
+            first_sc = sorted(sc_dir.glob("*.html"))[:1]
+            out.extend(str(hf) for hf in first_sc)
+    return out
+
+
+def _pptx_media_shas(pptx_path: str | Path) -> set[str]:
+    """Return full SHA-256 hex digests of every media blob inside a PPTX archive."""
+    shas: set[str] = set()
+    p = Path(pptx_path)
+    if not p.is_file():
+        return shas
+    try:
+        with zipfile.ZipFile(p, "r") as zf:
+            for name in zf.namelist():
+                if name.startswith("ppt/media/") and not name.endswith("/"):
+                    shas.add(hashlib.sha256(zf.read(name)).hexdigest())
+    except Exception:
+        pass
+    return shas
+
+COMPOSITION_RECIPES: list[dict[str, str]] = [
+    {
+        "id": "kpi_strip_plus_table",
+        "when": "Executive status review / operational scorecard",
+        "layout": "Full-bleed header band -> 4 compact top KPIs -> zebra-striped native <table> (55% height) -> bottom action banner",
+    },
+    {
+        "id": "hybrid_architecture_diagram",
+        "when": "Technical architecture, pipeline, or process roadmap",
+        "layout": "Left 58% hybrid diagram (HTML <div> nodes with native editable text + text-free <svg> connectors/arrows) + Right 42% structured callouts/metrics",
+    },
+    {
+        "id": "asymmetric_exhibit_insights",
+        "when": "Product evidence, chart insight, or hardware verification",
+        "layout": "Left 56% full-height grounded photo / native chart -> Right 44% open typographic breakdown (1 hero KPI + hairline-divided insights, minimal borders)",
+    },
+    {
+        "id": "contrast_compare_plus_kpi",
+        "when": "Before/After comparison or strategic options",
+        "layout": "Asymmetric dark-vs-light (or muted-vs-accent) 2-column contrast + quantitative proof bar at bottom",
+    },
+    {
+        "id": "editorial_verdict_and_actions",
+        "when": "Decision / next-quarter action plan",
+        "layout": "Compact left brand-tinted anchor callout (natural height, NEVER stretched) + open right numbered action rows separated by subtle hairlines",
+    },
+]
 
 
 def cmd_prepare(
@@ -69,21 +161,37 @@ def cmd_prepare(
         avoid_rules = rcl.get("avoid_rules", [])
 
     exemplars: list[dict[str, Any]] = []
+    self_built_templates: list[dict[str, Any]] = []
     if db_path and Path(db_path).is_file():
         ex_rep = query_archive_exemplars(db_path, genre=canon_genre, top_k=3)
         exemplars = ex_rep.get("exemplars", [])
+        tpl_rep = recall_templates(db_path, genre=canon_genre, top_k=4)
+        self_built_templates = tpl_rep.get("templates", [])
 
     facts_summary: dict[str, Any] = {}
     if facts_path and Path(facts_path).is_file():
         f_doc = json.loads(Path(facts_path).read_text(encoding="utf-8"))
         facts_summary = f_doc.get("facts") if isinstance(f_doc, dict) and "facts" in f_doc else f_doc
 
+    tokens_css_path = pdir / "tokens.css"
+    tokens_css_path.write_text(generate_tokens_css(theme, safe_area), encoding="utf-8")
+
+    # Recall genre-filtered bundled exemplars as fallback behind user's self-built HTML templates
+    exemplar_htmls = _select_exemplar_htmls(canon_genre)
+
     prep = {
         "genre": canon_genre,
+        "recommended_engine": "html",
         "canonical_intents": sorted(tax["intents"].keys()),
         "budgets": budgets,
         "theme": theme,
         "safe_area_px": safe_area,
+        "tokens_css": str(tokens_css_path),
+        "composition_recipes": COMPOSITION_RECIPES,
+        "hybrid_diagram_rule": "Use HTML <div> for all diagram node boxes & text (native editable DrawingML) and text-free <svg data-ppt='diagram'> strictly for connectors, arrows, curves, and visual frames (native_char_ratio=1.0).",
+        "fact_injection_rule": "Use <span data-fact='F12' data-fact-mode='split'></span> in HTML and {\"fact\":\"F12\"} inside chart JSON scripts; never hardcode statistics.",
+        "self_built_templates": self_built_templates,
+        "exemplar_htmls": exemplar_htmls,
         "approved_rules": approved_rules,
         "avoid_rules": avoid_rules,
         "exemplars": exemplars,
@@ -98,6 +206,9 @@ def cmd_prepare(
             "action": "prepare",
             "genre": canon_genre,
             "theme": theme["id"],
+            "tokens_css": str(tokens_css_path),
+            "self_built_templates": len(self_built_templates),
+            "exemplar_htmls": len(exemplar_htmls),
             "approved_rules": len(approved_rules),
             "avoid_rules": len(avoid_rules),
             "exemplars": len(exemplars),
@@ -211,28 +322,49 @@ def cmd_resolve(
 
 def cmd_build(
     project_dir: str | Path,
-    payload_path: str | Path,
+    payload_path: str | Path | None,
     output_pptx: str | Path,
+    *,
+    html_dir: str | Path | None = None,
+    engine: str = "auto",
     selections_path: str | Path | None = None,
     facts_path: str | Path | None = None,
+    db_path: str | Path | None = None,
+    events_path: str | Path | None = None,
     theme_id: str = "executive_light",
     base_pptx: str | Path | None = None,
     de_ai: bool = False,
     allow_render_skip: bool = False,
     allow_overflow: bool = False,
     allow_placeholder: bool = False,
+    skip_visual_critic: bool = False,
     force_overwrite: bool = False,
 ) -> dict[str, Any]:
     pdir = Path(project_dir)
     pdir.mkdir(parents=True, exist_ok=True)
-    payload = json.loads(Path(payload_path).read_text(encoding="utf-8"))
+
+    # Determine active engine: 'html' (primary LLM HTML+SVG) vs 'adaptive' (fallback template FSM)
+    eff_engine = engine
+    if eff_engine == "auto":
+        eff_engine = "html" if html_dir else "adaptive"
+    if eff_engine == "html" and not html_dir:
+        return make_report("hermes_ppt", "failed", problems=["--engine html requires --html-dir <dir>"])
+    if eff_engine == "adaptive" and not payload_path:
+        return make_report("hermes_ppt", "failed", problems=["--engine adaptive requires --payload <payload.json>"])
+
+    payload = json.loads(Path(payload_path).read_text(encoding="utf-8")) if payload_path else {"slides": []}
     selections = json.loads(Path(selections_path).read_text(encoding="utf-8")) if selections_path else {}
 
     # Apply selections and snapshot every verified image into project delivery_assets/ + immutable assets.json
     snap_dir = pdir / "delivery_assets"
     snap_dir.mkdir(parents=True, exist_ok=True)
     assets_entries: list[dict[str, Any]] = []
+    slot_asset_map: dict[str, dict[str, str]] = {}
+    generated_asset_shas: list[str] = []
     build_problems: list[str] = []
+    feedback_recorded = 0
+    fb_db = Path(db_path) if db_path and Path(db_path).is_file() else None
+    fb_events = Path(events_path) if events_path else (fb_db.parent / "events.jsonl" if fb_db else None)
 
     for idx, sl in enumerate(payload.get("slides", []), 1):
         pid = str(sl.get("page_id") or f"p{idx:02d}")
@@ -246,7 +378,17 @@ def cmd_build(
             except (TypeError, ValueError):
                 build_problems.append(f"{pid}: invalid selection pick {raw_pick!r} (expected integer)")
                 continue
+            ctx_key = (
+                str(media.get("entity_id") or "").strip()
+                or _cjk_bigram_text(str(media.get("subject") or media.get("query") or ""))[:60]
+                or "*"
+            )
             if pick == 0:
+                if fb_db is not None:
+                    for c in (media.get("candidates") or []):
+                        if c.get("sha256"):
+                            record_asset_feedback(fb_db, fb_events, c["sha256"], ctx_key, outcome="rejected")
+                            feedback_recorded += 1
                 media.pop("resolved_path", None)
                 media.pop("candidates", None)
                 media.pop("_resolve_verified", None)
@@ -257,6 +399,9 @@ def cmd_build(
                     valid_picks = [int(c["pick"]) for c in cands]
                     build_problems.append(f"{pid}: selection pick #{pick} not in resolved candidates {valid_picks}")
                     continue
+                if fb_db is not None and matched.get("sha256"):
+                    record_asset_feedback(fb_db, fb_events, matched["sha256"], ctx_key, outcome="picked")
+                    feedback_recorded += 1
                 media["resolved_path"] = matched["abs_path"]
                 media["sha256"] = matched["sha256"]
                 media["asset_id"] = media.get("asset_id") or f"lib_{matched['sha256'][:10]}"
@@ -273,7 +418,6 @@ def cmd_build(
             if not src_f.is_file():
                 build_problems.append(f"{pid}: resolved image file missing on disk: {rpath}")
                 continue
-            # Always recompute SHA-256 from live bytes (never trust payload sha256!)
             real_sha = hashlib.sha256(src_f.read_bytes()).hexdigest()
             expected_sha = media.get("sha256")
             if expected_sha and expected_sha != real_sha:
@@ -286,6 +430,9 @@ def cmd_build(
             media["resolved_path"] = str(dst_f.resolve())
             media["sha256"] = real_sha
             media["asset_id"] = aid
+            slot_asset_map[pid] = {"path": str(dst_f.resolve()), "id": aid}
+            if real_sha not in generated_asset_shas:
+                generated_asset_shas.append(real_sha)
             assets_entries.append({
                 "id": aid,
                 "kind": "supplied",
@@ -300,52 +447,144 @@ def cmd_build(
     if build_problems:
         return make_report("hermes_ppt", "failed", problems=build_problems)
 
-    final_payload_path = write_json(pdir / "payload.build.json", payload)
     assets_manifest_path = write_json(pdir / "assets.json", {"assets": assets_entries}) if assets_entries else None
+    critic_rep: dict[str, Any] | None = None
+    extra_warnings: list[Any] = []
 
-    st_render = render_adaptive_deck(
-        final_payload_path,
-        pdir / "render_work",
-        facts_path=facts_path,
-        theme_id=theme_id,
-        base_pptx=base_pptx,
-        allow_overflow=allow_overflow,
-    )
-    if st_render["status"] != "passed":
-        return make_report(
-            "hermes_ppt",
-            "failed",
-            problems=st_render["problems"],
-            needs_split=st_render.get("needs_split", []),
-            adaptive_render=st_render,
+    if eff_engine == "html":
+        # Primary visual-first LLM HTML+SVG engine: inject data-fact & verified assets -> visual_critic -> ppt_gate
+        tokens_p = pdir / "tokens.css"
+        if not tokens_p.is_file():
+            thm, safe = derive_theme_and_safe_area(theme_id, base_pptx=base_pptx)
+            tokens_p.write_text(generate_tokens_css(thm, safe), encoding="utf-8")
+        st_render = inject_html_dir(
+            html_dir,
+            pdir / "render_work",
+            facts_path=facts_path,
+            resolved_assets=slot_asset_map,
+            tokens_css_path=tokens_p,
         )
+        if st_render["status"] != "passed":
+            return make_report("hermes_ppt", "failed", problems=st_render["problems"], html_fact_inject=st_render)
+        rendered_html_dir = st_render["metrics"]["html_dir"]
+        fact_lock_p = st_render["metrics"].get("fact_lock")
+        slides_count = st_render["metrics"]["slides_processed"]
+        needs_split_cnt = 0
+
+        if not skip_visual_critic:
+            critic_rep = critique_html_dir(rendered_html_dir)
+            extra_warnings.extend(critic_rep.get("warnings", []))
+            if critic_rep["status"] != "passed":
+                return make_report(
+                    "hermes_ppt",
+                    "failed",
+                    problems=[f"visual_critic failed ({len(critic_rep['problems'])} problems)"],
+                    warnings=extra_warnings,
+                    visual_critic=critic_rep,
+                )
+    else:
+        # Fallback adaptive template FSM engine (for weak models / fast drafts)
+        final_payload_path = write_json(pdir / "payload.build.json", payload)
+        st_render = render_adaptive_deck(
+            final_payload_path,
+            pdir / "render_work",
+            facts_path=facts_path,
+            theme_id=theme_id,
+            base_pptx=base_pptx,
+            allow_overflow=allow_overflow,
+        )
+        extra_warnings.extend(st_render.get("warnings", []))
+        if st_render["status"] != "passed":
+            return make_report(
+                "hermes_ppt",
+                "failed",
+                problems=st_render["problems"],
+                needs_split=st_render.get("needs_split", []),
+                adaptive_render=st_render,
+            )
+        rendered_html_dir = st_render["metrics"]["html_dir"]
+        fact_lock_p = st_render["metrics"].get("fact_lock")
+        slides_count = st_render["metrics"]["slides_rendered"]
+        needs_split_cnt = st_render["metrics"]["needs_split_count"]
 
     gate_rep = run_pipeline(
-        st_render["metrics"]["html_dir"],
+        rendered_html_dir,
         pdir / "gate_work",
         output_pptx,
         track="b2",
         assets_path=assets_manifest_path,
-        fact_lock_path=st_render["metrics"].get("fact_lock"),
+        fact_lock_path=fact_lock_p,
         de_ai=de_ai,
         base_pptx=base_pptx,
         force_overwrite=force_overwrite,
         allow_render_skip=allow_render_skip,
     )
+
+    # Emit slot_map.json so mark-final can track template retention, auto-save approved HTML templates,
+    # demote boss-replaced photos, and prevent trust-laundering of generated-deck media!
+    slides_meta: list[dict[str, Any]] = []
+    payload_slides = payload.get("slides") or []
+    if eff_engine == "html" and html_dir:
+        src_html_files = sorted(Path(html_dir).glob("*.html"))
+        for i, hf in enumerate(src_html_files, 1):
+            sl_p = payload_slides[i - 1] if i - 1 < len(payload_slides) else {}
+            raw_h = hf.read_text(encoding="utf-8", errors="ignore")
+            m_tpl = _TPL_META_RE.search(raw_h)
+            m_int = _INTENT_META_RE.search(raw_h)
+            tid = sl_p.get("template_id") or (m_tpl.group(1).strip() if m_tpl else None)
+            sl_intent = sl_p.get("intent") or (m_int.group(1).strip() if m_int else "metrics")
+            ref_png = pdir / "gate_work" / "html_refs" / f"slide_{i:02d}.png"
+            rend_h = Path(rendered_html_dir) / hf.name
+            slides_meta.append({
+                "page_num": i,
+                "page_id": str(sl_p.get("page_id") or hf.stem),
+                "intent": sl_intent,
+                "source_html": str(hf.resolve()),
+                "rendered_html": str(rend_h.resolve()) if rend_h.is_file() else None,
+                "template_id": tid,
+                "ref_png": str(ref_png.resolve()) if ref_png.is_file() else None,
+            })
+    else:
+        for i, sl_p in enumerate(payload_slides, 1):
+            slides_meta.append({
+                "page_num": i,
+                "page_id": str(sl_p.get("page_id") or f"p{i:02d}"),
+                "intent": str(sl_p.get("intent") or "metrics"),
+                "source_html": None,
+                "template_id": sl_p.get("template_id"),
+                "ref_png": None,
+            })
+
+    all_gen_shas = sorted(set(generated_asset_shas) | _pptx_media_shas(output_pptx))
+    slot_map_path = write_json(
+        pdir / "slot_map.json",
+        {
+            "engine": eff_engine,
+            "output_pptx": str(Path(output_pptx).resolve()),
+            "generated_asset_shas": all_gen_shas,
+            "slides": slides_meta,
+        },
+    )
+
     return make_report(
         "hermes_ppt",
         gate_rep["status"],
         problems=gate_rep["problems"],
-        warnings=st_render.get("warnings", []) + gate_rep.get("warnings", []),
+        warnings=extra_warnings + gate_rep.get("warnings", []),
         metrics={
             "action": "build",
+            "engine": eff_engine,
             "output_pptx": str(Path(output_pptx)),
-            "slides": st_render["metrics"]["slides_rendered"],
-            "needs_split_count": st_render["metrics"]["needs_split_count"],
+            "slot_map": str(slot_map_path),
+            "slides": slides_count,
+            "needs_split_count": needs_split_cnt,
+            "feedback_recorded": feedback_recorded,
+            "visual_critic_passed": critic_rep["status"] == "passed" if critic_rep else None,
             "visual_verified": gate_rep["metrics"].get("visual_verified", False),
             "renderer": gate_rep["metrics"].get("renderer", "none"),
         },
-        adaptive_render=st_render,
+        render=st_render,
+        visual_critic=critic_rep,
         gate=gate_rep,
     )
 
@@ -358,12 +597,23 @@ def cmd_mark_final(
     events_path: str | Path,
     curate_pages: list[int] | None = None,
     entities_path: str | Path | None = None,
+    slot_map_path: str | Path | None = None,
+    save_templates: bool = False,
 ) -> dict[str, Any]:
     d_rep = diff_decks(generated_pptx, finalized_pptx)
     if d_rep["status"] != "passed":
         return make_report("hermes_ppt", "failed", problems=d_rep["problems"])
     gen_sha = d_rep["metrics"]["generated_sha256"]
     fin_sha = d_rep["metrics"]["finalized_sha256"]
+
+    # Load slot_map.json if passed or co-located beside generated_pptx
+    smap: dict[str, Any] = {}
+    sm_candidate = Path(slot_map_path) if slot_map_path else (Path(generated_pptx).parent / "slot_map.json")
+    if sm_candidate.is_file():
+        smap = json.loads(sm_candidate.read_text(encoding="utf-8"))
+
+    # Anti-trust-laundering: NEVER upgrade images that were already in our generated deck to trusted pptx_context!
+    gen_media_shas: set[str] = set(smap.get("generated_asset_shas") or []) | _pptx_media_shas(generated_pptx)
 
     arch_rep = ingest_pptx_archive(
         db_path,
@@ -373,10 +623,56 @@ def cmd_mark_final(
         entities_path=entities_path,
         source_kind="boss_approved",
         parent_deck_sha=gen_sha,
+        exclude_trust_upgrade_shas=gen_media_shas,
     )
     if arch_rep["status"] != "passed":
         return make_report("hermes_ppt", "failed", problems=arch_rep["problems"], diff=d_rep, archive=arch_rep)
-    # Record ONLY factual finalization metadata to events.jsonl; unconfirmed candidate_insights stay in report until human confirms!
+
+    # Demote any image that boss explicitly replaced in finalized_pptx (ranking-only negative signal)
+    boss_image_demotions = 0
+    for ch in d_rep.get("changes") or []:
+        if ch.get("kind") == "image_replaced" and ch.get("from_sha"):
+            pref = str(ch["from_sha"])
+            full_matches = [s for s in gen_media_shas if s.startswith(pref)]
+            for fsha in full_matches:
+                record_asset_feedback(db_path, events_path, fsha, "*", outcome="rejected")
+                boss_image_demotions += 1
+
+    # Update template retention outcomes & optionally admit boss-retained HTML slides into self-built template store
+    retained_pages: list[int] = list(d_rep.get("retained_pages") or [])
+    retained_set = set(retained_pages)
+    templates_saved: list[dict[str, Any]] = []
+    template_outcomes_updated = 0
+    for sl_m in smap.get("slides") or []:
+        pnum = int(sl_m.get("page_num") or 0)
+        is_kept = pnum in retained_set
+        tid = sl_m.get("template_id")
+        if tid:
+            res_out = record_template_outcome(db_path, events_path, str(tid), kept=is_kept)
+            if res_out["status"] == "passed":
+                template_outcomes_updated += 1
+        src_html = sl_m.get("source_html")
+        if save_templates and is_kept and src_html and Path(src_html).is_file():
+            raw_int = str(sl_m.get("intent") or "metrics")
+            try:
+                canon_int = normalize_intent(raw_int, strict=True)
+            except ValueError:
+                canon_int = "metrics"
+            sv_rep = save_template(
+                db_path,
+                events_path,
+                src_html,
+                genre,
+                canon_int,
+                name=str(sl_m.get("page_id") or Path(src_html).stem),
+                preview_png=sl_m.get("ref_png"),
+                critic_html_file=sl_m.get("rendered_html"),
+                source_deck_sha=fin_sha,
+            )
+            if sv_rep["status"] == "passed":
+                templates_saved.append(sv_rep["metrics"])
+
+    # Record ONLY factual finalization metadata to events.jsonl; unconfirmed proposed_rulings stay in report until human confirms!
     _append_event(
         Path(events_path),
         "deck_finalized",
@@ -385,6 +681,8 @@ def cmd_mark_final(
             "finalized_sha256": fin_sha,
             "genre": normalize_genre(genre, strict=True),
             "total_changes": d_rep["metrics"]["total_changes"],
+            "retained_pages": retained_pages,
+            "templates_saved": len(templates_saved),
         },
     )
     return make_report(
@@ -395,8 +693,15 @@ def cmd_mark_final(
             "generated_sha256": gen_sha,
             "finalized_sha256": fin_sha,
             "total_changes": d_rep["metrics"]["total_changes"],
+            "retained_pages_count": len(retained_pages),
             "curated_pages_saved": arch_rep["metrics"]["curated_pages_saved"],
+            "templates_saved": len(templates_saved),
+            "template_outcomes_updated": template_outcomes_updated,
+            "boss_image_demotions": boss_image_demotions,
         },
+        retained_pages=retained_pages,
+        proposed_rulings=d_rep.get("proposed_rulings", []),
+        saved_templates=templates_saved,
         diff=d_rep,
         archive=arch_rep,
     )
@@ -420,21 +725,26 @@ def main() -> None:
     p_r.add_argument("--payload", required=True)
     p_r.add_argument("--db")
 
-    p_b = sub.add_parser("build", help="Step 3: Snapshot assets -> adaptive_render -> ppt_gate")
+    p_b = sub.add_parser("build", help="Step 3: Snapshot assets -> HTML+fact_inject+visual_critic (primary) or adaptive_render (fallback) -> ppt_gate")
     p_b.add_argument("--project", required=True)
-    p_b.add_argument("--payload", required=True)
+    p_b.add_argument("--html-dir", help="Primary LLM-authored HTML+SVG slide directory (--engine html)")
+    p_b.add_argument("--payload", help="Resolved payload JSON (for verified media slots and/or --engine adaptive)")
+    p_b.add_argument("--engine", choices=("auto", "html", "adaptive"), default="auto")
     p_b.add_argument("-o", "--output", required=True)
     p_b.add_argument("--selections")
     p_b.add_argument("--facts")
+    p_b.add_argument("--db", help="Optional library.sqlite to log contact-sheet pick/reject feedback")
+    p_b.add_argument("--events", help="Optional events.jsonl for contact-sheet feedback audit log")
     p_b.add_argument("--theme", default="executive_light")
     p_b.add_argument("--base-pptx")
     p_b.add_argument("--de-ai", action="store_true")
     p_b.add_argument("--allow-render-skip", action="store_true")
     p_b.add_argument("--allow-overflow", action="store_true")
     p_b.add_argument("--allow-placeholder", action="store_true")
+    p_b.add_argument("--skip-visual-critic", action="store_true")
     p_b.add_argument("--force-overwrite", action="store_true")
 
-    p_m = sub.add_parser("mark-final", help="Post-delivery: Diff boss-edited final vs generated & archive")
+    p_m = sub.add_parser("mark-final", help="Post-delivery: Diff boss-edited final vs generated, archive & update self-learning stores")
     p_m.add_argument("--generated", required=True)
     p_m.add_argument("--final", required=True)
     p_m.add_argument("--genre", required=True)
@@ -442,6 +752,8 @@ def main() -> None:
     p_m.add_argument("--events", required=True)
     p_m.add_argument("--curate-pages")
     p_m.add_argument("--entities")
+    p_m.add_argument("--slot-map", help="Optional slot_map.json emitted by build (auto-detected if beside --generated)")
+    p_m.add_argument("--save-templates", action="store_true", help="Admit boss-retained HTML slides into self-built template store")
 
     args = ap.parse_args()
     try:
@@ -452,15 +764,22 @@ def main() -> None:
         elif args.cmd == "build":
             report = cmd_build(
                 args.project, args.payload, args.output,
+                html_dir=args.html_dir, engine=args.engine,
                 selections_path=args.selections, facts_path=args.facts,
+                db_path=args.db, events_path=args.events,
                 theme_id=args.theme, base_pptx=args.base_pptx,
                 de_ai=args.de_ai, allow_render_skip=args.allow_render_skip,
                 allow_overflow=args.allow_overflow, allow_placeholder=args.allow_placeholder,
+                skip_visual_critic=args.skip_visual_critic,
                 force_overwrite=args.force_overwrite,
             )
         else:
             cpages = [int(x.strip()) for x in args.curate_pages.split(",") if x.strip()] if args.curate_pages else None
-            report = cmd_mark_final(args.generated, args.final, args.genre, args.db, args.events, curate_pages=cpages, entities_path=args.entities)
+            report = cmd_mark_final(
+                args.generated, args.final, args.genre, args.db, args.events,
+                curate_pages=cpages, entities_path=args.entities,
+                slot_map_path=args.slot_map, save_templates=args.save_templates,
+            )
     except Exception as exc:
         report = make_report("hermes_ppt", "error", problems=[str(exc)])
         print(json.dumps(report, ensure_ascii=False, indent=2))

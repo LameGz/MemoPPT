@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.6.0
+
+### Visual-First HTML+SVG Primary Engine & Lightweight Hermes Self-Learning Loop
+- **Visual-First Primary Engine (`tools/html_fact_inject.py`, `tools/visual_critic.py`, `docs/hybrid-diagram-recipes.md`)**: Promoted bespoke LLM-authored HTML+SVG (`--engine html`) as the primary authoring engine while keeping `adaptive_render.py` as `--engine adaptive` fallback. Added deterministic `<span data-fact="F12" data-fact-mode="split">`, chart JSON `{"fact": "F12"}`, cross-platform `file:///` `<img data-asset-slot="p01">` injection + auto `fact_lock.json`, and Playwright-measured `visual_critic.py` catching hollow stretched cards (`box_inner_void`, `box_floating_center`), detached labels (`detached_label`), dead whitespace gaps (`dead_sibling_gap`, `dead_canvas_void`), and table/chart collisions (`table_or_chart_overlap`).
+- **Self-Growing Reusable HTML+SVG Template Library (`tools/template_store.py`)**: Stores boss-approved parameterized HTML+SVG slides (retaining `data-fact` and `data-asset-slot` slots, gated via `visual_critic` against rendered output), ranks active templates by Laplace-smoothed boss retention `(kept+1)/(kept+edited+2)`, recalls them first by canonical `genre` (+ optional `intent`) in `hermes_ppt.py prepare` (while filtering bundled exemplars by genre), and supports `record-outcome` + `retire` + full `events.jsonl` replay.
+- **Image Reuse Feedback Loop & Anti-Trust-Laundering (`tools/library_db.py`, `tools/deck_diff.py`, `tools/hermes_ppt.py`)**:
+  - Logs contact-sheet picks (`#1..#6`) and rejections (`#0`) from `build --selections` plus boss photo replacements (`image_replaced`, including cross-shape-name Delete+Paste swaps) into `asset_feedback` + `events.jsonl`; applies bounded ranking deltas (`[-24, +12]`) without ever elevating entity trust.
+  - Emits `slot_map.json` on `build` and blocks trust-laundering during `mark-final` via `exclude_trust_upgrade_shas` (generated-deck soft photos never get promoted to trusted `pptx_context`, while genuinely boss-added photos still do).
+  - Skips full-canvas baked Track B2 `BackgroundAtmosphere` layers during `ingest_pptx_archive` so slide backgrounds never pollute the foreground photo library.
+  - Added `judgment_store.py retire`, `deck_diff.py` `retained_pages` & structured `proposed_rulings`, and full `events.jsonl` replay of `asset_picked`/`asset_rejected`/`template_*` in `library_db.py rebuild`.
+  - Verified with an end-to-end 2-consecutive-decks self-learning acceptance test (`50/50` pytest tests passing on default Windows GBK).
+
 ## 3.5.0
 
 ### Tri-Model Converged Hermes Architecture (M0–M3)

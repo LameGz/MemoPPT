@@ -1,36 +1,47 @@
 ---
 name: agent-to-ppt-kit
 description: Use when a Hermes agent must learn from reference PPTX decks, discover and reuse grounded local images or PDF figures, and compile HTML slide designs into editable native DrawingML PPTX decks with honest, deterministic quality gates.
-version: 3.5.0
+version: 3.6.0
 license: MIT
 ---
 
-# Agent-to-PPT Kit v3.5 (Hermes-Native Adaptive Architecture)
+# Agent-to-PPT Kit v3.6 (Hermes-Scheduled Self-Learning HTML+SVG Architecture)
 
-Single-source HTML-to-PPTX pipeline (`SlidePayload / HTML → scene.json → PPTX`) with unified canonical taxonomy (`taxonomy.json`), WAL SQLite library (`library.sqlite` + `events.jsonl`) plus falsifiable ruling ledger (`judgments.jsonl`), adaptive template engine (`adaptive_render.py`), boss-diff learning (`deck_diff.py`), and a 3-step batch CLI (`hermes_ppt.py`) engineered for Hermes Agent orchestration.
+Single-source HTML-to-PPTX pipeline (`HTML+SVG → scene.json → PPTX`) with unified canonical taxonomy (`taxonomy.json`), WAL SQLite library (`library.sqlite` + `events.jsonl`) housing both trusted local photos and a **self-growing reusable HTML+SVG template store (`template_store.py`)**, falsifiable ruling ledger (`judgments.jsonl` with `retire`), visual density/harmony critic (`visual_critic.py`), boss-diff learning (`deck_diff.py`), and a 4-command Hermes-scheduled closed loop (`hermes_ppt.py`). External factual knowledge stays in Hermes's own knowledge base and enters cleanly via `facts.json`.
 
-## 0. Recommended Hermes 3-Step Batch Flow (`tools/hermes_ppt.py`)
+## 0. Recommended Hermes Batch Flow (`tools/hermes_ppt.py`)
+
+**Primary engine (`--engine html`)**: LLM authors bespoke visual-first HTML+SVG slides using the auto-generated `tokens.css`, `<span data-fact="F12" data-fact-mode="split"></span>`, `<img data-asset-slot="p03">`, and hybrid editable diagrams (`<div>` nodes + text-free `<svg>` connectors — see [docs/hybrid-diagram-recipes.md](docs/hybrid-diagram-recipes.md)), gated by `html_fact_inject.py` + `visual_critic.py` + `ppt_gate.py`.
+**Fallback engine (`--engine adaptive`)**: Deterministic `SlidePayload` template FSM for weak models or rapid drafts.
 
 ```bash
-# 1. Prepare once per deck (returns canonical taxonomy, 85% budgets, theme/safe-area, Top-3 rulings, exemplars, facts)
-python tools/hermes_ppt.py prepare --project proj/ --genre executive_report --db library.sqlite --judgments judgments.jsonl --facts facts.json
+# 1. Prepare once per deck (emits tokens.css, recalls user's self-built HTML templates FIRST, genre-filtered exemplars, Top-3 rulings, facts from Hermes KB)
+python tools/hermes_ppt.py prepare --project proj/ --genre executive_report --db library.sqlite --judgments judgments.jsonl --facts facts.json --base-pptx corp.pptx
 
-# 2. Resolve media slots in batch (trusted-source hard entity filter + CJK-bigram FTS5 -> auto-bind ONLY for single verified entity hit, else slot-cropped #0..#6 contact sheet; exits 5 on missing_asset)
+# 2. Resolve media slots in batch (trusted-source hard entity filter + CJK-bigram FTS5 + bounded feedback ranking -> auto-bind ONLY for single verified entity hit, else slot-cropped #0..#6 contact sheet; exits 5 on missing_asset)
 python tools/hermes_ppt.py resolve --project proj/ --payload proj/payload.json --db library.sqlite
 
-# 3. Build (apply selections JSON {"p02": 3, "p05": 0} where 0 = reject all; snapshot immutable assets.json -> adaptive_render monotonic FSM -> ppt_gate with auto fact_lock & provenance)
-python tools/hermes_ppt.py build --project proj/ --payload proj/payload.resolved.json --selections proj/selections.json -o out/deck.pptx --facts facts.json --allow-render-skip
+# 3A. Build (PRIMARY --engine html: logs pick/#0 feedback when --db passed, injects data-fact & verified assets, emits slot_map.json -> visual_critic -> 8-stage ppt_gate)
+python tools/hermes_ppt.py build --engine html --project proj/ --html-dir proj/html --payload proj/payload.resolved.json --selections proj/selections.json --db library.sqlite --events events.jsonl -o out/deck.pptx --facts facts.json --base-pptx corp.pptx --allow-render-skip
 
-# 4. Post-delivery learning (diff generated vs boss-finalized PPTX, archive curated exemplars, log factual deck_finalized event; candidate insights require human confirmation before judgment_store record)
-python tools/hermes_ppt.py mark-final --generated out/deck.pptx --final out/boss_final.pptx --genre executive_report --db library.sqlite --events events.jsonl --curate-pages 2,5
+# 3B. Build (FALLBACK --engine adaptive: deterministic SlidePayload FSM for fast drafts / weak models)
+python tools/hermes_ppt.py build --engine adaptive --project proj/ --payload proj/payload.resolved.json --selections proj/selections.json --db library.sqlite --events events.jsonl -o out/deck.pptx --facts facts.json --allow-render-skip
+
+# 4. Post-delivery self-learning loop (diff generated vs boss-finalized PPTX, block trust-laundering of generated photos, demote boss-replaced photos, update template retention, auto-save boss-retained HTML slides into template_store with --save-templates, emit proposed_rulings for human confirmation)
+python tools/hermes_ppt.py mark-final --generated out/deck.pptx --final out/boss_final.pptx --genre executive_report --db library.sqlite --events events.jsonl --slot-map proj/slot_map.json --save-templates --entities entities.json
 ```
 
-### 0B. Library Setup & Maintenance (`tools/library_db.py`)
+### 0B. Self-Built Template Library & Asset Library Maintenance (`template_store.py`, `library_db.py`)
 ```bash
+# Manage self-built reusable HTML+SVG templates (validated by visual_critic, ranked by Laplace-smoothed boss retention)
+python tools/template_store.py save --db library.sqlite --events events.jsonl proj/html/01_exec.html --critic-html proj/render_work/html/01_exec.html --genre executive_report --intent evidence_media
+python tools/template_store.py recall --db library.sqlite --genre executive_report --top 4
+python tools/template_store.py retire --db library.sqlite --events events.jsonl --id tpl_executiv_evidence_xxxxxxxx --reason "superseded"
+
 # Scan local photo folders (skips OneDrive cloud placeholders, non-destructive dHash+camera+time+HSV burst fold)
 python tools/library_db.py ingest-assets --db library.sqlite --root photos/ --entities entities.json
 
-# Ingest historical/reference PPTX (Theme DNA + slide-title pptx_context media + optional curated exemplars)
+# Ingest historical/reference PPTX (Theme DNA + foreground pptx_context media [skips baked full-canvas backgrounds] + optional curated exemplars)
 python tools/library_db.py ingest-pptx --db library.sqlite ref.pptx --genre executive_report --curate-pages 2,4 --entities entities.json
 
 # User-certify entity bindings (writes to append-only events.jsonl + library.sqlite)
@@ -42,7 +53,7 @@ python tools/library_db.py tag-batch --db library.sqlite vlm_tags.json
 # Cascade-delete a confidential/retired deck (removes deck, pages, orphaned pptx_context entities/assets/extracted_media)
 python tools/library_db.py forget-deck --db library.sqlite --events events.jsonl --deck-sha <deck_sha256>
 
-# Replay events.jsonl decisions onto library.sqlite
+# Replay events.jsonl decisions (entity_confirmed, asset_picked/rejected, template_*, deck_deleted) onto library.sqlite
 python tools/library_db.py rebuild --db library.sqlite --events events.jsonl
 ```
 - `entities.json` schema: `{"entities": [{"id": "ent:tf-3721", "names": ["TF-3721"], "not": ["TF-37210"]}], "path_rules": [{"glob": "产品图/TF-3721/**", "entity": "ent:tf-3721"}]}`
@@ -65,7 +76,10 @@ python tools/judgment_store.py record \
 # 3. Recall Top-3 rulings before drafting a new deck (precedence: current_request > judgment > genre > baseline)
 python tools/judgment_store.py recall --store memory/judgments.jsonl --genre executive_report --page-type split_image_text --top 3
 
-# 4. Sync compact <=300-char pointer into Hermes MEMORY.md or preview 10-ruling distillation
+# 4. Retire/supersede an outdated ruling cleanly (keeps JSONL audit history)
+python tools/judgment_store.py retire --store memory/judgments.jsonl --id J001 --superseded-by J005 --reason "老板改用新规范"
+
+# 5. Sync compact <=300-char pointer into Hermes MEMORY.md or preview 10-ruling distillation
 python tools/judgment_store.py sync-memory --store memory/judgments.jsonl --memory-md MEMORY.md
 python tools/judgment_store.py distill-preview --store memory/judgments.jsonl --threshold 10
 ```
@@ -133,8 +147,8 @@ Fixed gate sequence (never reorder):
 
 ## 4. Tool & Documentation Map
 
-- Hermes v3.5 orchestration & library tools: `tools/hermes_ppt.py`, `tools/adaptive_render.py`, `tools/library_db.py`, `tools/deck_diff.py`, `tools/_taxonomy.py` (`taxonomy.json`)
+- Hermes v3.6 self-learning, visual-first HTML & library tools: `tools/hermes_ppt.py`, `tools/template_store.py`, `tools/html_fact_inject.py`, `tools/visual_critic.py`, `tools/adaptive_render.py` (fallback), `tools/library_db.py`, `tools/deck_diff.py`, `tools/_taxonomy.py` (`taxonomy.json`)
 - Upstream Hermes tools: `tools/ref_ingest.py`, `tools/judgment_store.py`, `tools/asset_find.py`, `tools/pdf_figure.py`
 - Core compile & gate tools: `tools/ppt_gate.py`, `tools/html_to_scene.py`, `tools/scene_to_pptx.py`, `tools/deck_lint.py`, `tools/pptx_package_guard.py`, `tools/pptx_text_coverage.py`, `tools/pptx_fonts.py` (`tools/fix_ea_fonts.py` shim), `tools/render_pptx.py`, `tools/visual_diff.py`, `tools/export_manifest.py`
-- Specifications: [docs/hermes-adaptive-architecture.md](docs/hermes-adaptive-architecture.md), [docs/architecture.md](docs/architecture.md), [docs/principles.md](docs/principles.md), [docs/scene-contract.md](docs/scene-contract.md), [docs/drawingml-rules.md](docs/drawingml-rules.md), [docs/svg-contract.md](docs/svg-contract.md), [docs/troubleshooting.md](docs/troubleshooting.md)
+- Specifications: [docs/hybrid-diagram-recipes.md](docs/hybrid-diagram-recipes.md), [docs/hermes-adaptive-architecture.md](docs/hermes-adaptive-architecture.md), [docs/architecture.md](docs/architecture.md), [docs/principles.md](docs/principles.md), [docs/scene-contract.md](docs/scene-contract.md), [docs/drawingml-rules.md](docs/drawingml-rules.md), [docs/svg-contract.md](docs/svg-contract.md), [docs/troubleshooting.md](docs/troubleshooting.md)
 - Tests: `tests/test_kit_v2.py`, `tests/test_kit_v3.py`, `tests/test_hermes_v35.py` (`pytest -v`).
