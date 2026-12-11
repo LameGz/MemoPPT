@@ -226,3 +226,59 @@ def test_outline_move_records_destination_chapter():
     diff = {"alignment":{1:1,2:3,3:2},"changes":[dict(kind="slide_moved",from_page=2,to_page=3)]}
     signal = outline_signals(diff,slides)[0]
     assert (signal["part_id"],signal["to_part_id"],signal["move_scope"]) == ("A","B","跨章")
+
+
+def test_plan_lock_ignores_non_dict_json_scripts(tmp_path):
+    from plan_lock import html_page
+    source = tmp_path / "page.html"
+    source.write_text(
+        '<meta name="ppt-page-id" content="p1"><h1>Valid claim</h1>'
+        '<script type="application/json">[1, 2, 3]</script>'
+        '<span data-fact="F1"></span>',
+        encoding="utf-8",
+    )
+    assert html_page(source) == {"page_id": "p1", "claim": "Valid claim", "supports": {"F1"}}
+
+
+def test_plan_sync_writes_lf_only_outline(tmp_path):
+    from plan_sync import update
+    from pptx import Presentation
+    from pptx.util import Inches
+    doc = outline()
+    path = tmp_path / "outline.json"
+    path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+    deck = Presentation()
+    for item in plan.expand(doc):
+        slide = deck.slides.add_slide(deck.slide_layouts[6])
+        slide.shapes.add_textbox(0, 0, Inches(6), Inches(1)).text = item["claim"]
+        slide.notes_slide.notes_text_frame.text = json.dumps({"page_id": item["page_id"]})
+    draft, edited = tmp_path / "draft.pptx", tmp_path / "edited.pptx"
+    deck.save(draft)
+    deck.slides[3].shapes[0].text = "Orders outpace factory capacity"
+    deck.save(edited)
+    res = update(tmp_path, draft, edited, path, apply=True)
+    assert res["status"] == "passed" and res["metrics"]["applied"]
+    raw = path.read_bytes()
+    assert b"\r\n" not in raw and raw.endswith(b"\n")
+
+
+def test_bare_topic_titles_warn_topic_title_not_claim():
+    doc = outline()
+    doc["parts"][0]["pages"][0]["claim"] = "背景"
+    rep = plan.lint(doc, {"F1": 1})
+    assert rep["status"] == "passed"
+    assert any("topic_title_not_claim" in w for w in rep["warnings"])
+
+
+def test_draft_with_media_aspect_and_numbered_source_passes_gate(tmp_path):
+    from hermes_ppt import cmd_draft
+    doc = outline()
+    doc["parts"][0]["pages"][0]["media"] = {"subject": "试点流程看板", "aspect": "4:3", "required": False}
+    facts = tmp_path / "facts.json"
+    facts.write_text(json.dumps({"facts": {"F1": {"value": 86, "unit": "%", "source": "运营台账 第14页"}}}, ensure_ascii=False), encoding="utf-8")
+    out_file = tmp_path / "outline.json"
+    out_file.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    assert plan.run(tmp_path, out_file, facts)["status"] == "passed"
+    rep = cmd_draft(tmp_path, tmp_path / "payload.json", tmp_path / "draft.pptx", facts, allow_render_skip=True)
+    assert rep["status"] == "draft"
+    assert rep["gate"]["stages"]["deck_lint"]["status"] == "passed"

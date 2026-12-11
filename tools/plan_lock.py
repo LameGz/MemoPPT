@@ -14,9 +14,15 @@ def html_page(path):
     titles = dom.xpath('//*[@data-ppt-role="title"]') or dom.xpath('//h1')
     refs = set(dom.xpath('//*[@data-fact]/@data-fact'))
     for script in dom.xpath('//script[@type="application/json"]'):
-        spec = json.loads(script.text or "{}")
+        try:
+            spec = json.loads(script.text or "{}")
+        except ValueError:
+            continue
+        if not isinstance(spec, dict):
+            continue
         for series in spec.get("series", []):
-            refs.update(v["fact"] for v in series.get("values", []) if isinstance(v, dict) and "fact" in v)
+            if isinstance(series, dict):
+                refs.update(v["fact"] for v in series.get("values", []) if isinstance(v, dict) and "fact" in v)
     return dict(page_id=ids[0] if len(ids)==1 else None,
                 claim=titles[0].text_content() if len(titles)==1 else "", supports=refs)
 

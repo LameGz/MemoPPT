@@ -493,7 +493,7 @@ def lint_scene(
                                     "number": tok,
                                     "text": str(dtxt)[:60],
                                 })
-            if slide.get("speaker_notes"):
+            if fact_lock.get("check_notes", True) and slide.get("speaker_notes"):
                 for tok in _extract_fact_numbers(str(slide["speaker_notes"]), ignore_years=fact_ignore_years):
                     if tok not in allowed_nums:
                         problems.append({

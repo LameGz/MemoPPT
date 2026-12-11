@@ -1,6 +1,6 @@
 {
   "genre": "executive_report",
-  "governing_thought": "分批推广试点流程，并跟踪交付周期",
+  "governing_thought": "分批推广试点流程，并跟踪交付周期与返工率",
   "page_budget": {
     "min": 6,
     "max": 8
@@ -14,21 +14,36 @@
     {
       "part_id": "trial",
       "part_title": "试点复盘",
-      "part_claim": "试点团队已采用新流程",
+      "part_claim": "试点团队已稳定采用新流程并显著降本",
       "pages": [
         {
           "page_id": "adoption",
           "intent": "metrics",
-          "claim": "一线团队已形成使用习惯",
+          "claim": "一线团队已形成使用习惯，返工下降且口碑稳定",
           "supports": [
-            "F1"
+            "F1",
+            "F3",
+            "F4"
           ],
           "points": [
             {
-              "text": "回访团队中持续使用新流程的比例",
+              "text": "回访团队连续四周保持新流程交付的比例",
               "fact": "F1"
+            },
+            {
+              "text": "跨部门返工与反复核对工时较试点前下降",
+              "fact": "F3"
+            },
+            {
+              "text": "业务方对交付准确度与可修改性的综合评分",
+              "fact": "F4"
             }
-          ]
+          ],
+          "media": {
+            "subject": "试点团队周度交付看板与复盘记录",
+            "aspect": "4:3",
+            "required": false
+          }
         }
       ]
     },
@@ -40,13 +55,13 @@
         {
           "page_id": "cycle",
           "intent": "metrics",
-          "claim": "试点交付周期提供排期依据",
+          "claim": "试点交付周期提供分批排期依据",
           "supports": [
             "F2"
           ],
           "points": [
             {
-              "text": "从启动到交接的平均用时",
+              "text": "从需求确认到终稿交接的平均端到端用时",
               "fact": "F2"
             }
           ]
@@ -63,7 +78,7 @@
     ],
     "points": [
       {
-        "text": "以试点周期作为排期起点",
+        "text": "以试点交付周期作为下一批排期基线",
         "fact": "F2"
       }
     ]

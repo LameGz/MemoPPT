@@ -115,7 +115,7 @@ def record_judgment(
         problems.append(str(exc))
         canon_genre = ""
     try:
-        canon_pt = "deck_outline" if page_type == "deck_outline" else normalize_intent(page_type, strict=True) if page_type.strip() else ""
+        canon_pt = "deck_outline" if page_type.strip().lower() == "deck_outline" else normalize_intent(page_type, strict=True) if page_type.strip() else ""
     except ValueError as exc:
         problems.append(str(exc))
         canon_pt = ""
@@ -160,7 +160,8 @@ def recall_judgments(
     sp = Path(store_path)
     records = [r for r in _load_records(sp) if r.get("status", "active") == "active"]
     g_norm = normalize_genre(genre, strict=True) if (genre or "").strip() else ""
-    pt_norm = normalize_intent(page_type, strict=False) if (page_type or "").strip() else ""
+    pt_clean = (page_type or "").strip().lower()
+    pt_norm = "deck_outline" if pt_clean == "deck_outline" else (normalize_intent(page_type, strict=False) if pt_clean else "")
     q_tokens = [t for t in re.split(r"[\s,，/]+", (query or "").strip().lower()) if t]
 
     scored_approved: list[tuple[tuple[int, int], dict[str, Any]]] = []

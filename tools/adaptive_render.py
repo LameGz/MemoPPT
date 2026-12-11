@@ -783,7 +783,7 @@ def _render_slide_html(
             aspect = _esc(slide["media"].get("aspect", "4:3"))
             rows_html.append(f'<div style="padding:18px;background:#F8FAFC;border:1px dashed #CBD5E1;border-radius:6px">'
                              f'<p>配图占位 · {subject}</p><span data-ppt-role="label">比例 {aspect}</span></div>')
-        body_html = '<div style="display:grid;gap:12px;font-size:22px">' + "".join(rows_html) + '</div>'
+        body_html = '<div style="display:grid;gap:16px;font-size:20px">' + "".join(rows_html) + '</div>'
     footer_html = (
         f'<footer class="slide-footer" data-ppt-role="footer">'
         f'<div class="source-note" data-ppt-role="footer">{_esc(source_note)}</div>'

@@ -93,8 +93,9 @@ def update(project, draft, edited, outline, apply=False):
         if target.read_bytes() != original:
             return make_report("plan-sync", "failed", problems=["outline changed during sync"])
         import tempfile
-        with tempfile.NamedTemporaryFile(mode="w",encoding="utf-8",dir=target.parent,delete=False) as f:
-            json.dump(doc,f,ensure_ascii=False,indent=2)
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n", dir=target.parent, delete=False) as f:
+            json.dump(doc, f, ensure_ascii=False, indent=2)
+            f.write("\n")
         Path(f.name).replace(target)
         lock_path = project/"plan_lock.json"
         if lock_path.exists():

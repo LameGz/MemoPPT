@@ -6,7 +6,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0F766E?style=flat-square" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/version-4.0.0-0F172A?style=flat-square" alt="Version 4.0.0">
   <img src="https://img.shields.io/badge/Python-3.10%2B-2563EB?style=flat-square" alt="Python 3.10+">
-  <a href="tests/test_hermes_v35.py"><img src="https://img.shields.io/badge/tests-87%20passed-0F766E?style=flat-square" alt="87 tests passed"></a>
+  <a href="tests/test_v40_plan_stage.py"><img src="https://img.shields.io/badge/tests-91%20passed-0F766E?style=flat-square" alt="91 tests passed"></a>
 </p>
 
 <p align="center">

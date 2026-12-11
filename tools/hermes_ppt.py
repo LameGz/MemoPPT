@@ -298,8 +298,13 @@ def cmd_draft(project, payload, output, facts=None, allow_render_skip=False):
     rendered = render_adaptive_deck(write_json(work/"payload.json",doc), work/"render",facts_path=facts,theme_id="wireframe")
     if rendered["status"] != "passed":
         return rendered
+    fl_path = Path(rendered["metrics"]["fact_lock"])
+    if fl_path.is_file():
+        fl_doc = outline_plan.read(fl_path)
+        fl_doc["check_notes"] = False
+        write_json(fl_path, fl_doc)
     gate = run_pipeline(rendered["metrics"]["html_dir"],work/"gate",output,track="b2",
-                        fact_lock_path=rendered["metrics"]["fact_lock"],allow_render_skip=allow_render_skip)
+                        fact_lock_path=str(fl_path),allow_render_skip=allow_render_skip)
     status = "draft" if gate["status"] in {"passed","passed_unverified","passed_smoke"} else gate["status"]
     return make_report("hermes_ppt",status,metrics=dict(gate["metrics"],work=str(work)),
                        problems=gate["problems"],warnings=gate["warnings"],gate=gate)

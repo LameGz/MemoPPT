@@ -118,7 +118,7 @@ def lint(doc, facts, pages=None, allow_gaps=False):
             claim = required(slide, "claim")
             if len(claim) > compute_budget(intent)["budget"]["claim_max_chars"]:
                 problems.append(f"{pid}: claim_max_chars")
-            if len(claim) < 8 or claim in {"概览", "进展", "市场分析", "总结", "目录"}:
+            if len(claim) < 8 or claim in {"概览", "进展", "市场分析", "总结", "目录", "背景", "概述"}:
                 warnings.append(f"{pid}: topic_title_not_claim")
             refs = set(rows(slide, "supports", True))
             sourced = False
@@ -215,5 +215,5 @@ if __name__ == "__main__":
     parser.add_argument("action", choices=["lint","storyline","gaps","to-payload"])
     args_for(parser)
     report = run(**vars(parser.parse_args()))
-    print(json.dumps(report, ensure_ascii=True))
+    print(json.dumps(report, ensure_ascii=False, indent=2))
     raise SystemExit({"passed":0,"needs_evidence":6}.get(report["status"],1))
