@@ -1007,6 +1007,7 @@ def dissect_pdf(
                 "raster_slide_only": raster_only,
                 "tone": vis["tone"],
                 "bg_hex": vis["bg_hex"],
+                "accent_colors": vis["accents"],
                 "native_chars": native_chars,
                 "ocr_chars": ocr_chars,
                 "vector_drawings": vec_count,

@@ -157,3 +157,11 @@ Fixed gate sequence (never reorder):
 - Core compile & gate tools: `tools/ppt_gate.py`, `tools/html_to_scene.py`, `tools/scene_to_pptx.py`, `tools/deck_lint.py`, `tools/pptx_package_guard.py`, `tools/pptx_text_coverage.py`, `tools/pptx_fonts.py` (`tools/fix_ea_fonts.py` shim), `tools/render_pptx.py`, `tools/visual_diff.py`, `tools/export_manifest.py`
 - Specifications: [docs/hybrid-diagram-recipes.md](docs/hybrid-diagram-recipes.md), [docs/hermes-adaptive-architecture.md](docs/hermes-adaptive-architecture.md), [docs/architecture.md](docs/architecture.md), [docs/principles.md](docs/principles.md), [docs/scene-contract.md](docs/scene-contract.md), [docs/drawingml-rules.md](docs/drawingml-rules.md), [docs/svg-contract.md](docs/svg-contract.md), [docs/troubleshooting.md](docs/troubleshooting.md)
 - Tests: `tests/test_kit_v2.py`, `tests/test_kit_v3.py`, `tests/test_hermes_v35.py` (`pytest -v`).
+
+## Style profiles
+
+Learn with `python tools/style_profile.py learn reference.pptx --name Quarterly --lib lib`.
+Use `list --lib lib` and `show --id STYLE_ID --lib lib` to inspect evidence. Select a profile with
+`hermes_ppt.py prepare --db lib/library.sqlite --style STYLE_ID`. Review proposed style updates after
+finalization. Only after confirmation run `style_profile.py apply-update --lib lib --id STYLE_ID --updates changes.json`
+with a JSON field map such as `{"type_scale_px.body": 18}`. Use `retire --lib lib --id STYLE_ID` to retire a profile.

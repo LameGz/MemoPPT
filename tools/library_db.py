@@ -1138,6 +1138,11 @@ def rebuild_from_events(db_path: str | Path, events_path: str | Path) -> dict[st
                         (sha, ck, inc_p, inc_r),
                     )
                     replayed_feedback += 1
+            elif et == "style_profile_saved":
+                from style_profile import index_profile, profile_path
+                profile = ev["profile"]
+                index_profile(conn, profile)
+                write_json(profile_path(Path(db_path).parent, profile["id"]), profile)
             elif et == "template_saved":
                 tid = str(ev.get("tpl_id") or "")
                 hpath = str(ev.get("html_path") or "")

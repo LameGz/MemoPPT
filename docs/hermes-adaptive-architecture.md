@@ -122,3 +122,11 @@ flowchart TB
 | **M1 · 自适应模板薄切片** | 1 套默认主题 + 4 类参数化骨架 + `SlidePayload` 事实引用渲染 + `payload_budget` + 单调自愈 FSM（≤4 步，禁 `overflow:hidden`）+ `--base-pptx` 安全区与版式映射 + `prepare / build` 批量入口 | 首版不做 12 套骨架和 4 套花哨主题 | 同一份真实汇报与 BP（6–10 页）在浅色/深色/企业母版 3 种模式均 0 重叠、0 压 Logo、0 错期错单位，≥80% 页面无需人工调版；4 册盲测中模型总费用较自由 HTML 下降 ≥25% |
 | **M2 · 本地图库复用闭环** | `library.sqlite` 素材表（SHA 主键 + CJK bigram FTS5 + `entities.json` 注册表 + 可信来源分级）+ `pptx_context` 历史配图抽取 + 槽位裁切 `contact_sheet`（含 `#0`）与反向 24 格批量确认 + `resolve` 批量入口 + `cron no-agent` 批处理打标脚本 | 首版不上图像向量、不自动删连拍图、不做人脸识别 | 50 张真实无名图（含混装型号与连拍）盲测 10 个有图槽 + 3 个缺图槽：Top-6 命中 ≥8/10、**错型号绑定 0 次**、3/3 缺图正确报缺、热轮复跑新增 VLM 调用 0 次 |
 | **M3 · 策展档案库 & 定稿 Diff** | 精选页入库落到骨架参数空间 + `deck_diff.py`（生成稿 vs 老板定稿结构化差异提取）+ 级联删除/遗忘命令 | 不做全量自动抽自由拓扑字符串、不存可变 `rating` 列 | 5 份好稿精选 10 页入库 + 6 匹配/2 无匹配查询测试：≥5/6 命中可执行原型、贴图误选 0 次；3 份老板定稿 diff 能准确输出移动/改字号/换图记录并生成有效候选裁决 |
+
+## Versioned style profiles
+
+A profile in `lib/styles/` records observed values, evidence pages, source and revision. The SQLite index
+and JSONL events allow reconstruction with `library_db.py rebuild`. Raster pages supply color and rhythm
+evidence. Font sizes require native text with identifiable roles. Prepare applies a selected profile to CSS
+tokens and reports conflicts with the supplied master. Mark-final groups style changes by their before and
+after values and includes the affected shapes for review. A confirmed apply-update increments the revision.

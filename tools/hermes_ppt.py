@@ -147,6 +147,7 @@ def cmd_prepare(
     facts_path: str | Path | None = None,
     theme_id: str = "executive_light",
     base_pptx: str | Path | None = None,
+    style: str | Path | None = None,
 ) -> dict[str, Any]:
     pdir = Path(project_dir)
     pdir.mkdir(parents=True, exist_ok=True)
@@ -178,14 +179,24 @@ def cmd_prepare(
         f_doc = json.loads(Path(facts_path).read_text(encoding="utf-8"))
         facts_summary = f_doc.get("facts") if isinstance(f_doc, dict) and "facts" in f_doc else f_doc
 
+    style_doc = None
+    extra_css = ""
+    overrides = []
+    if style:
+        from style_profile import prepare_style, read_profile
+        style_doc = read_profile(Path(db_path).parent if db_path else pdir, style)
+        extra_css, overrides = prepare_style(style_doc, theme, safe_area, bool(base_pptx))
     tokens_css_path = pdir / "tokens.css"
-    tokens_css_path.write_text(generate_tokens_css(theme, safe_area), encoding="utf-8")
+    tokens_css_path.write_text(generate_tokens_css(theme, safe_area) + extra_css, encoding="utf-8")
 
     # Recall genre-filtered bundled exemplars as fallback behind user's self-built HTML templates
     exemplar_htmls = _select_exemplar_htmls(canon_genre)
 
     prep = {
         "genre": canon_genre,
+        "style_profile": {k: style_doc[k] for k in ("id", "name", "version")} if style_doc else None,
+        "rhythm_rule": style_doc["rhythm"]["value"] if style_doc else None,
+        "style_overrides": overrides,
         "recommended_engine": "html",
         "canonical_intents": sorted(tax["intents"].keys()),
         "budgets": budgets,
@@ -698,6 +709,16 @@ def cmd_mark_final(
             if sv_rep["status"] == "passed":
                 templates_saved.append(sv_rep["metrics"])
 
+    style_changes = {}
+    for change in d_rep["changes"]:
+        if change.get("category") != "style":
+            continue
+        before = change.get("from", change.get("from_pt"))
+        after = change.get("to", change.get("to_pt"))
+        key = json.dumps([change["kind"], before, after], sort_keys=True)
+        item = style_changes.setdefault(key, {"kind": change["kind"], "from": before, "to": after, "evidence": []})
+        item["evidence"].append({"page": change["page"], "shape": change["name"]})
+
     # Record ONLY factual finalization metadata to events.jsonl; unconfirmed proposed_rulings stay in report until human confirms!
     _append_event(
         Path(events_path),
@@ -728,6 +749,7 @@ def cmd_mark_final(
         },
         retained_pages=retained_pages,
         proposed_rulings=d_rep.get("proposed_rulings", []),
+        proposed_style_updates=list(style_changes.values()),
         saved_templates=templates_saved,
         diff=d_rep,
         archive=arch_rep,
@@ -746,6 +768,7 @@ def main() -> None:
     p_p.add_argument("--facts")
     p_p.add_argument("--theme", default="executive_light")
     p_p.add_argument("--base-pptx")
+    p_p.add_argument("--style", help="Style ID in the selected library or path to a style profile")
 
     p_r = sub.add_parser("resolve", help="Step 2: Validate payload & batch-resolve media slots")
     p_r.add_argument("--project", required=True)
@@ -786,7 +809,7 @@ def main() -> None:
     args = ap.parse_args()
     try:
         if args.cmd == "prepare":
-            report = cmd_prepare(args.project, args.genre, args.db, args.judgments, args.facts, args.theme, args.base_pptx)
+            report = cmd_prepare(args.project, args.genre, args.db, args.judgments, args.facts, args.theme, args.base_pptx, args.style)
         elif args.cmd == "resolve":
             report = cmd_resolve(args.project, args.payload, args.db)
         elif args.cmd == "build":

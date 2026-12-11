@@ -1056,6 +1056,11 @@ def test_ref_ingest_pdf_vector_raster_rhythm_and_diagram_isolation(tmp_path: Pat
     rc_pdf, d_pdf = run_tool("ref_ingest.py", str(pdf_p), "--overview-out", str(ov_p))
     assert rc_pdf == 0 and d_pdf["status"] == "passed", d_pdf
     assert d_pdf["metrics"]["source_format"] == "pdf"
+    from style_profile import learn
+    pdf_style = learn(pdf_p, "PDF sample", tmp_path / "style_library")["profile"]
+    assert pdf_style["rhythm"]["value"]["dark_pages"] == [1]
+    assert pdf_style["type_scale_px"]["kpi"]["value"] is None
+    assert pdf_style["palette"]["dark_bg"]["pages"] == [1]
     assert d_pdf["metrics"]["raster_only_slides"] == 2
     assert d_pdf["metrics"]["vector_native_slides"] == 1
     assert ov_p.is_file()
