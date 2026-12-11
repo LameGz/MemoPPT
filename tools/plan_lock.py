@@ -5,7 +5,7 @@ from pathlib import Path
 
 from lxml import html
 from adaptive_render import compute_budget
-from outline_plan import expand, read, similarity
+from outline_plan import inventory, normalize_claim, read, similarity
 
 
 def html_page(path):
@@ -33,16 +33,15 @@ def check(project, payload, html_dir=None, strict=False, outline=None):
         if hashlib.sha256(data).hexdigest() != lock["outline_sha256"] or lock.get("invalidated"):
             return ["plan_lock_stale"], [], []
         pages = lock["pages"]
-        expected = [{k:s.get(k, [] if k=="supports" else None) for k in ("page_id","part_id","intent","claim","supports")}
-                    for s in expand(json.loads(data))]
+        expected = inventory(json.loads(data))
         if expected != pages:
             return ["plan_lock_stale: page inventory"], [], []
         actual = [html_page(f) for f in sorted(Path(html_dir).glob("*.html"))] if html_dir else payload["slides"]
         if [s.get("page_id") for s in actual] != [p["page_id"] for p in pages]:
             errors.append("plan_page_order")
         for s,p in zip(actual, pages):
-            claim = "".join(s.get("claim","").split())
-            approved = "".join(p["claim"].split())
+            claim = normalize_claim(s.get("claim", "")) if html_dir else s.get("claim", "")
+            approved = normalize_claim(p["claim"]) if html_dir else p["claim"]
             if claim != approved and (strict or not html_dir or len(claim)>compute_budget(p["intent"])["budget"]["claim_max_chars"]
                                       or similarity(claim, approved)<.75):
                 errors.append(f"plan_claim_drift: {p['page_id']}")

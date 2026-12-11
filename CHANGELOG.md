@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.0.0
+
+- 新增大纲校验、逐页故事线和知识库检索清单。资料不足时返回退出码 6。
+- 新增可编辑的线框策划稿、显式确认锁和策划稿回写。正式构建核对页序、主张与事实覆盖。
+- 定稿差异可形成篇章级裁决建议，支持单独召回和重放。无确认锁的项目继续使用快速流程。
+- 新增真实 PowerPoint 双阶段渲染示例与操作指南。
+
 ## 3.7.0
 
 - P1 preserves mixed-size and mixed-weight text runs, asymmetric card borders and chart point formatting. Fact-locked chart containers reject hand-authored previews. The README now shows PowerPoint COM output and measured similarity.

@@ -1,16 +1,28 @@
 ---
 name: memoppt
 description: MemoPPT — Use when a Hermes agent must learn from reference PPTX/PDF decks, discover and reuse grounded local images or PDF figures, grow a reusable HTML+SVG template library, and compile slide designs into editable native DrawingML PPTX decks with honest, deterministic quality gates.
-version: 3.7.0
+version: 4.0.0
 license: MIT
 metadata:
   hermes:
     tags: [presentations, powerpoint]
 ---
 
-# MemoPPT v3.7 (Hermes-Scheduled Self-Learning HTML+SVG Architecture)
+# MemoPPT v4.0.0 (Hermes-Scheduled Self-Learning HTML+SVG Architecture)
 
-Single-source HTML-to-PPTX pipeline (`HTML+SVG → scene.json → PPTX`) with unified canonical taxonomy (`taxonomy.json`), WAL SQLite library (`library.sqlite` + `events.jsonl`) housing both trusted local photos and a **self-growing reusable HTML+SVG template store (`template_store.py`)**, falsifiable ruling ledger (`judgments.jsonl` with `retire`), visual density/harmony critic (`visual_critic.py`), boss-diff learning (`deck_diff.py`), and a 4-command Hermes-scheduled closed loop (`hermes_ppt.py`). External factual knowledge stays in Hermes's own knowledge base and enters cleanly via `facts.json`.
+Single-source HTML-to-PPTX pipeline (`HTML+SVG → scene.json → PPTX`) with unified canonical taxonomy (`taxonomy.json`), WAL SQLite library (`library.sqlite` + `events.jsonl`) housing both trusted local photos and a **self-growing reusable HTML+SVG template store (`template_store.py`)**, falsifiable ruling ledger (`judgments.jsonl` with `retire`), visual density/harmony critic (`visual_critic.py`), boss-diff learning (`deck_diff.py`), and a Hermes-scheduled planning and delivery workflow (`hermes_ppt.py`). External factual knowledge stays in Hermes's own knowledge base and enters cleanly via `facts.json`.
+
+## 标准单 · 大纲与策划稿
+
+按 `prepare → plan → draft → approve-plan → resolve → build → mark-final` 执行。
+`plan` 返回 6 表示 `needs_evidence`。按 retrieval_queries.json 检索 WeKnora，人工核对来源，更新事实和缺口后重跑。
+输出策划稿后停下等待用户确认。收到确认才运行 `approve-plan --by user`。明确放弃审批时使用 `--by waived`。
+HTML 每页填写与锁一致的 ppt-page-id。用户改过策划稿时先预览 plan-sync，再按审阅结果应用并重新确认。
+完整参数见 [大纲与策划稿](docs/outline-and-draft.md)。
+
+## 快速单 · 跳过策划阶段
+
+保持原有 prepare、resolve、build、mark-final 顺序。构建结果记录 no_plan_lock。
 
 ## 0. Recommended Hermes Batch Flow (`tools/hermes_ppt.py`)
 

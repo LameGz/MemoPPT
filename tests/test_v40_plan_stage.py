@@ -70,6 +70,7 @@ def test_wireframe_source():
                                   media={"subject":"Factory"}),1,1,BUILTIN_THEMES["wireframe"],
                               dict(top=32,bottom=32,left=60,right=60),"normal","cover",{},set(),[])
     assert "策划稿 · 未设计" in html and "配图占位 · Factory" in html
+    assert "比例 4:3" in html
     assert "<svg" not in html and 'data-ppt="notes"' in html
 
 
@@ -85,6 +86,9 @@ def test_locked_html_and_adaptive(tmp_path):
     cmd_approve(tmp_path,src,facts,"user")
     for i,s in enumerate(payload["slides"]):
         (tmp_path/f"{i}.html").write_text(f'<meta name="ppt-page-id" content="{s["page_id"]}"><h1>{s["claim"]}</h1><span data-fact="F1"></span>',encoding="utf-8")
+    title = tmp_path/"0.html"
+    title.write_text(title.read_text(encoding="utf-8").replace("Capacity outlook","Capacity， outlook！"),encoding="utf-8")
+    assert check(tmp_path,payload,tmp_path,True)[0] == []
     assert check(tmp_path,payload,tmp_path)[0] == []
     assert check(tmp_path,payload,tmp_path)[1][0]["code"] == "plan_fact_unplanned"
     last = tmp_path/"4.html"
@@ -142,3 +146,83 @@ def test_roundtrip_draft_edits(tmp_path):
     assert result["warnings"][0]["kind"] == "fact_conflict"
     assert plan.read(path)["parts"][0]["pages"][0]["claim"] == "Capacity must expand"
     assert plan.read(lock)["invalidated"]
+
+
+def test_bundled_demo_contract_and_com_receipt():
+    import importlib.util
+    folder = Path(__file__).resolve().parents[1]/"samples"/"v40_plan_demo"
+    spec = importlib.util.spec_from_file_location("v40_demo",folder/"run_v40_plan_demo.py")
+    demo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(demo)
+    doc = plan.read(folder/"outline.json")
+    assert plan.lint(doc,plan.read(folder/"facts.json")["facts"])["status"] == "passed"
+    slides = plan.artifacts(doc)[2]["slides"]
+    for page in slides:
+        assert f'content="{page["page_id"]}"' in demo.authored_html(page)
+    for kind,receipt in plan.read(folder/"metrics.json").items():
+        assert receipt["slides"] == len(slides)
+        assert receipt["renderer"] == "powerpoint_com" and receipt["visual_verified"]
+        assert receipt["avg_global_ssim"] >= .88
+        assert (folder/f"{kind}.png").read_bytes().startswith(b"\x89PNG")
+
+
+def test_chart_fact_and_nested_title(tmp_path):
+    from plan_lock import html_page
+    source = tmp_path/"page.html"
+    source.write_text('<meta content="p" name="ppt-page-id"><h1>Volume <em>grew</em></h1>'
+                      '<div data-ppt="chart"><script type="application/json">'
+                      '{"series":[{"values":[{"fact":"orders"}]}]}</script></div>')
+    assert html_page(source) == {"page_id":"p","claim":"Volume grew","supports":{"orders"}}
+
+
+def test_cli_project_facts_and_gap_exit(tmp_path):
+    import subprocess
+    doc = outline()
+    doc["closing"]["evidence_gap"] = ["verify renewal"]
+    path = tmp_path/"outline.json"
+    path.write_text(json.dumps(doc))
+    (tmp_path/"facts.json").write_text('{"F1":10}')
+    result = subprocess.run([sys.executable, str(Path(plan.__file__).with_name("hermes_ppt.py")), "plan",
+                             "--project", str(tmp_path), "--outline", str(path)],capture_output=True)
+    assert result.returncode == 6
+    assert json.loads(result.stdout)["metrics"]["retrieval_queries"] == 1
+    assert not (tmp_path/"plan_lock.json").exists()
+
+
+def test_sync_reorders_survivors_and_deletes_only_removed_page(tmp_path):
+    from plan_sync import update
+    from pptx import Presentation
+    from pptx.util import Inches
+    doc = outline()
+    pages = doc["parts"][0]["pages"]
+    pages.extend([dict(pages[0],page_id="e",claim="Review delivery"),
+                  dict(pages[0],page_id="f",claim="Review hiring")])
+    doc["page_budget"] = dict(min=5,max=8)
+    outline_file = tmp_path/"outline.json"
+    outline_file.write_text(json.dumps(doc))
+    deck = Presentation()
+    for item in plan.expand(doc):
+        slide = deck.slides.add_slide(deck.slide_layouts[6])
+        slide.shapes.add_textbox(0,0,Inches(6),Inches(1)).text = item["claim"]
+        slide.notes_slide.notes_text_frame.text = json.dumps({"page_id":item["page_id"]})
+    draft, edited = tmp_path/"draft.pptx",tmp_path/"edited.pptx"
+    deck.save(draft)
+    order = deck.slides._sldIdLst
+    order.remove(order[4])
+    order.insert(3,order[4])
+    deck.save(edited)
+    result = update(tmp_path,draft,edited,outline_file,True)
+    assert result["status"] == "passed" and result["metrics"]["applied"]
+    assert [p["page_id"] for p in plan.read(outline_file)["parts"][0]["pages"]] == ["f","d"]
+    changes = plan.read(tmp_path/"outline.patch.json")["changes"]
+    assert [c["page_id"] for c in changes if c["kind"] == "slide_deleted"] == ["e"]
+
+
+def test_outline_move_records_destination_chapter():
+    from deck_diff import outline_signals
+    slides = [{"page_id":"sa","intent":"section","part_id":"A"},
+              {"page_id":"p","intent":"metrics","part_id":"A"},
+              {"page_id":"sb","intent":"section","part_id":"B"}]
+    diff = {"alignment":{1:1,2:3,3:2},"changes":[dict(kind="slide_moved",from_page=2,to_page=3)]}
+    signal = outline_signals(diff,slides)[0]
+    assert (signal["part_id"],signal["to_part_id"],signal["move_scope"]) == ("A","B","跨章")

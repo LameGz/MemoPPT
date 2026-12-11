@@ -144,10 +144,12 @@ def diff_decks(generated_pptx: str | Path, finalized_pptx: str | Path) -> dict[s
         t_prev, _ = _slide_title_and_tokens(ads)
         changes.append({"kind": "slide_added", "page": int(ads["page"]), "title_preview": t_prev[:50]})
 
-    for sg, sf in aligned:
+    final_ranks = {int(sf["page"]):rank for rank, (_, sf) in
+                   enumerate(sorted(aligned, key=lambda pair:int(pair[1]["page"])))}
+    for rank, (sg, sf) in enumerate(aligned):
         pnum = int(sg["page"])
         pnum_f = int(sf["page"])
-        if pnum != pnum_f and len(list_g) == len(list_f):
+        if rank != final_ranks[pnum_f]:
             changes.append({"kind": "slide_moved", "from_page": pnum, "to_page": pnum_f})
         lg = _index_layers(sg)
         lf = _index_layers(sf)
@@ -370,6 +372,16 @@ def diff_decks(generated_pptx: str | Path, finalized_pptx: str | Path) -> dict[s
 
 def outline_signals(diff, slots):
     signals = []
+    final_parts = {}
+    current_part = None
+    for original, final in sorted(diff.get("alignment", {}).items(), key=lambda pair:pair[1]):
+        index = int(original) - 1
+        if not 0 <= index < len(slots):
+            continue
+        slot = slots[index]
+        if slot.get("intent") == "section" or not slot.get("part_id"):
+            current_part = slot.get("part_id")
+        final_parts[final] = current_part
     for change in diff["changes"]:
         kind = change["kind"]
         pos = change.get("from_page", change.get("page", 0))
@@ -381,7 +393,11 @@ def outline_signals(diff, slots):
                 continue
         elif kind not in ("slide_deleted","slide_moved"):
             continue
-        signals.append(dict(change, **{k:slot.get(k) for k in ("page_id","part_id","intent")}))
+        signal = dict(change, **{k:slot.get(k) for k in ("page_id","part_id","intent")})
+        if kind == "slide_moved":
+            target = final_parts.get(change["to_page"])
+            signal.update(to_part_id=target, move_scope="章内" if target == slot.get("part_id") else "跨章")
+        signals.append(signal)
     return signals
 
 

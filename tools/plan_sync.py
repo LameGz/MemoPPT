@@ -10,6 +10,14 @@ from deck_diff import diff_decks
 from outline_plan import expand, read
 
 
+def shape_texts(shapes):
+    for shape in shapes:
+        if shape.has_text_frame:
+            yield shape.shape_id, shape.text.strip()
+        elif hasattr(shape, "shapes"):
+            yield from shape_texts(shape.shapes)
+
+
 def inspect_draft(path):
     pages = {}
     for slide in Presentation(path).slides:
@@ -18,17 +26,21 @@ def inspect_draft(path):
         pid = meta.get("page_id")
         if not pid or pid in pages:
             raise ValueError("draft contains a missing or duplicate page identity")
-        pages[pid] = {s.shape_id:s.text.strip() for s in slide.shapes if s.has_text_frame}
+        pages[pid] = dict(shape_texts(slide.shapes))
     return pages
 
 
 def update(project, draft, edited, outline, apply=False):
     project = Path(project)
-    doc = read(outline)
+    original = Path(outline).read_bytes()
+    doc = json.loads(original)
     diff = diff_decks(draft,edited)
     if diff["status"] != "passed":
         return diff
-    before, after = inspect_draft(draft), inspect_draft(edited)
+    try:
+        before, after = inspect_draft(draft), inspect_draft(edited)
+    except ValueError as exc:
+        return make_report("plan-sync", "failed", problems=[str(exc)])
     pages = {s["page_id"]:s for s in expand(doc)}
     if list(before) != list(pages) or after.keys()-before.keys():
         return make_report("plan-sync","failed",problems=["draft does not match outline or contains new pages"])
@@ -75,9 +87,11 @@ def update(project, draft, edited, outline, apply=False):
     patch = dict(changes=changes,fact_conflicts=conflicts,manual_review=manual,
                  generated_sha256=diff["metrics"]["generated_sha256"],edited_sha256=diff["metrics"]["finalized_sha256"])
     write_json(project/"outline.patch.json",patch)
-    applied = apply and not manual and doc != read(outline)
+    applied = apply and not manual and doc != json.loads(original)
     if applied:
         target = Path(outline)
+        if target.read_bytes() != original:
+            return make_report("plan-sync", "failed", problems=["outline changed during sync"])
         import tempfile
         with tempfile.NamedTemporaryFile(mode="w",encoding="utf-8",dir=target.parent,delete=False) as f:
             json.dump(doc,f,ensure_ascii=False,indent=2)

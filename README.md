@@ -4,9 +4,9 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0F766E?style=flat-square" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/version-3.7.0-0F172A?style=flat-square" alt="Version 3.7.0">
+  <img src="https://img.shields.io/badge/version-4.0.0-0F172A?style=flat-square" alt="Version 4.0.0">
   <img src="https://img.shields.io/badge/Python-3.10%2B-2563EB?style=flat-square" alt="Python 3.10+">
-  <a href="tests/test_hermes_v35.py"><img src="https://img.shields.io/badge/tests-69%20passed-0F766E?style=flat-square" alt="69 tests passed"></a>
+  <a href="tests/test_hermes_v35.py"><img src="https://img.shields.io/badge/tests-87%20passed-0F766E?style=flat-square" alt="87 tests passed"></a>
 </p>
 
 <p align="center">
@@ -24,6 +24,16 @@
 </p>
 
 <br>
+
+## 大纲与策划稿
+
+标准单先按结论写大纲，用 WeKnora 补齐逐页证据，再交付可编辑的线框策划稿。审阅人确认后，正式设计逐页核对标题、顺序和事实编号。快速单仍可直接从素材解析进入构建。[操作指南](docs/outline-and-draft.md)
+
+| 策划稿 · 审阅论点和证据 | 成品 · 同一页的正式设计 |
+| --- | --- |
+| ![线框策划稿](samples/v40_plan_demo/draft.png) | ![正式设计](samples/v40_plan_demo/final.png) |
+
+两张图均来自 [本机 PowerPoint 演示](samples/v40_plan_demo/run_v40_plan_demo.py)。
 
 ## 这是什么
 

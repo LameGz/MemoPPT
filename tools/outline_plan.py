@@ -2,6 +2,7 @@
 import argparse
 import json
 import re
+import unicodedata
 from pathlib import Path
 from itertools import combinations, groupby
 
@@ -12,6 +13,11 @@ from adaptive_render import compute_budget, _normalize_facts_map
 
 def read(path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def project_facts(project, facts_path, fallback):
+    path = Path(facts_path) if facts_path else Path(project) / "facts.json"
+    return _normalize_facts_map(read(path) if facts_path or path.is_file() else fallback)
 
 
 def required(obj, key):
@@ -38,9 +44,13 @@ def budget(value):
     return lo, hi
 
 
+def normalize_claim(text):
+    return "".join(c for c in text if not c.isspace() and not unicodedata.category(c).startswith("P"))
+
+
 def similarity(a, b):
     def grams(s):
-        s = "".join(s.split()).casefold()
+        s = normalize_claim(s).casefold()
         return {s[i:i+2] for i in range(max(1, len(s)-1))}
     x, y = grams(a), grams(b)
     return 2 * len(x & y) / (len(x) + len(y))
@@ -74,6 +84,14 @@ def expand(doc):
             claim="汇报结构与分章结论", items=toc), *body, dict(doc["closing"])]
 
 
+def inventory(doc):
+    return [
+        dict(page_id=page["page_id"], part_id=page.get("part_id"), intent=page["intent"],
+             claim=page["claim"], supports=page.get("supports", []))
+        for page in expand(doc)
+    ]
+
+
 def lint(doc, facts, pages=None, allow_gaps=False):
     problems, warnings = [], []
     used = set()
@@ -89,6 +107,8 @@ def lint(doc, facts, pages=None, allow_gaps=False):
         ids = set()
         for slide in slides:
             pid = required(slide, "page_id")
+            if re.search(r'[<>:"/\\|?*\x00-\x1f]', pid) or pid.endswith((" ", ".")):
+                raise ValueError(f"page_id cannot be used as a slide filename: {pid}")
             if pid in ids:
                 problems.append(f"duplicate page_id {pid}")
             ids.add(pid)
@@ -104,9 +124,13 @@ def lint(doc, facts, pages=None, allow_gaps=False):
             sourced = False
             for point in rows(slide, "points", True):
                 required(point, "text")
-                sourced |= bool(str(point.get("source") or "").strip())
+                if "source" in point:
+                    required(point, "source")
+                    sourced = True
                 if "fact" in point and point["fact"] not in refs:
                     problems.append(f"{pid}: point fact outside supports")
+            if "media" in slide:
+                required(slide["media"], "subject")
             needs = rows(slide, "evidence_gap", True)
             if not all(isinstance(n, str) and n.strip() for n in needs):
                 raise ValueError(f"{pid}: invalid evidence_gap")
@@ -134,7 +158,7 @@ def lint(doc, facts, pages=None, allow_gaps=False):
 
 def artifacts(doc):
     slides = expand(doc)
-    lines = ["# Storyline", "", "机器只检查结构，逻辑是否成立仍由人审阅。", "", doc["governing_thought"]]
+    lines = ["# Storyline", "", "脚本仅检结构，逻辑是否以上统下由人审。", "", doc["governing_thought"]]
     queries = []
     for s in slides:
         if s["intent"] == "section":
@@ -157,19 +181,24 @@ def artifacts(doc):
 def run(project, outline, facts=None, pages=None, allow_gaps=False, action="plan"):
     project = Path(project)
     project.mkdir(parents=True, exist_ok=True)
-    doc = read(outline)
+    try:
+        doc = read(outline)
+    except (ValueError, OSError) as exc:
+        return make_report("outline_plan", "failed", problems=[f"invalid outline: {exc}"])
     prepared = read(project/"prepare.json") if (project/"prepare.json").exists() else {}
-    fact_map = _normalize_facts_map(read(facts) if facts else prepared.get("facts", {}))
+    fact_map = project_facts(project, facts, prepared.get("facts", {}))
     report = lint(doc, fact_map, pages or prepared.get("outline_rules",{}).get("pages"), allow_gaps)
     if report["status"] == "failed" or action == "lint":
         return report
     story, queries, payload = artifacts(doc)
+    report["metrics"].update(slides=len(payload["slides"]), retrieval_queries=len(queries))
     if action in ("plan","storyline"):
         (project/"storyline.md").write_text(story, encoding="utf-8")
+        report["metrics"]["storyline"] = str(project/"storyline.md")
     if action in ("plan","gaps"):
-        write_json(project/"retrieval_queries.json", queries)
+        report["metrics"]["queries_file"] = str(write_json(project/"retrieval_queries.json", queries))
     if action in ("plan","to-payload") and report["status"] == "passed":
-        write_json(project/"payload.json", payload)
+        report["metrics"]["payload"] = str(write_json(project/"payload.json", payload))
     return report
 
 

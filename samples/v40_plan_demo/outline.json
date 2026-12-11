@@ -1,0 +1,71 @@
+{
+  "genre": "executive_report",
+  "governing_thought": "分批推广试点流程，并跟踪交付周期",
+  "page_budget": {
+    "min": 6,
+    "max": 8
+  },
+  "cover": {
+    "page_id": "intro",
+    "claim": "试点结果支持分批推广",
+    "subtitle": "运营评审 · 演示数据"
+  },
+  "parts": [
+    {
+      "part_id": "trial",
+      "part_title": "试点复盘",
+      "part_claim": "试点团队已采用新流程",
+      "pages": [
+        {
+          "page_id": "adoption",
+          "intent": "metrics",
+          "claim": "一线团队已形成使用习惯",
+          "supports": [
+            "F1"
+          ],
+          "points": [
+            {
+              "text": "回访团队中持续使用新流程的比例",
+              "fact": "F1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "part_id": "rollout",
+      "part_title": "推广安排",
+      "part_claim": "交付周期决定下一批推广节奏",
+      "pages": [
+        {
+          "page_id": "cycle",
+          "intent": "metrics",
+          "claim": "试点交付周期提供排期依据",
+          "supports": [
+            "F2"
+          ],
+          "points": [
+            {
+              "text": "从启动到交接的平均用时",
+              "fact": "F2"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "closing": {
+    "page_id": "decision",
+    "intent": "summary",
+    "claim": "批准分批推广并复核交付周期",
+    "supports": [
+      "F2"
+    ],
+    "points": [
+      {
+        "text": "以试点周期作为排期起点",
+        "fact": "F2"
+      }
+    ]
+  }
+}

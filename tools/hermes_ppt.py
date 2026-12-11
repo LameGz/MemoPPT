@@ -156,6 +156,8 @@ def cmd_prepare(
     canon_genre = normalize_genre(genre, strict=True)
     tax = load_taxonomy()
     theme, safe_area = derive_theme_and_safe_area(theme_id, base_pptx=base_pptx)
+    if pages:
+        outline_plan.budget(pages)
     budgets = {intent: compute_budget(intent)["budget"] for intent in tax["intents"]}
 
     approved_rules: list[dict[str, Any]] = []
@@ -203,8 +205,15 @@ def cmd_prepare(
         "rhythm_rule": style_doc["rhythm"]["value"] if style_doc else None,
         "style_overrides": overrides,
         "recommended_engine": "html",
-        "outline_rules": {"pages": pages, "html_page_id": '<meta name="ppt-page-id" content="p03"/>'},
-        "outline_schema": {"genre":"canonical genre", "governing_thought":"claim", "page_budget":{"min":6,"max":12}, "cover":{"page_id":"p01","claim":"title"}, "parts":[{"part_id":"A","part_title":"title","part_claim":"claim","pages":[{"page_id":"p03","intent":"metrics","claim":"claim","supports":["F1"],"points":[{"text":"evidence","fact":"F1"}],"evidence_gap":[]}]}], "closing":{"page_id":"end","intent":"summary","claim":"decision","supports":["F1"]}},
+        "outline_rules": {
+            "pages": pages,
+            "page_count": "Count cover, agenda, all chapter dividers, content pages and closing.",
+            "claims": "State one conclusion per page and observe the intent-specific claim_max_chars budget.",
+            "evidence": "Bind point facts to same-page supports. Supply a source or declare an evidence gap when no fact is available.",
+            "approval": "Present the draft and wait for an explicit decision before running approve-plan.",
+            "html_page_id": '<meta name="ppt-page-id" content="p03"/>',
+        },
+        "outline_schema": {"genre":"canonical genre", "governing_thought":"claim", "page_budget":{"min":5,"max":12}, "cover":{"page_id":"p01","claim":"title"}, "parts":[{"part_id":"A","part_title":"title","part_claim":"claim","pages":[{"page_id":"p03","intent":"metrics","claim":"claim","supports":["F1"],"points":[{"text":"evidence","fact":"F1"}],"evidence_gap":[]}]}], "closing":{"page_id":"end","intent":"summary","claim":"decision","supports":["F1"]}},
         "outline_rulings": outline_rules,
         "canonical_intents": sorted(tax["intents"].keys()),
         "budgets": budgets,
@@ -216,7 +225,7 @@ def cmd_prepare(
         "fact_injection_rule": "Use <span data-fact='F12' data-fact-mode='split'></span> in HTML and {\"fact\":\"F12\"} inside chart JSON scripts; never hardcode statistics.",
         "self_built_templates": self_built_templates,
         "judgments_path": str(Path(judgments_path).resolve()) if judgments_path else None,
-        "template_reuse_rule": 'For a reused template, copy its reuse_meta_tag into the slide head. Omit it for original layouts. Include <meta name="ppt-intent" content="…"/> for every slide.',
+        "template_reuse_rule": 'For a reused template, copy its reuse_meta_tag into the slide head. Omit it for original layouts. Include <meta name="ppt-intent" content="…"/> for every slide. For planned decks also copy the approved page_id into <meta name="ppt-page-id" content="p03"/>.',
         "exemplar_htmls": exemplar_htmls,
         "approved_rules": approved_rules,
         "avoid_rules": avoid_rules,
@@ -250,14 +259,13 @@ def cmd_approve(project, outline, facts, by, allow_gaps=False, events=None, page
     prepared = outline_plan.read(pdir/"prepare.json") if (pdir/"prepare.json").exists() else {}
     raw = Path(outline).read_bytes()
     doc = json.loads(raw)
-    fact_map = outline_plan._normalize_facts_map(outline_plan.read(facts) if facts else prepared.get("facts", {}))
+    fact_map = outline_plan.project_facts(project, facts, prepared.get("facts", {}))
     report = outline_plan.lint(doc, fact_map, pages or prepared.get("outline_rules", {}).get("pages"), allow_gaps)
     if report["status"] != "passed":
         return report
     if by not in {"user", "waived"}:
         return make_report("hermes_ppt","failed",problems=["explicit approval required"])
-    locked = [{k:s.get(k, [] if k=="supports" else None) for k in ("page_id","part_id","intent","claim","supports")}
-              for s in outline_plan.expand(doc)]
+    locked = outline_plan.inventory(doc)
     lock = dict(outline_path=str(Path(outline).resolve()), outline_sha256=hashlib.sha256(raw).hexdigest(),
                 pages=locked, approved_by=by, approved_at=datetime.now(timezone.utc).isoformat())
     write_json(pdir/"plan_lock.json", lock)
@@ -273,7 +281,7 @@ def cmd_draft(project, payload, output, facts=None, allow_render_skip=False):
     doc = outline_plan.read(payload)
     doc["theme"] = "wireframe"
     prepared = outline_plan.read(pdir/"prepare.json") if (pdir/"prepare.json").exists() else {}
-    fact_map = outline_plan._normalize_facts_map(outline_plan.read(facts) if facts else doc.get("facts", prepared.get("facts", {})))
+    fact_map = outline_plan.project_facts(project, facts, doc.get("facts", prepared.get("facts", {})))
     doc["facts"] = fact_map
     for slide in doc["slides"]:
         if slide.get("raw_html_file"):
@@ -283,9 +291,10 @@ def cmd_draft(project, payload, output, facts=None, allow_render_skip=False):
         sources.extend(str(fact_map[f]["source"]) for f in refs if isinstance(fact_map.get(f),dict) and fact_map[f].get("source"))
         media = slide.get("media") or {}
         if media:
-            slide["media"] = {"subject":media.get("subject",""), "required":False}
+            slide["media"] = {"subject":media.get("subject",""), "aspect":media.get("aspect","4:3"), "required":False}
         slide["notes"] = json.dumps(dict(page_id=slide["page_id"],supports=refs,sources=sources,
-                                        evidence_gap=slide.get("evidence_gap",[]),media=media.get("subject")),ensure_ascii=False)
+                                        evidence_gap=slide.get("evidence_gap",[]),
+                                        media={k:media[k] for k in ("subject","aspect","entity_id","required") if k in media}),ensure_ascii=False)
     rendered = render_adaptive_deck(write_json(work/"payload.json",doc), work/"render",facts_path=facts,theme_id="wireframe")
     if rendered["status"] != "passed":
         return rendered
@@ -807,7 +816,17 @@ def cmd_mark_final(
     actions = []
     if smap.get("slides") and not unconfirmed:
         record_outline_outcome(db_path,events_path,dict(generated_sha256=gen_sha,finalized_sha256=fin_sha,signals=signals))
-    if signals:
+    proposed_outline = []
+    for signal in signals:
+        page_id = signal["page_id"]
+        if signal["kind"] == "slide_moved":
+            rule = f"将页面 {page_id} 从第 {signal['from_page']} 页调至第 {signal['to_page']} 页（{signal['move_scope']}）"
+        elif signal["kind"] == "slide_deleted":
+            rule = f"审阅 {signal['part_id'] or '全篇'} 中 {signal['intent']} 页 {page_id} 的保留条件"
+        else:
+            rule = f"标题由「{signal['from']}」调整为「{signal['to']}」"
+        proposed_outline.append(dict(page_type="deck_outline",rule_summary=rule,evidence=signal))
+    if proposed_outline:
         actions.append("review_proposed_outline_rulings")
     if d_rep.get("proposed_rulings"):
         actions.append("review_proposed_rulings")
@@ -845,7 +864,7 @@ def cmd_mark_final(
         retained_pages=retained_pages,
         proposed_rulings=d_rep.get("proposed_rulings", []),
         proposed_style_updates=list(style_changes.values()),
-        proposed_outline_rulings=signals,
+        proposed_outline_rulings=proposed_outline,
         memory_entry_suggestion={k: suggestion[k] for k in ("memory_entry", "replace_hint")},
         next_actions=actions,
         saved_templates=templates_saved,
@@ -967,7 +986,11 @@ def main() -> None:
         summary.update({key: report.get(key,[]) for key in ("next_actions","proposed_outline_rulings")})
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     st = report["status"]
-    if st in {"passed","draft"}:
+    if st == "draft":
+        gate_status = report["gate"]["status"]
+        raise SystemExit({"passed":EXIT_PASSED,"passed_smoke":EXIT_PASSED_SMOKE,
+                          "passed_unverified":EXIT_PASSED_UNVERIFIED}[gate_status])
+    if st == "passed":
         raise SystemExit(EXIT_PASSED)
     if st == "needs_evidence":
         raise SystemExit(6)

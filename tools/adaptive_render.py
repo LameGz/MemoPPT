@@ -779,7 +779,10 @@ def _render_slide_html(
             tag = f'<span data-ppt-role="label">{_esc(item["tag"])}</span>' if item["tag"] else ""
             rows_html.append(f'<div style="padding:16px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:6px"><p>{_esc(text)}</p>{tag}</div>')
         if slide.get("media"):
-            rows_html.append(f'<p>配图占位 · {_esc(slide["media"].get("subject"))}</p>')
+            subject = _esc(slide["media"].get("subject"))
+            aspect = _esc(slide["media"].get("aspect", "4:3"))
+            rows_html.append(f'<div style="padding:18px;background:#F8FAFC;border:1px dashed #CBD5E1;border-radius:6px">'
+                             f'<p>配图占位 · {subject}</p><span data-ppt-role="label">比例 {aspect}</span></div>')
         body_html = '<div style="display:grid;gap:12px;font-size:22px">' + "".join(rows_html) + '</div>'
     footer_html = (
         f'<footer class="slide-footer" data-ppt-role="footer">'
