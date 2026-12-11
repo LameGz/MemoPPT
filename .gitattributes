@@ -1,0 +1,25 @@
+# Pin LF line endings for all text & hashed JSON/HTML artifacts so
+# tamper-evident SHA-256 manifests verify identically on Windows, Linux & macOS
+# regardless of a user's local git core.autocrlf setting.
+* text=auto
+
+*.py text eol=lf
+*.json text eol=lf
+*.jsonl text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.svg text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.toml text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+
+*.pptx binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.pdf binary
+*.sqlite binary
+*.zip binary

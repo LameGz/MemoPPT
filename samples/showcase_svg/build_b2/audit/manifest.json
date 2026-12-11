@@ -12,15 +12,15 @@
     }
   },
   "sources": {
-    "01_soc_architecture.html": "a422373580e6a96eb02e7e23ee6079bb63ed0e75d643869c2a79ce4ede510a65",
-    "02_quadrant_radar.html": "17d61300e3b0fa91b5e3ac83d52fd94ca1935291966af3427bc2285d5d6ca665"
+    "01_soc_architecture.html": "79cc65dfd045d809e27a839cd31e8bc2fb54bca914707694e52511fa0d8b5eaf",
+    "02_quadrant_radar.html": "86894a41050badd28cab89e4b56fb323845e0ba1cd7f698f491cacacbd6a0408"
   },
   "backgrounds": {
     "backgrounds/bg_21db21125f4e.jpg": "21db21125f4e183a221893bfec5defde0759811d4d9d2505195924b448af3783",
     "backgrounds/bg_8f35519e12c1.jpg": "8f35519e12c1a9d15d2eec6141dfc6bec936627edace5a734e9df5d15fd314c9"
   },
   "scene_path": "../scene.json",
-  "scene_sha256": "2610b1f8e186e553549f3961929e64e0e16e66be5e7cf9246a1d27c13be7dbb8",
+  "scene_sha256": "cc5ad93a21bd16df43a7260b76c4b5f1ff3cf73621e9be36e7d2abf60a294305",
   "html_dir": "../../html",
   "fonts_path": "../../../fonts.json",
   "fonts_sha256": "a3d0008211318830a0da3c57b5d7528592e12169ec20d3971c48be7fd4f8fd26"

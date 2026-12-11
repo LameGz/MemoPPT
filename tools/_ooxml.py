@@ -139,10 +139,11 @@ def make_report(
 
 
 def write_json(path: str | Path, data: Any) -> Path:
-    """Write UTF-8 JSON, automatically creating parent directories."""
+    """Write UTF-8 LF JSON deterministically across OSes, creating parent directories."""
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    with p.open("w", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(data, ensure_ascii=False, indent=2))
     return p
 
 
