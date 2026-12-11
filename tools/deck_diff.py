@@ -360,11 +360,29 @@ def diff_decks(generated_pptx: str | Path, finalized_pptx: str | Path) -> dict[s
             "candidate_insights_count": len(candidate_insights),
         },
         changes=changes,
+        alignment={int(sg["page"]):int(sf["page"]) for sg,sf in aligned},
         page_verdicts=page_verdicts,
         retained_pages=retained_pages,
         candidate_insights=candidate_insights,
         proposed_rulings=proposed_rulings,
     )
+
+
+def outline_signals(diff, slots):
+    signals = []
+    for change in diff["changes"]:
+        kind = change["kind"]
+        pos = change.get("from_page", change.get("page", 0))
+        if not 1 <= pos <= len(slots):
+            continue
+        slot = slots[pos-1]
+        if kind == "text_edited":
+            if change.get("from") != slot.get("claim") and "title" not in change.get("name","").lower():
+                continue
+        elif kind not in ("slide_deleted","slide_moved"):
+            continue
+        signals.append(dict(change, **{k:slot.get(k) for k in ("page_id","part_id","intent")}))
+    return signals
 
 
 def main() -> None:

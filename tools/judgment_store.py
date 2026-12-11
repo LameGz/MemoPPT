@@ -115,7 +115,7 @@ def record_judgment(
         problems.append(str(exc))
         canon_genre = ""
     try:
-        canon_pt = normalize_intent(page_type, strict=True) if page_type.strip() else ""
+        canon_pt = "deck_outline" if page_type == "deck_outline" else normalize_intent(page_type, strict=True) if page_type.strip() else ""
     except ValueError as exc:
         problems.append(str(exc))
         canon_pt = ""
@@ -170,6 +170,8 @@ def recall_judgments(
         rg = normalize_genre(str(rec.get("genre", "")), strict=False) if rec.get("genre") else ""
         rpt = normalize_intent(str(rec.get("page_type", "")), strict=False) if rec.get("page_type") else ""
         # Strict genre isolation when caller specifies --genre (prevent cross-genre bleed)
+        if (rpt == "deck_outline") != (pt_norm == "deck_outline"):
+            continue
         if g_norm and rg != g_norm:
             continue
         score = 0

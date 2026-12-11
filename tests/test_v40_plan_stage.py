@@ -95,3 +95,23 @@ def test_locked_html_and_adaptive(tmp_path):
     assert "plan_page_order" in check(tmp_path,payload)[0]
     src.write_text(json.dumps(doc, indent=2))
     assert check(tmp_path,payload)[0] == ["plan_lock_stale"]
+
+
+def test_outline_learning_is_separate_and_replayable(tmp_path):
+    from judgment_store import record_judgment, recall_judgments
+    from library_db import record_outline_outcome,rebuild_from_events
+    from deck_diff import outline_signals
+    import sqlite3
+    ledger = tmp_path/"records"
+    record_judgment(ledger,"bp","deck_outline","Lead with the capacity decision")
+    assert not recall_judgments(ledger,"bp")["approved_rules"]
+    assert recall_judgments(ledger,"bp","deck_outline")["approved_rules"]
+    signals = outline_signals({"changes":[{"kind":"slide_deleted","page":1}]},
+                              [{"page_id":"d","intent":"metrics","part_id":"A"}])
+    assert signals[0]["part_id"] == "A"
+    db,events = tmp_path/"db",tmp_path/"events"
+    record_outline_outcome(db,events,dict(generated_sha256="g",finalized_sha256="f",signals=signals))
+    rebuilt = tmp_path/"rebuilt"
+    assert rebuild_from_events(rebuilt,events)["status"] == "passed"
+    with sqlite3.connect(rebuilt) as conn:
+        assert json.loads(conn.execute("SELECT signals FROM outline_outcomes").fetchone()[0]) == signals

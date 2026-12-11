@@ -202,6 +202,7 @@ def _open_db(db_path: Path) -> sqlite3.Connection:
     conn.execute("PRAGMA busy_timeout=5000;")
     conn.executescript(
         """
+        CREATE TABLE IF NOT EXISTS outline_outcomes (generated TEXT, finalized TEXT, signals TEXT, PRIMARY KEY(generated,finalized));
         CREATE TABLE IF NOT EXISTS assets (
             sha256 TEXT PRIMARY KEY,
             root_alias TEXT NOT NULL,
@@ -1092,6 +1093,21 @@ def forget_deck(
     )
 
 
+def index_outline_outcome(conn, event):
+    conn.execute("INSERT OR REPLACE INTO outline_outcomes VALUES (?,?,?)",
+                 (event["generated_sha256"],event["finalized_sha256"],json.dumps(event["signals"], ensure_ascii=False)))
+
+
+def record_outline_outcome(db, events, payload):
+    event = _append_event(Path(events), "outline_outcome", payload)
+    conn = _open_db(Path(db))
+    try:
+        index_outline_outcome(conn, event)
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def rebuild_from_events(db_path: str | Path, events_path: str | Path) -> dict[str, Any]:
     """Replay human decision events (entity_confirmed, asset_picked/rejected, template_*, deck_deleted) from events.jsonl."""
     ep = Path(events_path)
@@ -1103,6 +1119,7 @@ def rebuild_from_events(db_path: str | Path, events_path: str | Path) -> dict[st
     replayed_templates = 0
     replayed_deletes = 0
     try:
+        conn.execute("DELETE FROM outline_outcomes")
         conn.execute("DELETE FROM asset_feedback")
         from template_store import _ensure_template_table
         _ensure_template_table(conn)
@@ -1138,6 +1155,8 @@ def rebuild_from_events(db_path: str | Path, events_path: str | Path) -> dict[st
                         (sha, ck, inc_p, inc_r),
                     )
                     replayed_feedback += 1
+            elif et == "outline_outcome":
+                index_outline_outcome(conn, ev)
             elif et == "style_profile_saved":
                 from style_profile import index_profile, profile_path
                 profile = ev["profile"]

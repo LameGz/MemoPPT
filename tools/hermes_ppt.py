@@ -160,7 +160,10 @@ def cmd_prepare(
 
     approved_rules: list[dict[str, Any]] = []
     avoid_rules: list[dict[str, Any]] = []
+    outline_rules = []
     if judgments_path and Path(judgments_path).is_file():
+        deck_rules = recall_judgments(judgments_path, genre=canon_genre,page_type="deck_outline",top_k=3)
+        outline_rules = sorted(deck_rules["approved_rules"]+deck_rules["avoid_rules"],key=lambda r:r["id"],reverse=True)[:3]
         rcl = recall_judgments(judgments_path, genre=canon_genre, top_k=3)
         approved_rules = rcl.get("approved_rules", [])
         avoid_rules = rcl.get("avoid_rules", [])
@@ -202,7 +205,7 @@ def cmd_prepare(
         "recommended_engine": "html",
         "outline_rules": {"pages": pages, "html_page_id": '<meta name="ppt-page-id" content="p03"/>'},
         "outline_schema": {"genre":"canonical genre", "governing_thought":"claim", "page_budget":{"min":6,"max":12}, "cover":{"page_id":"p01","claim":"title"}, "parts":[{"part_id":"A","part_title":"title","part_claim":"claim","pages":[{"page_id":"p03","intent":"metrics","claim":"claim","supports":["F1"],"points":[{"text":"evidence","fact":"F1"}],"evidence_gap":[]}]}], "closing":{"page_id":"end","intent":"summary","claim":"decision","supports":["F1"]}},
-        "outline_rulings": [],
+        "outline_rulings": outline_rules,
         "canonical_intents": sorted(tax["intents"].keys()),
         "budgets": budgets,
         "theme": theme,
@@ -798,7 +801,14 @@ def cmd_mark_final(
     prepared = json.loads(prepare_file.read_text(encoding="utf-8")) if prepare_file.is_file() else {}
     ledger = judgments_path or prepared.get("judgments_path") or Path(events_path).parent / "judgments.jsonl"
     suggestion = sync_memory_markdown(ledger)
+    from deck_diff import outline_signals
+    from library_db import record_outline_outcome
+    signals = outline_signals(d_rep,smap.get("slides",[]))
     actions = []
+    if smap.get("slides") and not unconfirmed:
+        record_outline_outcome(db_path,events_path,dict(generated_sha256=gen_sha,finalized_sha256=fin_sha,signals=signals))
+    if signals:
+        actions.append("review_proposed_outline_rulings")
     if d_rep.get("proposed_rulings"):
         actions.append("review_proposed_rulings")
     if style_changes:
@@ -835,6 +845,7 @@ def cmd_mark_final(
         retained_pages=retained_pages,
         proposed_rulings=d_rep.get("proposed_rulings", []),
         proposed_style_updates=list(style_changes.values()),
+        proposed_outline_rulings=signals,
         memory_entry_suggestion={k: suggestion[k] for k in ("memory_entry", "replace_hint")},
         next_actions=actions,
         saved_templates=templates_saved,
@@ -945,6 +956,8 @@ def main() -> None:
         raise SystemExit(EXIT_ERROR)
 
     summary = {k: report[k] for k in ("tool", "version", "status", "problems", "warnings", "metrics") if k in report}
+    if args.cmd == "mark-final":
+        summary.update({key: report.get(key,[]) for key in ("next_actions","proposed_outline_rulings")})
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     st = report["status"]
     if st in {"passed","draft"}:
