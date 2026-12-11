@@ -44,3 +44,30 @@ def test_gaps_write_search_queries(tmp_path):
     assert plan.run(tmp_path,path,facts)["status"] == "needs_evidence"
     assert plan.read(tmp_path/"retrieval_queries.json")[0]["need"] == "客户签单情况"
     assert plan.run(tmp_path,path,facts,allow_gaps=True)["status"] == "passed"
+
+
+def test_explicit_approval(tmp_path):
+    from hermes_ppt import cmd_approve
+    path = tmp_path/"outline.json"
+    facts = tmp_path/"facts.json"
+    facts.write_text('{"F1":10}')
+    doc = outline()
+    doc["closing"]["evidence_gap"] = ["recheck"]
+    path.write_text(json.dumps(doc))
+    assert cmd_approve(tmp_path,path,facts,"waived")["status"] == "needs_evidence"
+    assert not (tmp_path/"plan_lock.json").exists()
+    assert cmd_approve(tmp_path,path,facts,"user",True)["status"] == "passed"
+    assert plan.read(tmp_path/"plan_lock.json")["approved_by"] == "user"
+    assert plan.read(tmp_path/"events.jsonl")["type"] == "plan_approved"
+    doc["closing"]["claim"] = ""
+    path.write_text(json.dumps(doc))
+    assert cmd_approve(tmp_path,path,facts,"waived",True)["status"] == "failed"
+
+
+def test_wireframe_source():
+    from adaptive_render import BUILTIN_THEMES, _render_slide_html
+    html = _render_slide_html(dict(page_id="p",intent="cover",claim="Claim",notes="F1",
+                                  media={"subject":"Factory"}),1,1,BUILTIN_THEMES["wireframe"],
+                              dict(top=32,bottom=32,left=60,right=60),"normal","cover",{},set(),[])
+    assert "策划稿 · 未设计" in html and "配图占位 · Factory" in html
+    assert "<svg" not in html and 'data-ppt="notes"' in html

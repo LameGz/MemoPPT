@@ -241,6 +241,58 @@ def cmd_prepare(
     )
 
 
+def cmd_approve(project, outline, facts, by, allow_gaps=False, events=None, pages=None):
+    from datetime import datetime, timezone
+    pdir = Path(project)
+    prepared = outline_plan.read(pdir/"prepare.json") if (pdir/"prepare.json").exists() else {}
+    raw = Path(outline).read_bytes()
+    doc = json.loads(raw)
+    fact_map = outline_plan._normalize_facts_map(outline_plan.read(facts) if facts else prepared.get("facts", {}))
+    report = outline_plan.lint(doc, fact_map, pages or prepared.get("outline_rules", {}).get("pages"), allow_gaps)
+    if report["status"] != "passed":
+        return report
+    if by not in {"user", "waived"}:
+        return make_report("hermes_ppt","failed",problems=["explicit approval required"])
+    locked = [{k:s.get(k, [] if k=="supports" else None) for k in ("page_id","part_id","intent","claim","supports")}
+              for s in outline_plan.expand(doc)]
+    lock = dict(outline_path=str(Path(outline).resolve()), outline_sha256=hashlib.sha256(raw).hexdigest(),
+                pages=locked, approved_by=by, approved_at=datetime.now(timezone.utc).isoformat())
+    write_json(pdir/"plan_lock.json", lock)
+    _append_event(Path(events or pdir/"events.jsonl"), "plan_approved", lock)
+    return make_report("hermes_ppt","passed",metrics={"pages":len(locked),"approved_by":by})
+
+
+def cmd_draft(project, payload, output, facts=None, allow_render_skip=False):
+    import tempfile
+    pdir = Path(project)
+    pdir.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix="draft_", dir=pdir))
+    doc = outline_plan.read(payload)
+    doc["theme"] = "wireframe"
+    prepared = outline_plan.read(pdir/"prepare.json") if (pdir/"prepare.json").exists() else {}
+    fact_map = outline_plan._normalize_facts_map(outline_plan.read(facts) if facts else doc.get("facts", prepared.get("facts", {})))
+    doc["facts"] = fact_map
+    for slide in doc["slides"]:
+        if slide.get("raw_html_file"):
+            return make_report("hermes_ppt","failed",problems=["wireframe requires structured payload"])
+        refs = slide.get("supports", [])
+        sources = [str(p["source"]) for p in slide.get("points", []) if p.get("source")]
+        sources.extend(str(fact_map[f]["source"]) for f in refs if isinstance(fact_map.get(f),dict) and fact_map[f].get("source"))
+        media = slide.get("media") or {}
+        if media:
+            slide["media"] = {"subject":media.get("subject",""), "required":False}
+        slide["notes"] = json.dumps(dict(page_id=slide["page_id"],supports=refs,sources=sources,
+                                        evidence_gap=slide.get("evidence_gap",[]),media=media.get("subject")),ensure_ascii=False)
+    rendered = render_adaptive_deck(write_json(work/"payload.json",doc), work/"render",facts_path=facts,theme_id="wireframe")
+    if rendered["status"] != "passed":
+        return rendered
+    gate = run_pipeline(rendered["metrics"]["html_dir"],work/"gate",output,track="b2",
+                        fact_lock_path=rendered["metrics"]["fact_lock"],allow_render_skip=allow_render_skip)
+    status = "draft" if gate["status"] in {"passed","passed_unverified","passed_smoke"} else gate["status"]
+    return make_report("hermes_ppt",status,metrics=dict(gate["metrics"],work=str(work)),
+                       problems=gate["problems"],warnings=gate["warnings"],gate=gate)
+
+
 def cmd_resolve(
     project_dir: str | Path,
     payload_path: str | Path,
@@ -792,6 +844,16 @@ def main() -> None:
 
     p_p.add_argument("--pages")
     outline_plan.args_for(sub.add_parser("plan"))
+    approve = sub.add_parser("approve-plan")
+    outline_plan.args_for(approve)
+    approve.add_argument("--by", choices=["user","waived"], required=True)
+    approve.add_argument("--events")
+    draft = sub.add_parser("draft")
+    draft.add_argument("--project", required=True)
+    draft.add_argument("--payload", required=True)
+    draft.add_argument("-o","--output", required=True)
+    draft.add_argument("--facts")
+    draft.add_argument("--allow-render-skip", action="store_true")
     p_r = sub.add_parser("resolve", help="Step 2: Validate payload & batch-resolve media slots")
     p_r.add_argument("--project", required=True)
     p_r.add_argument("--payload", required=True)
@@ -835,6 +897,10 @@ def main() -> None:
             report = cmd_prepare(args.project, args.genre, args.db, args.judgments, args.facts, args.theme, args.base_pptx, args.style, args.pages)
         elif args.cmd == "plan":
             report = outline_plan.run(args.project, args.outline, args.facts, args.pages, args.allow_gaps)
+        elif args.cmd == "approve-plan":
+            report = cmd_approve(args.project,args.outline,args.facts,args.by,args.allow_gaps,args.events,args.pages)
+        elif args.cmd == "draft":
+            report = cmd_draft(args.project,args.payload,args.output,args.facts,args.allow_render_skip)
         elif args.cmd == "resolve":
             report = cmd_resolve(args.project, args.payload, args.db)
         elif args.cmd == "build":
@@ -864,7 +930,7 @@ def main() -> None:
     summary = {k: report[k] for k in ("tool", "version", "status", "problems", "warnings", "metrics") if k in report}
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     st = report["status"]
-    if st == "passed":
+    if st in {"passed","draft"}:
         raise SystemExit(EXIT_PASSED)
     if st == "needs_evidence":
         raise SystemExit(6)

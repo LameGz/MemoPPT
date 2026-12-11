@@ -39,6 +39,9 @@ from _taxonomy import intent_to_archetype, normalize_genre, normalize_intent  # 
 from ref_ingest import dissect_pptx  # noqa: E402
 
 BUILTIN_THEMES: dict[str, dict[str, Any]] = {
+    "wireframe": {"id":"wireframe", "bg":"#FFFFFF", "surface":"#F8FAFC", "surface_alt":"#F8FAFC",
+                  "border":"#CBD5E1","accent":"#1E293B","accent_soft":"#F8FAFC","text":"#1E293B",
+                  "muted":"#475569","font_major":"Microsoft YaHei","font_minor":"Microsoft YaHei","radius_px":6},
     "executive_light": {
         "id": "executive_light",
         "bg": "#F8FAFC",
@@ -765,6 +768,19 @@ def _render_slide_html(
             f'</header>'
         )
 
+    if theme["id"] == "wireframe":
+        source_note = "策划稿 · 未设计"
+        header_html = f'<header class="slide-header"><h1 class="slide-title" data-ppt-role="title">{_esc(claim)}</h1></header>'
+        rows_html = []
+        if subtitle:
+            rows_html.append(f'<p class="slide-sub">{_esc(subtitle)}</p>')
+        for item in items:
+            text = " · ".join(filter(None, [item["head"], item["body"], item["metric"], *item["bullets"]]))
+            tag = f'<span data-ppt-role="label">{_esc(item["tag"])}</span>' if item["tag"] else ""
+            rows_html.append(f'<div style="padding:16px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:6px"><p>{_esc(text)}</p>{tag}</div>')
+        if slide.get("media"):
+            rows_html.append(f'<p>配图占位 · {_esc(slide["media"].get("subject"))}</p>')
+        body_html = '<div style="display:grid;gap:12px;font-size:22px">' + "".join(rows_html) + '</div>'
     footer_html = (
         f'<footer class="slide-footer" data-ppt-role="footer">'
         f'<div class="source-note" data-ppt-role="footer">{_esc(source_note)}</div>'
@@ -782,7 +798,7 @@ def _render_slide_html(
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8" />
+<meta charset="UTF-8" /><meta name="ppt-page-id" content="{_esc(pid)}"/>
 <style>
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{
