@@ -728,32 +728,14 @@ def _render_slide_html(
                 "categories": ch.get("categories") or [],
                 "series": resolved_series,
             }
-            all_nums = [float(x) for s in resolved_series for x in s["values"] if isinstance(x, (int, float))]
-            max_v = max(all_nums) if all_nums else 1.0
-            max_v = max(max_v, 1e-6)
-            cats = payload_obj["categories"] or []
-            bar_cols: list[str] = []
-            s0 = resolved_series[0] if resolved_series else {"values": [], "color": theme["accent"]}
-            for ci, cat in enumerate(cats):
-                v_num = float(s0["values"][ci]) if ci < len(s0["values"]) and isinstance(s0["values"][ci], (int, float)) else 0.0
-                pct_h = max(8, int(round((v_num / max_v) * 100)))
-                val_lbl = f"{v_num:g}"
-                bar_cols.append(
-                    f'<div class="bar-col">'
-                    f'<div class="bar-val">{_esc(val_lbl)}</div>'
-                    f'<div class="bar-track"><div class="bar-fill" style="height:{pct_h}%;background:{_esc(s0["color"])};"></div></div>'
-                    f'<div class="bar-cat">{_esc(cat)}</div>'
-                    f'</div>'
-                )
-            bars_html = f'<div class="chart-bars">{"".join(bar_cols)}</div>' if bar_cols else ""
+            from html_fact_inject import _render_chart_preview_svg
+            for option in ("point_colors", "data_labels", "gridlines", "value_axis", "gap_width"):
+                if option in ch:
+                    payload_obj[option] = ch[option]
             vis_html = (
                 f'<div class="chart-slot" data-ppt="chart" data-ppt-name="chart-1">'
                 f'<script type="application/json">{_safe_json_for_script(payload_obj)}</script>'
-                f'<div class="chart-preview">'
-                f'<div class="chart-title">{_esc(payload_obj["title"] or "Native Chart")}</div>'
-                f'{bars_html}'
-                f'</div>'
-                f'</div>'
+                f'{_render_chart_preview_svg(payload_obj, stretch_plot=True)}</div>'
             )
         # Right Editorial Insights Panel (single cohesive container with hairline dividers — NO stacked box-islands!)
         ins_blocks = []
@@ -973,14 +955,6 @@ def _render_slide_html(
   .data-table td {{ background: {theme['surface']}; color: {theme['text']}; padding: 11px 14px; border-bottom: 1px solid {theme['border']}; }}
   .data-table tr.alt-row td {{ background: {theme['surface_alt']}; }}
   .chart-slot {{ width: 100%; height: {chart_h}px; background: {theme['surface']}; border: 1px solid {theme['border']}; border-radius: {theme['radius_px']}px; padding: 20px 24px; box-shadow: {card_shadow}; display: flex; flex-direction: column; }}
-  .chart-preview {{ width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: space-between; }}
-  .chart-title {{ font-size: 16px; font-weight: 700; color: {theme['text']}; margin-bottom: 12px; }}
-  .chart-bars {{ flex: 1; display: flex; align-items: flex-end; justify-content: space-around; gap: 18px; padding: 8px 12px 4px; border-bottom: 1px solid {theme['border']}; }}
-  .bar-col {{ flex: 1; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; }}
-  .bar-val {{ font-size: 13px; font-weight: 700; color: {theme['text']}; }}
-  .bar-track {{ width: 50%; flex: 1; display: flex; align-items: flex-end; }}
-  .bar-fill {{ width: 100%; border-radius: 6px 6px 0 0; min-height: 8px; }}
-  .bar-cat {{ font-size: 13px; color: {theme['muted']}; padding-top: 6px; }}
   .takeaway-bar {{
     background: {theme['surface_alt']}; border: 1px solid {theme['accent']};
     border-left: 5px solid {theme['accent']};

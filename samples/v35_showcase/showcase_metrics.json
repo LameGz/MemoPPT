@@ -75,11 +75,18 @@
       "pptx": "samples/v35_showcase/deck_bp_dark.pptx",
       "template": "corp_midnight_dark.pptx",
       "slides": 4,
-      "size_kb": 400.2,
+      "size_kb": 457.9,
       "native_char_ratio": 1.0,
-      "status": "passed_unverified",
-      "visual_verified": false,
-      "contact_sheet": "samples/v35_showcase/v35_contact_sheet_demo.png"
+      "status": "passed",
+      "visual_verified": true,
+      "contact_sheet": "samples/v35_showcase/v35_contact_sheet_demo.png",
+      "global_ssim": [
+        0.9572,
+        0.9587,
+        0.9256,
+        0.9194
+      ],
+      "pptx_sha256": "74a1a2d48098baeb0e454523f8df9a82b54a42682b9bc498ac7904a7ad29da30"
     },
     "consulting_strategy": {
       "pptx": "samples/v35_showcase/deck_consulting_strategy.pptx",

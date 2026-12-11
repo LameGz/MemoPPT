@@ -4,9 +4,9 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0F766E?style=flat-square" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/version-3.6.0-0F172A?style=flat-square" alt="Version 3.6.0">
+  <img src="https://img.shields.io/badge/version-3.7.0-0F172A?style=flat-square" alt="Version 3.7.0">
   <img src="https://img.shields.io/badge/Python-3.10%2B-2563EB?style=flat-square" alt="Python 3.10+">
-  <a href="tests/test_hermes_v35.py"><img src="https://img.shields.io/badge/tests-51%20passed-0F766E?style=flat-square" alt="51 tests passed"></a>
+  <a href="tests/test_hermes_v35.py"><img src="https://img.shields.io/badge/tests-69%20passed-0F766E?style=flat-square" alt="69 tests passed"></a>
 </p>
 
 <p align="center">
@@ -36,7 +36,7 @@
 - **它不是用来取代专业设计师的。** 它解决的是日常汇报、商业计划书、项目复盘这类 PPT“从零到能交稿、且打开就能改”的问题。
 - **它吃模型。** 主路径是让大模型直接写高密度页面，指令遵循弱的模型容易跑偏；如果模型较弱或只要快速草稿，可以切到自带的保底模式（`--engine adaptive`）。
 - **没有内置笨重的知识库。** 业务文档、行业研报继续留在你 Hermes 现有的知识库里，出稿前由 Hermes 整理出一份 `facts.json` 传进来即可，尽量轻量。
-- **关于真机渲染校验。** 仓库自带 51 项自动化测试全部在本地可跑通；要把生成的 `.pptx` 交给桌面版 PowerPoint 截图做逐像素比对，需要 Windows 上装有桌面版 PowerPoint（装有 PowerPoint 时会自动走 COM 真机渲染出退出码 `0`；没装时加 `--allow-render-skip` 也能照常出可编辑 PPTX，脚本会明确标记“未做真机渲染”，不会给假绿灯）。
+- **关于真机渲染校验。** 仓库自带 69 项自动化测试全部在本地可跑通；要把生成的 `.pptx` 交给桌面版 PowerPoint 截图做逐像素比对，需要 Windows 上装有桌面版 PowerPoint。演示脚本通过 COM 渲染，逐页比对通过后返回退出码 `0`。
 
 ## 它是怎么工作的
 
@@ -165,7 +165,7 @@ python tools/hermes_ppt.py mark-final \
   --slot-map work/q3/slot_map.json --entities entities.json --save-templates
 ```
 
-想先跑一遍仓库自带的样片和全部 51 项回归测试：
+想先跑一遍仓库自带的样片和全部 69 项回归测试：
 
 ```bash
 python samples/v35_showcase/run_v35_html_primary_demo.py

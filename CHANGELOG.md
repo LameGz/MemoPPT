@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.7.0
+
+- P1 preserves mixed-size and mixed-weight text runs, asymmetric card borders and chart point formatting. Fact-locked chart containers reject hand-authored previews. The README now shows PowerPoint COM output and measured similarity.
+- P2 records explicit or inferred template lineage in the build slot map. Prepare supplies reusable HTML meta tags.
+- P3 distinguishes layout revisions from content and styling, merges related templates and credits a retained page once. Identical final files require `mark-final --accepted-as-is` for template credit.
+- P4 adds evidence-backed, versioned style profiles, theme precedence in prepare and reviewable style suggestions after finalization.
+- P5 returns a single bounded Hermes memory suggestion. `sync-memory` defaults to read-only output. Explicit file export migrates old markers and enforces the character budget.
+
 ## 3.6.0
 
 ### Visual-First HTML+SVG Primary Engine & Lightweight Hermes Self-Learning Loop

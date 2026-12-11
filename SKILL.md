@@ -1,14 +1,14 @@
 ---
 name: memoppt
 description: MemoPPT — Use when a Hermes agent must learn from reference PPTX/PDF decks, discover and reuse grounded local images or PDF figures, grow a reusable HTML+SVG template library, and compile slide designs into editable native DrawingML PPTX decks with honest, deterministic quality gates.
-version: 3.6.0
+version: 3.7.0
 license: MIT
 metadata:
   hermes:
     tags: [presentations, powerpoint]
 ---
 
-# MemoPPT v3.6 (Hermes-Scheduled Self-Learning HTML+SVG Architecture)
+# MemoPPT v3.7 (Hermes-Scheduled Self-Learning HTML+SVG Architecture)
 
 Single-source HTML-to-PPTX pipeline (`HTML+SVG → scene.json → PPTX`) with unified canonical taxonomy (`taxonomy.json`), WAL SQLite library (`library.sqlite` + `events.jsonl`) housing both trusted local photos and a **self-growing reusable HTML+SVG template store (`template_store.py`)**, falsifiable ruling ledger (`judgments.jsonl` with `retire`), visual density/harmony critic (`visual_critic.py`), boss-diff learning (`deck_diff.py`), and a 4-command Hermes-scheduled closed loop (`hermes_ppt.py`). External factual knowledge stays in Hermes's own knowledge base and enters cleanly via `facts.json`.
 
@@ -155,7 +155,7 @@ Fixed gate sequence (never reorder):
 
 ## 4. Tool & Documentation Map
 
-- Hermes v3.6 self-learning, visual-first HTML & library tools: `tools/hermes_ppt.py`, `tools/template_store.py`, `tools/html_fact_inject.py`, `tools/visual_critic.py`, `tools/adaptive_render.py` (fallback), `tools/library_db.py`, `tools/deck_diff.py`, `tools/_taxonomy.py` (`taxonomy.json`)
+- MemoPPT v3.7 self-learning, visual-first HTML & library tools: `tools/hermes_ppt.py`, `tools/template_store.py`, `tools/html_fact_inject.py`, `tools/visual_critic.py`, `tools/adaptive_render.py` (fallback), `tools/library_db.py`, `tools/deck_diff.py`, `tools/_taxonomy.py` (`taxonomy.json`)
 - Upstream Hermes tools: `tools/ref_ingest.py`, `tools/judgment_store.py`, `tools/asset_find.py`, `tools/pdf_figure.py`
 - Core compile & gate tools: `tools/ppt_gate.py`, `tools/html_to_scene.py`, `tools/scene_to_pptx.py`, `tools/deck_lint.py`, `tools/pptx_package_guard.py`, `tools/pptx_text_coverage.py`, `tools/pptx_fonts.py` (`tools/fix_ea_fonts.py` shim), `tools/render_pptx.py`, `tools/visual_diff.py`, `tools/export_manifest.py`
 - Specifications: [docs/hybrid-diagram-recipes.md](docs/hybrid-diagram-recipes.md), [docs/hermes-adaptive-architecture.md](docs/hermes-adaptive-architecture.md), [docs/architecture.md](docs/architecture.md), [docs/principles.md](docs/principles.md), [docs/scene-contract.md](docs/scene-contract.md), [docs/drawingml-rules.md](docs/drawingml-rules.md), [docs/svg-contract.md](docs/svg-contract.md), [docs/troubleshooting.md](docs/troubleshooting.md)

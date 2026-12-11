@@ -149,7 +149,7 @@ def _nice_axis_max(max_val: float, pad_top: bool = True) -> float:
     return nice * exp
 
 
-def _render_chart_preview_svg(obj: dict[str, Any]) -> str:
+def _render_chart_preview_svg(obj: dict[str, Any], *, stretch_plot: bool = False) -> str:
     """Render a deterministic inline SVG preview from the exact same chart JSON used by scene_to_pptx."""
     import math
 
@@ -166,9 +166,10 @@ def _render_chart_preview_svg(obj: dict[str, Any]) -> str:
     show_val_axis = bool(obj.get("value_axis", True))
     gap_width = int(obj["gap_width"]) if isinstance(obj.get("gap_width"), (int, float)) else 150
 
+    aspect = 'preserveAspectRatio="none"' if stretch_plot and ctype not in ("pie", "doughnut") else ""
     W, H = 460.0, 250.0
     parts: list[str] = [
-        f'<svg data-ppt-auto-chart="1" viewBox="0 0 {int(W)} {int(H)}" width="100%" height="100%" '
+        f'<svg data-ppt-auto-chart="1" viewBox="0 0 {int(W)} {int(H)}" {aspect} width="100%" height="100%" '
         f'style="display:block;flex:1;min-height:0;" xmlns="http://www.w3.org/2000/svg">'
     ]
     if title:
@@ -185,7 +186,7 @@ def _render_chart_preview_svg(obj: dict[str, Any]) -> str:
             except (TypeError, ValueError):
                 all_vals.append(0.0)
     max_val = max(all_vals) if all_vals else 100.0
-    y_max = _nice_axis_max(max_val, pad_top=show_labels or show_val_axis)
+    y_max = _nice_axis_max(max_val, pad_top=show_labels)
     has_legend = len(series) > 1
 
     def _color_for(s_idx: int, pt_idx: int) -> str:

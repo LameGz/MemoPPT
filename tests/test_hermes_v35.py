@@ -448,6 +448,7 @@ def test_audit_p0_1_p0_2_p1_2_p1_3_p1_4_facts_charts_template_numbers_and_securi
     assert rc_b in (0, 3, 4), d_b
     # Verify chart values are [12.5, 1234.0] (NOT [0, 0]) and </script> escaped!
     p3_html = (proj / "render_work" / "html" / "03_p03.html").read_text(encoding="utf-8")
+    assert 'data-ppt-auto-chart="1"' in p3_html
     assert "[12.5, 1234.0]" in p3_html
     assert "<\\/script>" in p3_html
     assert "0%" in (proj / "render_work" / "html" / "02_p02.html").read_text(encoding="utf-8")
