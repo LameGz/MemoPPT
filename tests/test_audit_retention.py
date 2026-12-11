@@ -81,3 +81,27 @@ def test_prepare_balances_template_intents(tmp_path):
             save_template(db, None, html, "bp", intent, skip_critic=True)
     records = cmd_prepare(tmp_path / "project", "bp", db)["context"]["self_built_templates"]
     assert sorted(t["intent"] for t in records) == ["evidence_media"] * 2 + ["metrics"] * 2
+
+
+def test_delete_grouped_child_marks_layout_edited(tmp_path):
+    """Deleting a child textbox inside a Track B2 PowerPoint group (p:grpSp) must classify as layout/edited."""
+    prs = Presentation()
+    sl = prs.slides.add_slide(prs.slide_layouts[6])
+    grp = sl.shapes.add_group_shape()
+    grp.name = "s01/kpi-card"
+    for idx, txt in enumerate(["Revenue", "14.8B", "+26%"]):
+        tb = grp.shapes.add_textbox(Inches(1), Inches(1 + idx * 0.6), Inches(3), Inches(0.5))
+        tb.text = txt
+    src = tmp_path / "grp_orig.pptx"
+    prs.save(src)
+
+    prs2 = Presentation(str(src))
+    g2 = prs2.slides[0].shapes[0]
+    child_el = g2.shapes[2]._element
+    child_el.getparent().remove(child_el)
+    fin = tmp_path / "grp_del.pptx"
+    prs2.save(fin)
+
+    rep = diff_decks(src, fin)
+    assert rep["page_verdicts"][0]["verdict"] == "edited"
+    assert "shape_deleted" in rep["page_verdicts"][0]["reasons"]

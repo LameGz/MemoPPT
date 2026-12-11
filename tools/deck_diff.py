@@ -244,6 +244,26 @@ def diff_decks(generated_pptx: str | Path, finalized_pptx: str | Path) -> dict[s
                     "to": tb[:60],
                 })
 
+            if a.get("kind") == "group" and b.get("kind") == "group":
+                ca = int(a.get("child_shapes") or 0)
+                cb = int(b.get("child_shapes") or 0)
+                if cb < ca:
+                    changes.append({
+                        "page": pnum,
+                        "kind": "shape_deleted",
+                        "name": name,
+                        "element_kind": "group_child",
+                        "delta_children": cb - ca,
+                    })
+                elif cb > ca:
+                    changes.append({
+                        "page": pnum,
+                        "kind": "shape_added",
+                        "name": name,
+                        "element_kind": "group_child",
+                        "delta_children": cb - ca,
+                    })
+
             if a.get("kind") == "pic" and b.get("kind") == "pic":
                 sa, sb = a.get("media_sha256_16"), b.get("media_sha256_16")
                 if sa and sb and sa != sb:

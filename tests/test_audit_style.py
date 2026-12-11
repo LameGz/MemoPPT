@@ -36,6 +36,9 @@ def test_style_learn_prepare_and_confirmed_update_boundary(tmp_path):
     css = (project/"tokens.css").read_text(encoding="utf-8")
     assert "--ppt-fs-title: 40px" in css
     assert "--ppt-accent: " + doc["palette"]["accent"]["value"] in css
+    # Derived soft tint must re-blend to the learned accent (never remain default cold blue #DBEAFE)
+    if doc["palette"]["accent"]["value"].upper() != "#2563EB":
+        assert "--ppt-accent-soft: #DBEAFE" not in css
     run = shape.text_frame.paragraphs[0].runs[0]
     run.font.name = "Courier New"
     run.font.color.rgb = RGBColor(180, 83, 9)

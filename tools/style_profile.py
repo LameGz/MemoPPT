@@ -183,10 +183,11 @@ def apply_updates(profile, updates):
 
 
 def prepare_style(profile, theme, safe, has_base):
-    from adaptive_render import _safe_css_color, _safe_css_font
+    from adaptive_render import _blend_hex, _safe_css_color, _safe_css_font
     if profile.get("status") != "active":
         raise ValueError("style profile retired")
     overrides = []
+    palette_changed = False
     for section, keys in (("palette", {"light_bg": "bg", "surface": "surface", "accent": "accent", "text": "text", "muted": "muted"}),
                           ("fonts", {"major": "font_major", "minor": "font_minor"})):
         for field, key in keys.items():
@@ -198,6 +199,19 @@ def prepare_style(profile, theme, safe, has_base):
                     overrides.append(f"{section}.{field}")
             else:
                 theme[key] = _safe_css_color(value, theme[key]) if section == "palette" else _safe_css_font(value)
+                if section == "palette":
+                    palette_changed = True
+    second = profile["palette"]["accent_2"]["value"]
+    if second:
+        if has_base:
+            if second != theme.get("accent_2"):
+                overrides.append("palette.accent_2")
+        else:
+            theme["accent_2"] = _safe_css_color(second, theme["accent"])
+    if palette_changed and not has_base:
+        theme["border"] = _blend_hex(theme["text"], theme["bg"], 0.16)
+        theme["surface_alt"] = _blend_hex(theme["accent"], theme["surface"], 0.08)
+        theme["accent_soft"] = _blend_hex(theme["accent"], theme["bg"], 0.12)
     margins = profile["safe_area_px"]["value"]
     if margins:
         if has_base:
@@ -209,12 +223,7 @@ def prepare_style(profile, theme, safe, has_base):
     for role, obs in profile["type_scale_px"].items():
         if obs["value"] is not None:
             css.append(f"  --ppt-fs-{role}: {float(obs['value']):g}px;")
-    second = profile["palette"]["accent_2"]["value"]
-    if second and has_base and second != theme.get("accent_2"):
-        overrides.append("palette.accent_2")
-    elif second:
-        css.append(f"  --ppt-accent-2: {_safe_css_color(second, theme['accent'])};")
-    result = ":root {\n" + "\n".join(css) + "\n}\n"
+    result = (":root {\n" + "\n".join(css) + "\n}\n") if css else ""
     dark = profile["palette"]["dark_bg"]["value"]
     if dark and not has_base:
         result += f'[data-slide-tone="dark"] {{ --ppt-bg: {_safe_css_color(dark, theme["bg"])}; }}\n'
