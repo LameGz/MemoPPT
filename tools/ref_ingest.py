@@ -90,6 +90,15 @@ def _extract_color_token(elem: ET.Element | None) -> tuple[str | None, str | Non
     return None, None
 
 
+def _run_appearance(tx: ET.Element | None) -> dict[str, Any]:
+    runs = list(tx.iter(f"{{{A}}}rPr")) if tx is not None else []
+    faces = {face.get("typeface") for run in runs for face in run
+             if face.tag in {f"{{{A}}}latin", f"{{{A}}}ea"} and face.get("typeface")}
+    colors = {_extract_color_token(run.find(f"{{{A}}}solidFill"))[1] for run in runs}
+    return {"font_faces": sorted(faces), "text_colors": sorted(c for c in colors if c),
+            "bold": any(run.get("b") in {"1", "true"} for run in runs)}
+
+
 def _norm_bbox(xfrm: ET.Element | None, slide_cx: int, slide_cy: int) -> list[float] | None:
     if xfrm is None or slide_cx <= 0 or slide_cy <= 0:
         return None
@@ -581,6 +590,7 @@ def dissect_pptx(pptx_path: str | Path, pages: set[int] | None = None) -> dict[s
                             "placeholder": ph_t,
                             "bbox": bbox,
                             "fill": cv,
+                            **_run_appearance(tx),
                             "font_sizes_pt": pts,
                             "observed_chars": obs_c,
                             "capacity_chars": cap_c,
@@ -642,6 +652,7 @@ def dissect_pptx(pptx_path: str | Path, pages: set[int] | None = None) -> dict[s
                                         s_bb = _map_group_child_bbox(ch.find(f"{{{P}}}spPr/{{{A}}}xfrm"), xchain, slide_cx, slide_cy)
                                         g_child_texts.append({
                                             "bbox": s_bb,
+                                            **_run_appearance(sub_tx),
                                             "font_sizes_pt": pts,
                                             "observed_chars": obs_c,
                                             "capacity_chars": _physical_capacity_chars(s_bb, pts[0] if pts else 14.0, slide_cx, slide_cy),
@@ -685,6 +696,7 @@ def dissect_pptx(pptx_path: str | Path, pages: set[int] | None = None) -> dict[s
                             "bbox": bbox,
                             "child_shapes": len(el.findall(f".//{{{P}}}sp")) + len(el.findall(f".//{{{P}}}pic")),
                             "child_text_slots": g_child_texts,
+                            **_run_appearance(el),
                             "nested_media_sha256_16": g_media_shas,
                             "text_preview": " | ".join(g_previews)[:100],
                         })
@@ -705,6 +717,7 @@ def dissect_pptx(pptx_path: str | Path, pages: set[int] | None = None) -> dict[s
                                 "id": cnv.get("id") if cnv is not None else None,
                                 "name": cnv.get("name", "") if cnv is not None else "",
                                 "bbox": bbox,
+                                **_run_appearance(tbl),
                                 "rows": len(rows),
                                 "cols": cols,
                             })

@@ -191,6 +191,11 @@ def diff_decks(generated_pptx: str | Path, finalized_pptx: str | Path) -> dict[s
 
         # Pair deleted & pasted foreground pictures on the same slide as image_replaced
         for (dn, dg), (an, af) in zip(del_pics, add_pics):
+            if dg.get("bbox") == af.get("bbox"):
+                changes = [c for c in changes if not (
+                    c.get("page") == pnum and
+                    (c["kind"], c.get("name")) in {("shape_deleted", dn), ("shape_added", an)}
+                )]
             changes.append({
                 "page": pnum,
                 "kind": "image_replaced",
@@ -213,6 +218,9 @@ def diff_decks(generated_pptx: str | Path, finalized_pptx: str | Path) -> dict[s
                 if abs(dw) >= 0.02 or abs(dh) >= 0.02:
                     changes.append({"page": pnum, "kind": "shape_resized", "name": name, "dw": dw, "dh": dh})
 
+            for field, kind in (("font_faces", "font_family_changed"), ("text_colors", "text_color_changed"), ("fill", "fill_changed")):
+                if a.get(field) != b.get(field):
+                    changes.append({"page": pnum, "kind": kind, "name": name, "from": a.get(field), "to": b.get(field)})
             pts_a = a.get("font_sizes_pt") or []
             pts_b = b.get("font_sizes_pt") or []
             if pts_a and pts_b and pts_a != pts_b:
@@ -247,26 +255,20 @@ def diff_decks(generated_pptx: str | Path, finalized_pptx: str | Path) -> dict[s
                         "to_sha": sb,
                     })
 
-    # Identify boss-retained pages (aligned, zero shape deletions, zero image swaps, <=1 minor edit)
-    deleted_page_nums = {int(c["page"]) for c in changes if c["kind"] == "slide_deleted"}
-    heavily_edited_pages: set[int] = set()
-    minor_edit_counts: dict[int, int] = {}
-    for c in changes:
-        pg_num = c.get("page")
-        if pg_num is None:
-            continue
-        k = c["kind"]
-        if k in ("shape_deleted", "image_replaced", "shape_resized"):
-            heavily_edited_pages.add(int(pg_num))
-        elif k in ("text_edited", "font_size_changed", "shape_moved"):
-            minor_edit_counts[int(pg_num)] = minor_edit_counts.get(int(pg_num), 0) + 1
-    retained_pages = [
-        int(sg["page"])
-        for sg, _sf in aligned
-        if int(sg["page"]) not in deleted_page_nums
-        and int(sg["page"]) not in heavily_edited_pages
-        and minor_edit_counts.get(int(sg["page"]), 0) <= 1
-    ]
+    reasons: dict[int, list[str]] = {int(sl["page"]): [] for sl in list_g}
+    for change in changes:
+        kind = change["kind"]
+        if kind in {"text_edited", "image_replaced"}:
+            change["category"] = "content"
+        elif kind in {"font_size_changed", "font_family_changed", "text_color_changed", "fill_changed"}:
+            change["category"] = "style"
+        else:
+            change["category"] = "layout"
+        if kind in {"shape_deleted", "shape_added", "shape_resized", "shape_moved", "slide_deleted"}:
+            reasons[change["page"]].append(kind)
+    page_verdicts = [{"page": page, "verdict": "edited" if edits else "kept", "reasons": sorted(set(edits))}
+                     for page, edits in reasons.items()]
+    retained_pages = [v["page"] for v in page_verdicts if v["verdict"] == "kept"]
 
     # Summarize structured actionable ruling proposals for Hermes (require human confirmation before recording!)
     proposed_rulings: list[dict[str, Any]] = []
@@ -338,6 +340,7 @@ def diff_decks(generated_pptx: str | Path, finalized_pptx: str | Path) -> dict[s
             "candidate_insights_count": len(candidate_insights),
         },
         changes=changes,
+        page_verdicts=page_verdicts,
         retained_pages=retained_pages,
         candidate_insights=candidate_insights,
         proposed_rulings=proposed_rulings,

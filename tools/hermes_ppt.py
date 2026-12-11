@@ -167,7 +167,7 @@ def cmd_prepare(
     if db_path and Path(db_path).is_file():
         ex_rep = query_archive_exemplars(db_path, genre=canon_genre, top_k=3)
         exemplars = ex_rep.get("exemplars", [])
-        tpl_rep = recall_templates(db_path, genre=canon_genre, top_k=4)
+        tpl_rep = recall_templates(db_path, genre=canon_genre, top_k=8, per_intent=2)
         self_built_templates = tpl_rep.get("templates", [])
 
     for template in self_built_templates:
@@ -622,6 +622,7 @@ def cmd_mark_final(
     entities_path: str | Path | None = None,
     slot_map_path: str | Path | None = None,
     save_templates: bool = False,
+    accepted_as_is: bool = False,
 ) -> dict[str, Any]:
     d_rep = diff_decks(generated_pptx, finalized_pptx)
     if d_rep["status"] != "passed":
@@ -666,7 +667,8 @@ def cmd_mark_final(
     retained_set = set(retained_pages)
     templates_saved: list[dict[str, Any]] = []
     template_outcomes_updated = 0
-    for sl_m in smap.get("slides") or []:
+    unconfirmed = d_rep["metrics"]["identical_file"] and not accepted_as_is
+    for sl_m in ([] if unconfirmed else smap.get("slides") or []):
         pnum = int(sl_m.get("page_num") or 0)
         is_kept = pnum in retained_set
         tid = sl_m.get("template_id")
@@ -691,6 +693,7 @@ def cmd_mark_final(
                 preview_png=sl_m.get("ref_png"),
                 critic_html_file=sl_m.get("rendered_html"),
                 source_deck_sha=fin_sha,
+                credited_template_id=tid if tid and res_out["status"] == "passed" else None,
             )
             if sv_rep["status"] == "passed":
                 templates_saved.append(sv_rep["metrics"])
@@ -711,6 +714,7 @@ def cmd_mark_final(
     return make_report(
         "hermes_ppt",
         "passed",
+        warnings=[{"code": "final_identical_to_generated"}] if unconfirmed else [],
         metrics={
             "action": "mark-final",
             "generated_sha256": gen_sha,
@@ -776,6 +780,7 @@ def main() -> None:
     p_m.add_argument("--curate-pages")
     p_m.add_argument("--entities")
     p_m.add_argument("--slot-map", help="Optional slot_map.json emitted by build (auto-detected if beside --generated)")
+    p_m.add_argument("--accepted-as-is", action="store_true", help="Count an identical final as approved")
     p_m.add_argument("--save-templates", action="store_true", help="Admit boss-retained HTML slides into self-built template store")
 
     args = ap.parse_args()
@@ -801,7 +806,7 @@ def main() -> None:
             report = cmd_mark_final(
                 args.generated, args.final, args.genre, args.db, args.events,
                 curate_pages=cpages, entities_path=args.entities,
-                slot_map_path=args.slot_map, save_templates=args.save_templates,
+                slot_map_path=args.slot_map, save_templates=args.save_templates, accepted_as_is=args.accepted_as_is,
             )
     except Exception as exc:
         report = make_report("hermes_ppt", "error", problems=[str(exc)])

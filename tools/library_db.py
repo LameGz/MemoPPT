@@ -1104,25 +1104,8 @@ def rebuild_from_events(db_path: str | Path, events_path: str | Path) -> dict[st
     replayed_deletes = 0
     try:
         conn.execute("DELETE FROM asset_feedback")
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS html_templates (
-                tpl_id TEXT PRIMARY KEY,
-                name TEXT NOT NULL,
-                genre TEXT NOT NULL,
-                intent TEXT NOT NULL,
-                html_path TEXT NOT NULL,
-                preview_path TEXT DEFAULT '',
-                fact_slots_json TEXT NOT NULL,
-                asset_slots_json TEXT NOT NULL,
-                source_deck_sha TEXT DEFAULT '',
-                kept_count INTEGER NOT NULL DEFAULT 0,
-                edited_count INTEGER NOT NULL DEFAULT 0,
-                status TEXT NOT NULL DEFAULT 'active',
-                created_at TEXT NOT NULL
-            );
-            """
-        )
+        from template_store import _ensure_template_table
+        _ensure_template_table(conn)
         conn.execute("DELETE FROM html_templates")
         lines = [ln.strip() for ln in ep.read_text(encoding="utf-8").splitlines() if ln.strip()]
         for ln in lines:
@@ -1163,10 +1146,14 @@ def rebuild_from_events(db_path: str | Path, events_path: str | Path) -> dict[st
                         """
                         INSERT INTO html_templates
                             (tpl_id, name, genre, intent, html_path, preview_path, fact_slots_json, asset_slots_json,
-                             source_deck_sha, kept_count, edited_count, status, created_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, 'active', ?)
+                             source_deck_sha, kept_count, edited_count, status, created_at, structure_fp)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'active', ?, ?)
                         ON CONFLICT(tpl_id) DO UPDATE SET
-                            kept_count = html_templates.kept_count + 1,
+                            kept_count = html_templates.kept_count + excluded.kept_count,
+                            name=excluded.name, html_path=excluded.html_path, structure_fp=excluded.structure_fp,
+                            preview_path=COALESCE(NULLIF(excluded.preview_path,''),html_templates.preview_path),
+                            fact_slots_json=excluded.fact_slots_json, asset_slots_json=excluded.asset_slots_json,
+                            source_deck_sha=excluded.source_deck_sha,
                             status = 'active'
                         """,
                         (
@@ -1179,7 +1166,9 @@ def rebuild_from_events(db_path: str | Path, events_path: str | Path) -> dict[st
                             json.dumps(ev.get("fact_slots") or [], ensure_ascii=False),
                             json.dumps(ev.get("asset_slots") or [], ensure_ascii=False),
                             str(ev.get("source_deck_sha") or ""),
+                            int(ev.get("initial_kept", 1)),
                             str(ev.get("ts") or ""),
+                            json.dumps(ev["structure_fp"]) if "structure_fp" in ev else None,
                         ),
                     )
                     replayed_templates += 1

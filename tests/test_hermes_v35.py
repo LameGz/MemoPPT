@@ -891,7 +891,7 @@ def test_closed_loop_two_consecutive_decks_learn_template_and_image_reuse(tmp_pa
         "hermes_ppt.py", "mark-final",
         "--generated", str(deck1_pptx), "--final", str(boss1_pptx),
         "--genre", "executive_report", "--db", str(db), "--events", str(events),
-        "--entities", str(ent_p), "--save-templates",
+        "--entities", str(ent_p), "--accepted-as-is", "--save-templates",
     )
     assert rc_mf1 == 0, d_mf1
     assert d_mf1["metrics"]["templates_saved"] == 1

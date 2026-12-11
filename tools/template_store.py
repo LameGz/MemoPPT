@@ -88,6 +88,11 @@ def _ensure_template_table(conn: sqlite3.Connection) -> None:
         """
     )
 
+    if "structure_fp" not in {row[1] for row in conn.execute("PRAGMA table_info(html_templates)")}:
+        conn.execute("ALTER TABLE html_templates ADD COLUMN structure_fp TEXT")
+
+
+
 
 def _extract_slots(html_text: str) -> tuple[list[str], list[str]]:
     f_slots = list(dict.fromkeys(_FACT_SLOT_RE.findall(html_text) + _CHART_FACT_RE.findall(html_text)))
@@ -108,6 +113,7 @@ def save_template(
     source_deck_sha: str = "",
     skip_critic: bool = False,
     initial_kept: int = 1,
+    credited_template_id: str | None = None,
 ) -> dict[str, Any]:
     src = Path(html_file).resolve()
     if not src.is_file():
@@ -139,19 +145,35 @@ def save_template(
     dbp = Path(db_path)
     tpl_dir = dbp.parent / "templates"
     tpl_dir.mkdir(parents=True, exist_ok=True)
-    dst_html = tpl_dir / f"{tpl_id}.html"
-    dst_html.write_text(raw_text, encoding="utf-8")
-
-    dst_prev_str = ""
-    if preview_png and Path(preview_png).is_file():
-        dst_prev = tpl_dir / f"{tpl_id}.png"
-        shutil.copy2(preview_png, dst_prev)
-        dst_prev_str = str(dst_prev.resolve())
-
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    fp = structure_fingerprint(raw_text)
+    encoded_fp = json.dumps(sorted(fp))
     conn = _open_db(dbp)
     try:
+        conn.execute("BEGIN IMMEDIATE")
         _ensure_template_table(conn)
+        matches = []
+        for row in conn.execute("SELECT tpl_id, html_path, structure_fp FROM html_templates WHERE genre=? AND intent=? AND status='active'", (canon_genre, canon_intent)):
+            other = json.loads(row["structure_fp"]) if row["structure_fp"] else None
+            if other is None and Path(row["html_path"]).is_file():
+                other = sorted(structure_fingerprint(Path(row["html_path"]).read_text(encoding="utf-8")))
+                conn.execute("UPDATE html_templates SET structure_fp=? WHERE tpl_id=?", (json.dumps(other), row["tpl_id"]))
+            score = structure_similarity(fp, frozenset(other or []))
+            if score >= 0.85:
+                matches.append((score, row["tpl_id"]))
+        merged_into = max(matches)[1] if matches else None
+        tpl_id = merged_into or tpl_id
+        if tpl_id == credited_template_id:
+            initial_kept = 0
+        dst_html = tpl_dir / f"{tpl_id}.html"
+        dst_html.write_text(raw_text, encoding="utf-8")
+
+        dst_prev_str = ""
+        if preview_png and Path(preview_png).is_file():
+            dst_prev = tpl_dir / f"{tpl_id}.png"
+            shutil.copy2(preview_png, dst_prev)
+            dst_prev_str = str(dst_prev.resolve())
+
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         conn.execute(
             """
             INSERT INTO html_templates
@@ -161,6 +183,8 @@ def save_template(
             ON CONFLICT(tpl_id) DO UPDATE SET
                 name=excluded.name,
                 html_path=excluded.html_path,
+                fact_slots_json=excluded.fact_slots_json, asset_slots_json=excluded.asset_slots_json,
+                source_deck_sha=excluded.source_deck_sha,
                 preview_path=CASE WHEN excluded.preview_path != '' THEN excluded.preview_path ELSE html_templates.preview_path END,
                 kept_count=html_templates.kept_count + excluded.kept_count,
                 status='active'
@@ -173,6 +197,7 @@ def save_template(
                 source_deck_sha, int(initial_kept), now,
             ),
         )
+        conn.execute("UPDATE html_templates SET structure_fp=? WHERE tpl_id=?", (encoded_fp, tpl_id))
         conn.commit()
     finally:
         conn.close()
@@ -191,6 +216,8 @@ def save_template(
                 "fact_slots": fact_slots,
                 "asset_slots": asset_slots,
                 "source_deck_sha": source_deck_sha,
+                "structure_fp": sorted(fp),
+                "initial_kept": initial_kept,
             },
         )
 
@@ -199,6 +226,7 @@ def save_template(
         "passed",
         metrics={
             "action": "save",
+            "merged_into": merged_into,
             "tpl_id": tpl_id,
             "genre": canon_genre,
             "intent": canon_intent,
@@ -215,6 +243,7 @@ def recall_templates(
     *,
     intent: str | None = None,
     top_k: int | None = 4,
+    per_intent: int | None = None,
 ) -> dict[str, Any]:
     canon_genre = normalize_genre(genre, strict=True)
     canon_intent = normalize_intent(intent, strict=True) if intent else None
@@ -268,7 +297,15 @@ def recall_templates(
         ranked.append(((retention, kept, str(r["created_at"])), item))
 
     ranked.sort(key=lambda pair: pair[0], reverse=True)
-    top = [it for _, it in ranked[:top_k]]
+    counts: dict[str, int] = {}
+    top = []
+    for _, item in ranked:
+        intent_key = item["intent"]
+        count = counts.get(intent_key, 0)
+        if per_intent is None or count < per_intent:
+            top.append(item)
+            counts[intent_key] = count + 1
+    top = top[:top_k]
     return make_report(
         "template_store",
         "passed",
