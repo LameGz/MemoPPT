@@ -186,3 +186,42 @@ def test_no_guessed_feedback(delivery,mode):
     deck.save(final)
     result=record_feedback(*delivery,digest(final),True,True)
     assert result["recorded"]==0
+
+
+def test_refinement_is_explicit_idempotent_and_reversible(delivery,commands,tmp_path):
+    db,gen,final,slots=delivery
+    deck=Presentation(gen)
+    object_of(deck,"caption").text_frame.paragraphs[0].runs[0].font.size=Pt(15)
+    deck.save(final)
+    feedback=record_feedback(*delivery,digest(final),True)
+    assert feedback["delivery"]==digest(gen)
+    args=["refine","--library",db,"--delivery",digest(gen),"--page",1,"--module",1]
+    before=digest(db)
+    preview=commands(*args)
+    assert digest(db)==before and preview["status"]=="preview"
+    assert preview["changes"]==[dict(field="caption_pt",before=13,after=15)]
+    assert preview["pattern_id"]!=preview["parent_id"]
+    commands(*args,"--confirmed",code=2)
+    commands(*args,"--confirmed","--sha256","0"*64,code=2)
+    commands(*args,"--module",0,code=2)
+    assert digest(db)==before
+    save=[*args,"--confirmed","--sha256",preview["proposal_sha256"]]
+    assert commands(*save)["status"]=="added"
+    assert commands(*save)["status"]=="duplicate"
+    def figures():
+        return commands("patterns","--kind","figure","--library",db)["patterns"]
+    new,old=figures()
+    assert old["pattern_id"]==preview["parent_id"] and old["rules"]["caption_pt"]==13
+    assert new["pattern_id"]==preview["pattern_id"] and new["rules"]["caption_pt"]==15
+    assert new["derived_from"]==[old["pattern_id"]] and not new["adopted"]
+    project=tmp_path/"new-project"
+    commands("prepare","--project",project,"--genre","bp","--library",db)
+    binding=project/"bindings.json"
+    binding.write_text(json.dumps(dict(page_id="next",title="Another chart",intent="evidence_media",
+        modules=[dict(kind="figure",asset_id="a2",caption="Caption",credit="Provider")])),encoding="utf8")
+    composed=commands("compose","--library",db,"--project",project,"--bindings",binding)
+    assert composed["modules"][0]["pattern_id"]==new["pattern_id"]
+    assert "font-size:15.0pt" in Path(composed["html"]).read_text(encoding="utf8")
+    commands("patterns","--retire",new["pattern_id"],"--confirmed","--library",db)
+    assert [c["pattern_id"] for c in figures()]==[old["pattern_id"]]
+    commands(*save,code=2)

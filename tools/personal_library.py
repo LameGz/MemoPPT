@@ -246,7 +246,8 @@ def check_fills(project, html_dir, assets, facts_path):
 
 
 def register(sub):
-    for name in ("status", "inspect", "learn", "layout", "patterns", "import-patterns", "fill", "compose", "feedback"):
+    for name in ("status", "inspect", "learn", "layout", "patterns", "import-patterns", "fill",
+                 "compose", "feedback", "refine"):
         cmd = sub.add_parser(name)
         cmd.set_defaults(personal=True)
         if name != "inspect":
@@ -285,6 +286,12 @@ def register(sub):
             for key in ("generated", "final", "slot-map"):
                 cmd.add_argument("--" + key, required=True)
             cmd.add_argument("--accepted-as-is", action="store_true")
+        if name == "refine":
+            cmd.add_argument("--delivery", required=True)
+            cmd.add_argument("--page", type=int, required=True)
+            cmd.add_argument("--module", type=int, required=True, help="Zero-based index from feedback")
+            cmd.add_argument("--confirmed", action="store_true")
+            cmd.add_argument("--sha256", help="Approved proposal_sha256 from the preview")
 
 
 def dispatch(args):
@@ -312,6 +319,9 @@ def dispatch(args):
         elif args.cmd == "compose":
             from composition import compose
             metrics = compose(args.project, args.bindings, path, args.facts, args.force_overwrite)
+        elif args.cmd == "refine":
+            from pattern_refine import refine
+            metrics = refine(path,args.delivery,args.page,args.module,args.confirmed,args.sha256)
         else:
             from layout_feedback import record_feedback
             if not path or not path.is_file():

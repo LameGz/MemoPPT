@@ -101,7 +101,8 @@ def record_feedback(db: Path, generated, final, slot_map, sha256: str, confirmed
     if not all(isinstance(row, dict) and type(row.get("page_num")) is int for row in rows):
         raise ValueError("invalid page in slot map")
     counts = Counter(row["page_num"] for row in rows)
-    metrics = dict(recorded=0, adopted=0, adjusted=0, replaced=0, duplicates=0, skipped=len(rows), modules=[])
+    metrics = dict(delivery=delivery, recorded=0, adopted=0, adjusted=0, replaced=0, duplicates=0,
+                   skipped=len(rows), modules=[])
     with closing(sqlite3.connect(db)) as conn:
         import pattern_feedback
         active = set()

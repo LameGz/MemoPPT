@@ -28,6 +28,8 @@ def initialize(con):
            delivery TEXT, page INTEGER, module INTEGER, id TEXT, outcome TEXT,
            changes TEXT, PRIMARY KEY(delivery, page, module))""",
         "CREATE INDEX IF NOT EXISTS design_history ON design_outcomes(id)",
+        """CREATE TABLE IF NOT EXISTS design_versions(
+           id TEXT, parent TEXT, proposal TEXT PRIMARY KEY)""",
     ):
         con.execute(sql)
 
@@ -60,6 +62,10 @@ def read_patterns(path, genre=None, *, kind=None, include_inactive=False):
         counts={}
         for key,outcome,count in con.execute("SELECT id,outcome,count(*) FROM design_outcomes GROUP BY id,outcome"):
             counts.setdefault(key,{})[outcome]=count
+        parents={}
+        if con.execute("SELECT 1 FROM sqlite_master WHERE name='design_versions'").fetchone():
+            for child,parent in con.execute("SELECT DISTINCT id,parent FROM design_versions ORDER BY id,parent"):
+                parents.setdefault(child,[]).append(parent)
         cards=[]
         for key,spec,active in con.execute("SELECT id,spec,active FROM design_patterns"):
             if not include_inactive and not active:
@@ -73,10 +79,11 @@ def read_patterns(path, genre=None, *, kind=None, include_inactive=False):
             if kind and pattern["kind"]!=kind:
                 continue
             stats={s:counts.get(key,{}).get(s,0) for s in ("adopted","adjusted","replaced")}
-            cards.append({**pattern, **explain(pattern), **stats, "sources":sources, "active":bool(active)})
+            cards.append({**pattern, **explain(pattern), **stats, "sources":sources, "active":bool(active),
+                          "derived_from":parents.get(key,[])})
     # One-off edits are neutral. A small prior prevents a single adopted example
     # from permanently displacing a frequently used design.
-    return sorted(cards, key=lambda c: (-score(c), -c["adopted"], c["pattern_id"]))
+    return sorted(cards, key=lambda c: (-score(c), -c["adopted"], not c["derived_from"], c["pattern_id"]))
 
 
 def score(card):
