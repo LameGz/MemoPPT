@@ -1,0 +1,284 @@
+"""Private layout store. Reading a missing profile must not create it."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+from _ooxml import make_report, write_json
+from _taxonomy import normalize_genre, normalize_intent
+from html_fact_inject import _normalize_facts
+from template_fill import compile_layout, fit_contents, measurement_page, slots, trial
+
+
+def library_path(explicit=None):
+    if explicit:
+        return Path(explicit).expanduser().resolve()
+    for key, suffix in (("MEMOPPT_HOME", "layouts.sqlite"), ("HERMES_HOME", "memoppt/layouts.sqlite")):
+        if os.environ.get(key):
+            root = Path(os.environ[key]).expanduser()
+            if not root.is_absolute():
+                raise ValueError(f"{key} must be absolute")
+            return root / suffix
+    return None
+
+
+def browser_ready():
+    try:
+        with measurement_page():
+            return True
+    except Exception:
+        return False
+
+
+def _digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def _read(path):
+    return json.loads(Path(path).read_text(encoding="utf-8-sig"))
+
+
+def _pages(value):
+    if value == "all":
+        return None
+    if not re.fullmatch(r"[1-9]\d*(?:,[1-9]\d*)*", value):
+        raise ValueError("use --pages all or a comma-separated list of positive page numbers")
+    return sorted(set(map(int, value.split(","))))
+
+
+def _initialize(con):
+    con.executescript("""
+        CREATE TABLE IF NOT EXISTS personal_layouts(
+          layout_id TEXT PRIMARY KEY, genre TEXT, intent TEXT, layout TEXT, active INTEGER DEFAULT 1);
+        CREATE TABLE IF NOT EXISTS personal_sources(
+          source_sha256 TEXT, page INTEGER, layout_id TEXT, PRIMARY KEY(source_sha256,page,layout_id));
+        CREATE TABLE IF NOT EXISTS personal_outcomes(
+          delivery TEXT, page INTEGER, layout_id TEXT, outcome TEXT, PRIMARY KEY(delivery,page));
+    """)
+
+
+def _candidates(path, genre=None):
+    if not path or not path.is_file():
+        return []
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as con:
+        if not con.execute("SELECT 1 FROM sqlite_master WHERE name='personal_layouts'").fetchone():
+            return []
+        rows = con.execute("""
+            SELECT l.layout_id,l.genre,l.layout,
+                   count(CASE WHEN outcome='adopted' THEN 1 END) used_count,
+                   count(CASE WHEN outcome='replaced' THEN 1 END) changed_count
+            FROM personal_layouts l LEFT JOIN personal_outcomes o USING(layout_id)
+            WHERE active=1 AND (? IS NULL OR genre=?)
+            GROUP BY l.layout_id
+            ORDER BY sum(CASE outcome WHEN 'adopted' THEN 1 WHEN 'replaced' THEN -1 ELSE 0 END) DESC,
+                     l.layout_id
+        """, (genre, genre))
+        return [{"layout_id": key, "genre": g, "layout": json.loads(raw),
+                 "adopted": used, "replaced": changed} for key,g,raw,used,changed in rows]
+
+
+def recall(genre, path=None):
+    result = []
+    for row in _candidates(library_path(path), genre):
+        layout = row.pop("layout")
+        result.append({**row, "intent": layout["intent"], "slots": slots(layout),
+                       "version": layout["schema"]})
+    return result
+
+
+def layout_info(path, key, retire=False, confirmed=False):
+    """Show the sanitized layout with source page numbers, or stop suggesting it."""
+    if not path or not path.is_file():
+        raise ValueError("missing_layout_library")
+    if retire and not confirmed:
+        raise ValueError("retirement_confirmation_required")
+    mode = "rw" if retire else "ro"
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=" + mode, uri=True)) as con, con:
+        row = con.execute("SELECT genre,layout,active FROM personal_layouts WHERE layout_id=?", (key,)).fetchone()
+        if row is None:
+            raise ValueError("unknown_layout")
+        if retire:
+            con.execute("UPDATE personal_layouts SET active=0 WHERE layout_id=?", (key,))
+            return {"layout_id": key, "active": False}
+        sources = con.execute("SELECT source_sha256,page FROM personal_sources WHERE layout_id=? ORDER BY page", (key,))
+        return {"layout_id": key, "genre": row[0], "layout": json.loads(row[1]), "active": bool(row[2]),
+                "sources": [{"sha256": digest, "page": page} for digest, page in sources]}
+
+
+def learn(path, source, genre, pages, sha256, confirmed):
+    if not confirmed:
+        raise ValueError("learning_confirmation_required")
+    if path is None:
+        raise ValueError("profile_required")
+    genre = normalize_genre(genre)
+    if Path(source).suffix.lower() != ".pptx":
+        raise ValueError("learning_requires_pptx")
+    data = Path(source).read_bytes()
+    if _digest(data) != sha256:
+        raise ValueError("attachment_changed")
+    from inspect_source import inspect_deck
+    deck = inspect_deck(data, pages)
+    results, candidates = [], []
+    for slide in deck["slides"]:
+        result = {"page": slide["page"]}
+        results.append(result)
+        try:
+            layout = compile_layout(slide, deck["canvas"])
+        except ValueError as exc:
+            result.update(status="skipped", reason=str(exc))
+            continue
+        if (slide.get("background") or {}).get("media"):
+            result["warning"] = "source_background_removed"
+        candidates.append((result, layout))
+    ready = []
+    if candidates:
+        with measurement_page() as page:
+            for result, layout in candidates:
+                try:
+                    trial(layout, page)
+                except ValueError as exc:
+                    result.update(status="skipped", reason=str(exc))
+                    continue
+                raw = json.dumps(layout, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+                key = "layout_" + _digest((genre + "\n" + raw).encode())
+                result.update(layout_id=key, intent=layout["intent"], trial_fills=2)
+                ready.append((result, raw))
+    if ready:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(path)) as con, con:
+            _initialize(con)
+            for result, raw in ready:
+                key = result["layout_id"]
+                inserted = con.execute("INSERT OR IGNORE INTO personal_layouts VALUES(?,?,?,?,1)",
+                                       (key, genre, result["intent"], raw)).rowcount
+                con.execute("INSERT OR IGNORE INTO personal_sources VALUES(?,?,?)", (sha256, result["page"], key))
+                active = con.execute("SELECT active FROM personal_layouts WHERE layout_id=?", (key,)).fetchone()[0]
+                if active:
+                    result["status"] = "added" if inserted else "duplicate"
+                else:
+                    result.update(status="skipped", reason="layout_retired")
+    return {"added": sum(r["status"] == "added" for r in results),
+            "duplicates": sum(r["status"] == "duplicate" for r in results),
+            "skipped": sum(r["status"] == "skipped" for r in results), "slides": results}
+
+
+def fill(project, bindings, path, facts_path=None, force=False):
+    pdir = Path(project)
+    prep, request = _read(pdir / "prepare.json"), _read(bindings)
+    pid = request["page_id"]
+    if not isinstance(pid, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", pid):
+        raise ValueError("invalid_page_id")
+    intent = normalize_intent(request["intent"])
+    fields = request["slots"]
+    if not isinstance(fields, dict):
+        raise ValueError("slots must be an object")
+    shift = request.get("image_shift_px", [0, 0])
+    if not isinstance(shift, list) or len(shift) != 2 or not all(type(x) is int and abs(x) <= 1280 for x in shift):
+        raise ValueError("image_shift_px requires two integer offsets")
+    output = pdir / "html" / f"{pid}.html"
+    if output.exists() and not force:
+        raise ValueError("page_exists")
+    prepared = {r["layout_id"] for r in prep.get("personal_layouts", [])}
+    fact_bytes = Path(facts_path).read_bytes() if facts_path else None
+    facts = _normalize_facts(json.loads(fact_bytes)) if fact_bytes is not None else {}
+    choices = [r for r in _candidates(path, prep["genre"]) if r["layout"]["intent"] == intent
+               and r["layout_id"] in prepared and request.get("layout_id", r["layout_id"]) == r["layout_id"]]
+    if not choices:
+        raise ValueError("no_matching_layout")
+    failures = []
+    with measurement_page() as page:
+        for row in choices:
+            layout, key = row["layout"], row["layout_id"]
+            try:
+                doc = fit_contents(page, layout, key, pid, fields, facts, shift)
+            except ValueError as exc:
+                failures.append(str(exc))
+                continue
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_bytes(doc.encode())
+            receipt = {"layout_id": key, "page_id": pid, "html_sha256": _digest(doc.encode()),
+                       "needs_image": "image" in fields,
+                       "facts_sha256": _digest(fact_bytes) if fact_bytes is not None else None}
+            write_json(pdir/"layout_fills"/f"{pid}.json", receipt)
+            return {**receipt, "html": str(output)}
+    raise ValueError("no_fitting_layout: " + ", ".join(sorted(set(failures))))
+
+
+def check_fills(project, html_dir, assets, facts_path):
+    """Only an unchanged filled page gets verified lineage, never a copied meta tag."""
+    fills = {}
+    src = Path(html_dir)
+    for file in ([src] if src.is_file() else src.glob("*.html")):
+        record = project / "layout_fills" / (file.stem + ".json")
+        if not record.is_file():
+            continue
+        receipt = _read(record)
+        if receipt["html_sha256"] != _digest(file.read_bytes()):
+            continue
+        if receipt["needs_image"] and receipt["page_id"] not in assets:
+            raise ValueError("missing_layout_image")
+        if receipt["facts_sha256"] and (not facts_path or receipt["facts_sha256"] != _digest(Path(facts_path).read_bytes())):
+            raise ValueError("facts_changed_after_fill")
+        fills[file.name] = receipt
+    return fills
+
+
+def register(sub):
+    for name in ("status", "inspect", "learn", "layout", "fill", "feedback"):
+        cmd = sub.add_parser(name)
+        cmd.set_defaults(personal=True)
+        if name != "inspect":
+            cmd.add_argument("--library", help="Private layouts.sqlite (separate from the asset archive)")
+        if name in ("learn", "inspect"):
+            cmd.add_argument("source")
+            cmd.add_argument("--pages", required=name=="learn", default="all")
+        if name in ("learn", "feedback"):
+            cmd.add_argument("--sha256", required=True, help="Digest of the approved attachment")
+            cmd.add_argument("--confirmed", action="store_true")
+        if name == "inspect":
+            cmd.add_argument("-o", "--output", help="Optional private inventory including original text")
+        if name == "learn":
+            cmd.add_argument("--genre", required=True)
+        if name == "layout":
+            cmd.add_argument("--id", required=True)
+            cmd.add_argument("--retire", action="store_true")
+            cmd.add_argument("--confirmed", action="store_true")
+        if name == "fill":
+            cmd.add_argument("--project", required=True)
+            cmd.add_argument("--bindings", required=True)
+            cmd.add_argument("--facts")
+            cmd.add_argument("--force-overwrite", action="store_true")
+        if name == "feedback":
+            for key in ("generated", "final", "slot-map"):
+                cmd.add_argument("--" + key, required=True)
+            cmd.add_argument("--accepted-as-is", action="store_true")
+
+
+def dispatch(args):
+    if args.cmd == "inspect":
+        from inspect_source import inspect_source
+        metrics = inspect_source(args.source, _pages(args.pages), args.output)
+    else:
+        path = library_path(args.library)
+        if args.cmd == "status":
+            metrics = {"profile": _digest(str(path).encode())[:12] if path else None,
+                       "layouts": len(_candidates(path)), "chromium": browser_ready(),
+                       "photos": "opt_in", "knowledge": "opt_in", "learning": "confirm_each"}
+        elif args.cmd == "layout":
+            metrics = layout_info(path, args.id, args.retire, args.confirmed)
+        elif args.cmd == "learn":
+            metrics = learn(path, args.source, args.genre, _pages(args.pages), args.sha256, args.confirmed)
+        elif args.cmd == "fill":
+            metrics = fill(args.project, args.bindings, path, args.facts, args.force_overwrite)
+        else:
+            from layout_feedback import record_feedback
+            if not path or not path.is_file():
+                raise ValueError("missing_layout_library")
+            metrics = record_feedback(path, args.generated, args.final, args.slot_map, args.sha256,
+                                      args.confirmed, args.accepted_as_is)
+    return make_report("hermes_ppt", "passed", metrics={"action": args.cmd, **metrics})

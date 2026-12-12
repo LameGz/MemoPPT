@@ -4,15 +4,15 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0F766E?style=flat-square" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/version-4.0.1-0F172A?style=flat-square" alt="Version 4.0.1">
+  <img src="https://img.shields.io/badge/version-4.1.0-0F172A?style=flat-square" alt="Version 4.1.0">
   <img src="https://img.shields.io/badge/Python-3.10%2B-2563EB?style=flat-square" alt="Python 3.10+">
-  <a href="tests/test_v401_stability.py"><img src="https://img.shields.io/badge/tests-105%20cases-0F766E?style=flat-square" alt="105 test cases"></a>
+  <a href="tests"><img src="https://img.shields.io/badge/tests-pytest-0F766E?style=flat-square" alt="pytest"></a>
 </p>
 
 <p align="center">
   <b>MemoPPT —— 一个跑在 Hermes 上、会记事、先定大纲再动工的 PPT 助手。</b><br>
   先用线框策划稿跟你对齐每页结论和证据，拍板后再用你自己的图、模板和资料，出打开就能改的原生 PPTX；<br>
-  每次你改完定稿，好版式进模板库、换掉的图降权、改法变成习惯，下次越做越顺手。
+  收到旧稿先问你愿不愿意学。只学你选的页面，下次用新材料填进熟悉的版式。
 </p>
 
 <p align="center">
@@ -25,6 +25,12 @@
 </p>
 
 <br>
+
+## 4.1 · 这页值得留下，下次还用它
+
+发来一份 PPT 让 Hermes 做摘要，它会在办完正事后问你要不要学版式。答一句“只学第 4 页”，MemoPPT 会拆开组合，逐个记录标题、数值、单位和图下小字的位置与样式。比如同一个框里的 `6.4` 是 21 磅，`ms` 是 9.75 磅。下次做同类汇报时用新事实填入，再检查文字能否放得下。
+
+[逐元素学习与换填](docs/element-learning.md)介绍了怎样检查源稿、确认学习范围、复用模板和记录定稿反馈。首批自动换填支持简单封面、单图图文和指标页。复杂图示可单独审阅。个人版式库不收旧文案和图片，查图库、收图和查知识库分别选择。通用 Skill 依赖模型唤起，偶尔可能漏问。没有明确同意就不学习。
 
 ## 为什么做它
 
@@ -40,7 +46,7 @@
 - **它不取代专业设计师。** 它解决的是日常汇报、商业计划书、项目复盘从零到“逻辑扎实、能直接交稿、打开就能改”的问题。
 - **它吃模型。** 主路径让模型直接写高密度 HTML+SVG 页面，指令遵循差的模型容易跑偏；模型较弱或只要快速草稿时，可以切自带的保底模式（`--engine adaptive`）。
 - **不内置重型知识库。** 业务文档和研报继续留在你现有的知识库（例如 **WeKnora** 或 Hermes 自己的文档库）。缺论据时工具会给出逐页检索清单，核对后落成一份 `facts.json` 传进来即可。
-- **验收结果区分环境。** 仓库包含 **105 项自动化测试**。正式验收需要 Windows、桌面版 PowerPoint 和 `pywin32`。仅使用 LibreOffice 时，退出码为 `3`。明确允许跳过渲染且未找到渲染器时，退出码为 `4`，表示尚未验证视觉效果。
+- **验收结果区分环境。** [自动化测试](tests)覆盖解析、学习、复用和导出。正式验收需要 Windows、桌面版 PowerPoint 和 `pywin32`。仅使用 LibreOffice 时，退出码为 `3`。明确允许跳过渲染且未找到渲染器时，退出码为 `4`，表示尚未验证视觉效果。
 
 ## 它是怎么工作的
 
@@ -53,11 +59,11 @@
 1. **先写大纲、出可改策划稿，拍板后再画图（v4.0）**
    标准单先按“每页一个明确结论”写 `outline.json`，脚本自动检查页数预算、章内结构和证据绑定；资料缺口直接返回退出码 `6` 并写出 `retrieval_queries.json`，交给 WeKnora 等知识库补齐。接着先出一份黑白线框、带“策划稿 · 未设计”水印和配图占位的原生可编辑 `draft.pptx`。审阅人直接改策划稿后还能用 `plan-sync` 回写大纲；明确确认写入 `plan_lock.json` 后，正式设计阶段才会开工，并逐页核对页序、主张和事实编号不跑偏。
 2. **学别人的好 PPT，攒自己的模板库**
-   给它看外部好 PPT 或 PDF，`style_profile.py learn` 会按实测结果提取配色、字号和页面节奏，每一项都记来源页码，没测到的宁可留空不瞎编；指定公司母版时优先遵循母版。每次定稿后跑一次 `mark-final --save-templates`，没怎么大改的好页面会自动存成你的自建模板，下次同体裁优先复用。
+   指定公司母版时优先遵循母版。确认学习后，`learn` 把通过两轮试填的页面存进个人版式库。新项目用 `prepare` 找回同类版式，`fill` 填入新内容。定稿获准复盘后，`feedback` 记录采用结果。PDF 可用 `style_profile.py` 提取风格参考。
 3. **复用你已有的图，绝不瞎编产品图**
-   直接扫描你本地的实拍照片、历史 PPT 里的真图和 PDF 报告原图。能确定唯一对应产品时自动绑定；有多张候选或拿不准时，拼出一张带 `#0..#6` 编号的中文联系表让你挑（选 `#0` 表示都不要，不会硬凑，更不会偷偷 AI 生假图）。你选中的图以后排更前，老板手工换掉的旧图会自动降权。
+   经你授权，扫描指定目录里的实拍照片、历史 PPT 里的真图和 PDF 报告原图。能确定唯一对应产品时自动绑定；有多张候选或拿不准时，拼出一张带 `#0..#6` 编号的中文联系表让你挑（选 `#0` 表示都不要，不会硬凑，更不会偷偷 AI 生假图）。你选中的图以后排更前，老板手工换掉的旧图会自动降权。
 4. **资料留在原知识库，上页数字锁死源头**
-   Hermes 查完外部知识库整理出 `facts.json`（每条事实给编号、数值和出处）。页面里只写占位编号，出稿时由脚本把数字填进去并逐字核对——源材料里没有的数字上不了页。
+   Hermes 从本次材料或获准使用的知识库整理出 `facts.json`（每条事实给编号、数值和出处）。页面里只写占位编号，出稿时由脚本把数字填进去并逐字核对——源材料里没有的数字上不了页。
 5. **网页画图转原生 PPT，脚本替你兜底**
    不用整页压死图，也不堆满屏雷同的 AI 圆角框。文字卡片用 HTML 写（编译出来全是 PowerPoint 原生可编辑文字），流程箭线和拓扑连线用无字 SVG，表格和柱状图走原生 DrawingML。出包前脚本会顺序检查空框、压字、越界、表格碰撞、中文字体槽、逐字覆盖率和真机渲染相似度（SSIM），不达标直接打回。
 
@@ -66,7 +72,7 @@
 - 标准单运行 `plan` 后，先审阅策划稿，再用 `approve-plan` 确认。明确豁免审阅时使用 `--by waived`。快速单从新项目直接执行 `prepare → resolve → build`。
 - 用 `01_封面.html`、`02_现状.html` 这样的文件名确定顺序。每页数字按本页事实核对，图片编号须与来源文件内容一致。
 - `draft` 和 `build` 会保护手动修改过的文件。优先另存新文件。确实要替换原文件时，显式传入 `--force-overwrite`。构建检查失败时，上一份成品、页面映射和图片清单保留。
-- `mark-final` 输出可审阅的风格、判例和记忆建议。选图反馈在构建成功后入库，同一项目同一页重复提交相同候选和选择只计一次。
+- 另外授权完整归档后，`mark-final` 输出可审阅的风格、判例和记忆建议。选图反馈在构建成功后入库，同一项目同一页重复提交相同候选和选择只计一次。
 
 ## 实测效果
 
@@ -115,7 +121,7 @@
 
 ## 攒下来的东西长什么样
 
-这套助手没有云端黑盒，你攒下来的全部家底都在本地目录里，删改透明、随时可备份：
+个人版式库默认保存在当前配置的 `HERMES_HOME/memoppt/layouts.sqlite`，可以单独备份。以下列出项目文件和可选的旧版归档库。
 
 ```text
 workspace/
@@ -126,8 +132,8 @@ workspace/
 │   ├── plan_lock.json        # 审阅人明确拍板后的大纲锁（防正式画图阶段跑题漏数）
 │   └── draft.pptx            # 给审阅人看逻辑和证据的线框策划稿
 └── lib/
-    ├── library.sqlite        # 图片库、模板库、风格档案与篇章结果的单文件索引
-    ├── templates/            # 定稿留下的好页面，自动存成带槽位的 HTML 模板
+    ├── library.sqlite        # 可选的图片和历史稿归档索引
+    ├── templates/            # 另行授权保留的 HTML 模板，可能含原文
     ├── style_profiles/       # 从外部好 PPT / PDF 实测学来的配色与排版档案
     ├── judgments.jsonl       # 偏好本（设计规则与 deck_outline 篇章规则分轨管理，旧规则可退役）
     └── events.jsonl          # 确认实体、选图、批准大纲、定稿复盘流水，删库可一键重放恢复
@@ -137,7 +143,7 @@ workspace/
 
 ## 跑起来
 
-用 Hermes 安装时，保留包含 `SKILL.md`、`tools`、`taxonomy.json` 和资源目录的完整源码包。单独使用 Python 命令行时，可安装 `memoppt-4.0.1-py3-none-any.whl`，然后用 `memoppt prepare --project work/demo --genre executive_report` 检查安装。制作幻灯片还需要 Playwright 及其 Chromium 浏览器。
+用 Hermes 安装时，保留包含 `SKILL.md`、`tools`、`taxonomy.json` 和资源目录的完整源码包。单独使用 Python 命令行时，可从仓库根目录运行 `python -m pip install .`，然后用 `memoppt prepare --project work/demo --genre executive_report` 检查安装。制作幻灯片还需要 Playwright 及其 Chromium 浏览器。
 
 使用 Python 3.10+ 和 Playwright Chromium。需要真机渲染时，在 Windows 上安装桌面版 PowerPoint，并在运行 MemoPPT 的同一个 Python 环境执行 `python -m pip install pywin32`。
 
@@ -149,8 +155,8 @@ workspace/
 ```text
 请帮我安装并配置这个目录里的 MemoPPT 技能：
 1. 阅读 SKILL.md 和 docs/outline-and-draft.md，安装 requirements.txt 依赖和 playwright chromium。Windows 上需要使用 PowerPoint 做真机验收时，同步安装 pywin32。
-2. 帮我初始化 lib/library.sqlite，并向我确认本地图片文件夹路径、历史好 PPT 路径（可选）和公司母版 .pptx（可选）；
-3. 以后做正式 PPT 时走标准单：先从我的知识库（或 WeKnora）核对整理 facts.json，写 outline.json 跑 plan 和 draft 出线框策划稿给我审阅；等我明确确认后跑 approve-plan，再依次 resolve -> build 出原生可编辑 PPTX；我改完定稿后再跑 mark-final --save-templates 把好版式和偏好存下来。急单我明确说跳过策划时再走快速单。
+2. 用 status 核对当前用户的版式库。每次我发送 PPT 都先帮我办事，再逐份问要不要学。只在我明确同意后学习指定页，不收原文和原图。
+3. 新稿先查个人版式库，用当次材料做策划稿。确认后再换填出稿。图库、知识库、终稿反馈和长期记忆分别征求我的意见。
 ```
 
 </details>
@@ -165,7 +171,7 @@ python -m playwright install chromium
 # 如需 Windows 桌面版 PowerPoint 验收，另执行下面一行
 # python -m pip install pywin32
 
-# 2. 入库你的本地实拍图和历史好 PPT（按需增量跑）
+# 2. 以下演示已授权完整归档和图片采集的用法。只学版式请按 docs/element-learning.md 操作
 python tools/library_db.py ingest-assets --db lib/library.sqlite --root photos/ --entities entities.json
 python tools/library_db.py ingest-pptx --db lib/library.sqlite history.pptx --genre executive_report --entities entities.json
 
@@ -193,7 +199,7 @@ python tools/hermes_ppt.py build --engine html \
   -o out/q3.pptx --allow-render-skip
 # 提示：本机未装 PowerPoint 且使用 --allow-render-skip 时，退出码 4 表示未经 PowerPoint 真机渲染验证。
 
-# 6. 老板改完定稿后复盘（好页进模板库、换掉的图降权、提炼设计与篇章偏好）
+# 6. 仅在明确允许归档原稿、图片和 HTML 时执行
 python tools/hermes_ppt.py mark-final \
   --generated out/q3.pptx --final out/q3_final.pptx \
   --genre executive_report --db lib/library.sqlite --events lib/events.jsonl \
@@ -219,7 +225,9 @@ pytest -q
 
 | 文档 | 内容 |
 | --- | --- |
-| [`SKILL.md`](SKILL.md) | 给 Hermes 看的完整技能说明与命令速查 |
+| [`SKILL.md`](SKILL.md) | Hermes 的收件、制稿与定稿入口 |
+| [逐元素学习与换填](docs/element-learning.md) | 查看单页结构，选择学习范围，换入新材料，记录反馈 |
+| [HTML 编排与归档](docs/authoring-reference.md) | HTML 构建、图表、素材与可选旧归档命令 |
 | [`docs/outline-and-draft.md`](docs/outline-and-draft.md) | v4.0 大纲校验、WeKnora 补证据、线框策划稿、确认锁与 `plan-sync` 回写指南 |
 | [`docs/hybrid-diagram-recipes.md`](docs/hybrid-diagram-recipes.md) | HTML 文字 + 无字 SVG 连线的混合画图法与排版避坑 |
 | [`docs/hermes-adaptive-architecture.md`](docs/hermes-adaptive-architecture.md) | 架构演进与各模块分工说明 |

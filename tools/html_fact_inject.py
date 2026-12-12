@@ -146,6 +146,8 @@ def _format_fact(fid: str, rec: Any, mode: str, used: set[str]) -> str:
             used.add(full_text)
         if mode == "raw":
             return html.escape(val_str, quote=True)
+        if mode == "unit":
+            return html.escape(unit, quote=True)
         if mode == "split" and unit and val_str != "":
             return f'<span class="fact-num">{html.escape(val_str, quote=True)}</span><span class="fact-unit">{html.escape(unit, quote=True)}</span>'
         return html.escape(full_text, quote=True)

@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Unified 3-step batch CLI for Hermes Agent PPT orchestration (v3.5).
+"""Unified CLI for Hermes Agent PPT orchestration.
+
+Personal layouts: status, inspect, learn, layout, prepare, fill, build, feedback.
+The optional mark-final workflow archives source content separately.
 
 Minimizes LLM round-trips and context bloat (golden path: 1 payload generation,
 2-3 tool calls, 0 VLM calls unless unresolved media needs a contact sheet):
@@ -42,6 +45,7 @@ from adaptive_render import (  # noqa: E402
     render_adaptive_deck,
 )
 import outline_plan
+import personal_library
 from deck_diff import diff_decks  # noqa: E402
 from html_fact_inject import inject_html_dir  # noqa: E402
 from judgment_store import recall_judgments  # noqa: E402
@@ -151,6 +155,7 @@ def cmd_prepare(
     base_pptx: str | Path | None = None,
     style: str | Path | None = None,
     pages: str | None = None,
+    library: str | Path | None = None,
 ) -> dict[str, Any]:
     pdir = Path(project_dir)
     pdir.mkdir(parents=True, exist_ok=True)
@@ -202,7 +207,9 @@ def cmd_prepare(
     # Recall genre-filtered bundled exemplars as fallback behind user's self-built HTML templates
     exemplar_htmls = _select_exemplar_htmls(canon_genre)
 
+    layouts = personal_library.recall(canon_genre, library)
     prep = {
+        "personal_layouts": layouts,
         "genre": canon_genre,
         "style_profile": {k: style_doc[k] for k in ("id", "name", "version")} if style_doc else None,
         "rhythm_rule": style_doc["rhythm"]["value"] if style_doc else None,
@@ -228,7 +235,7 @@ def cmd_prepare(
         "fact_injection_rule": "Use <span data-fact='F12' data-fact-mode='split'></span> in HTML and {\"fact\":\"F12\"} inside chart JSON scripts; never hardcode statistics.",
         "self_built_templates": self_built_templates,
         "judgments_path": str(Path(judgments_path).resolve()) if judgments_path else None,
-        "template_reuse_rule": 'For a reused template, copy its reuse_meta_tag into the slide head. Omit it for original layouts. Include <meta name="ppt-intent" content="…"/> for every slide. For planned decks also copy the approved page_id into <meta name="ppt-page-id" content="p03"/>.',
+        "template_reuse_rule": 'Use fill with new slots and facts for personal_layouts. Only self_built_templates use reuse_meta_tag. Omit it for original layouts. Include <meta name="ppt-intent" content="…"/> for every slide. For planned decks also copy the approved page_id into <meta name="ppt-page-id" content="p03"/>.',
         "exemplar_htmls": exemplar_htmls,
         "approved_rules": approved_rules,
         "avoid_rules": avoid_rules,
@@ -242,6 +249,7 @@ def cmd_prepare(
         "passed",
         metrics={
             "action": "prepare",
+            "personal_layouts": len(layouts),
             "genre": canon_genre,
             "theme": theme["id"],
             "tokens_css": str(tokens_css_path),
@@ -567,6 +575,7 @@ def cmd_build(
 
     if eff_engine == "html":
         # Primary visual-first LLM HTML+SVG engine: inject data-fact & verified assets -> visual_critic -> ppt_gate
+        fills = personal_library.check_fills(pdir, html_dir, slot_asset_map, facts_path)
         tokens_p = pdir / "tokens.css"
         if not tokens_p.is_file():
             thm, safe = derive_theme_and_safe_area(theme_id, base_pptx=base_pptx)
@@ -666,6 +675,9 @@ def cmd_build(
             m_int = _INTENT_META_RE.search(raw_h)
             tid = sl_p.get("template_id") or (m_tpl.group(1).strip() if m_tpl else None)
             lineage = "declared" if tid else None
+            filled = fills.get(hf.name)
+            if filled and filled["layout_id"] == tid:
+                lineage = "filled"
             if not tid and fingerprints:
                 fp = structure_fingerprint(raw_h)
                 score, candidate = max((structure_similarity(fp, other), key) for key, other in fingerprints.items())
@@ -917,11 +929,13 @@ def cmd_mark_final(
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
+    personal_library.register(sub)
 
     p_p = sub.add_parser("prepare", help="Step 1: Load budgets, theme/safe-area, rulings, exemplars, facts")
     p_p.add_argument("--project", required=True)
     p_p.add_argument("--genre", required=True)
     p_p.add_argument("--db")
+    p_p.add_argument("--library", help="Optional personal layouts.sqlite")
     p_p.add_argument("--judgments")
     p_p.add_argument("--facts")
     p_p.add_argument("--theme", default="executive_light")
@@ -986,8 +1000,10 @@ def main() -> None:
 
     args = ap.parse_args()
     try:
-        if args.cmd == "prepare":
-            report = cmd_prepare(args.project, args.genre, args.db, args.judgments, args.facts, args.theme, args.base_pptx, args.style, args.pages)
+        if getattr(args, "personal", False):
+            report = personal_library.dispatch(args)
+        elif args.cmd == "prepare":
+            report = cmd_prepare(args.project, args.genre, args.db, args.judgments, args.facts, args.theme, args.base_pptx, args.style, args.pages, args.library)
         elif args.cmd == "plan":
             report = outline_plan.run(args.project, args.outline, args.facts, args.pages, args.allow_gaps)
         elif args.cmd == "plan-sync":
@@ -1019,7 +1035,10 @@ def main() -> None:
                 slot_map_path=args.slot_map, save_templates=args.save_templates, accepted_as_is=args.accepted_as_is, judgments_path=args.judgments,
             )
     except Exception as exc:
-        report = make_report("hermes_ppt", "error", problems=[str(exc)])
+        problem = str(exc)
+        if getattr(args, "personal", False) and isinstance(exc, (OSError, zipfile.BadZipFile)):
+            problem = "personal_file_unavailable_or_invalid"
+        report = make_report("hermes_ppt", "error", problems=[problem])
         print(json.dumps(report, ensure_ascii=False, indent=2))
         raise SystemExit(EXIT_ERROR)
 

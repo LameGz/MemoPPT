@@ -40,6 +40,32 @@ def _render_via_powerpoint_com(
     height: int = 1080,
     embed_fonts_out: Path | None = None,
 ) -> list[str]:
+    """Scope all PowerPoint proxies to one process, including their teardown."""
+    if sys.platform != "win32":
+        raise RuntimeError("PowerPoint COM requires Windows")
+    cmd = [sys.executable, str(Path(__file__).resolve()), "--com-worker", str(pptx_path.resolve()),
+           "-o", str(out_dir.resolve()), "--width", str(width), "--height", str(height)]
+    if embed_fonts_out is not None:
+        cmd.extend(["--embed-fonts", str(embed_fonts_out.resolve())])
+    result = subprocess.run(cmd, capture_output=True, timeout=300,
+                            creationflags=subprocess.CREATE_NO_WINDOW)
+    if result.returncode:
+        raise RuntimeError(f"COM worker exited {result.returncode}: " +
+                           result.stderr.decode(errors="replace")[-500:])
+    count = int(result.stdout.strip())
+    paths = [out_dir / f"rnd_{i:02d}.png" for i in range(1, count+1)]
+    if not paths or any(not p.is_file() or not p.stat().st_size for p in paths):
+        raise RuntimeError("incomplete PowerPoint export")
+    return [str(p) for p in paths]
+
+
+def _export_powerpoint(
+    pptx_path: Path,
+    out_dir: Path,
+    width: int = 1920,
+    height: int = 1080,
+    embed_fonts_out: Path | None = None,
+) -> list[str]:
     import pythoncom
     import win32com.client
 
@@ -61,16 +87,23 @@ def _render_via_powerpoint_com(
             slide.Export(str(target.resolve()), "PNG", width, height)
             exported.append(str(target))
     finally:
+        # Release slide and presentation proxies before closing the COM apartment.
+        # Dangling proxies can trigger RPC_E_DISCONNECTED on repeated exports.
+        slide = None
         if pres is not None:
             try:
                 pres.Close()
             except Exception:
                 pass
+            pres = None
         if app is not None:
             try:
-                app.Quit()
+                # PowerPoint can share its application with a user's open deck.
+                if app.Presentations.Count == 0:
+                    app.Quit()
             except Exception:
                 pass
+            app = None
         pythoncom.CoUninitialize()
     return exported
 
@@ -195,7 +228,14 @@ def main() -> None:
     ap.add_argument("--embed-fonts", help="Optional path to save a copy with embedded TrueType fonts (COM only)")
     ap.add_argument("--allow-skip", action="store_true", help="Exit 0 with status=skipped if no renderer is installed")
     ap.add_argument("--report", help="Optional JSON report path")
+    ap.add_argument("--com-worker", action="store_true", help=argparse.SUPPRESS)
     args = ap.parse_args()
+
+    if args.com_worker:
+        files = _export_powerpoint(Path(args.pptx), Path(args.out_dir), args.width, args.height,
+                                   Path(args.embed_fonts) if args.embed_fonts else None)
+        print(len(files))
+        return
 
     try:
         report = render_pptx(

@@ -1,0 +1,135 @@
+"""Write one structural outcome per verified delivery page, without archiving slides."""
+from __future__ import annotations
+
+from collections import Counter
+from contextlib import closing
+import hashlib
+from io import BytesIO
+import json
+from pathlib import Path
+import sqlite3
+from zipfile import BadZipFile, ZipFile
+
+if __package__:
+    from ._ooxml import P, safe_read_xml
+    from .element_diff import compare_slides
+    from .element_inventory import inventory_pptx
+else:
+    from _ooxml import P, safe_read_xml
+    from element_diff import compare_slides
+    from element_inventory import inventory_pptx
+
+
+def _read(path):
+    try:
+        return Path(path).read_bytes()
+    except OSError:
+        raise ValueError("feedback input unavailable") from None
+
+
+def _page_ids(data):
+    """Use presentation slide IDs, not slide numbers or ZIP part filenames."""
+    with ZipFile(BytesIO(data)) as archive:
+        root, error = safe_read_xml(archive, "ppt/presentation.xml")
+        if error or root is None:
+            raise ValueError("invalid presentation")
+        ids = [node.get("id") for node in root.findall(f".//{{{P}}}sldId")]
+    counts = Counter(ids)
+    return {index: sid for index, sid in enumerate(ids, 1)
+            if sid and sid.isdecimal() and counts[sid] == 1}
+
+
+def _trusted_pair(old, new):
+    # Different decks can share slide IDs. Also require identifiable shapes in
+    # common. Do not infer deletion or rejection from partial/ambiguous matches.
+    def anchors(slide):
+        if any(w["code"] in {"duplicate_id", "incomplete_transform"} for w in slide["warnings"]):
+            return {}
+        return {(n["source_id"], n["name"], n["kind"]): n for n in slide["nodes"]
+                if n.get("source_id") and n.get("name") and n.get("box")}
+    a, b = anchors(old), anchors(new)
+    if not a or not b or old.get("hidden") != new.get("hidden"):
+        return False
+    common = a.keys() & b.keys()
+    if len(common) < min(2, len(a), len(b)) or 2 * len(common) < max(len(a), len(b)):
+        return False
+    # Newly generated factory names and IDs often repeat across unrelated files.
+    # Verify at least one surviving position or nonempty piece of content locally.
+    return any(a[k]["box"] == b[k]["box"] or
+               (a[k]["text"] and a[k]["text"] == b[k]["text"]) for k in common)
+
+
+def _outcomes(original, edited, eligible, identical):
+    originals = _page_ids(original)
+    finals = {sid: i for i, sid in _page_ids(edited).items()}
+    pairs = {i: finals[originals[i]] for i in eligible if originals.get(i) in finals}
+    if not pairs:
+        return
+    before = inventory_pptx(BytesIO(original), list(pairs))
+    after = before if identical else inventory_pptx(BytesIO(edited), list(pairs.values()))
+    targets = {slide["page"]: slide for slide in after["slides"]}
+    for slide in before["slides"]:
+        page = slide["page"]
+        final = targets[pairs[page]]
+        if not identical and not _trusted_pair(slide, final):
+            continue
+        changed = before["canvas"]["height"] != after["canvas"]["height"]
+        if not identical:
+            changed = changed or compare_slides(slide, final)["layout_changed"]
+        yield page, "replaced" if changed else "adopted"
+
+
+def record_feedback(db: Path, generated, final, slot_map, sha256: str, confirmed: bool,
+                    accepted_as_is: bool = False) -> dict:
+    """Bind both file digests before any database operation. No image/text archival."""
+    if confirmed is not True:
+        raise ValueError("confirmation required")
+    slots = slot_map if isinstance(slot_map, dict) else json.loads(_read(slot_map))
+    if not isinstance(slots, dict) or not isinstance(slots.get("slides"), list):
+        raise ValueError("invalid slot map")
+    original = _read(generated)
+    delivery = hashlib.sha256(original).hexdigest()
+    if slots.get("output_sha256") != delivery:
+        raise ValueError("slot map does not match generated PPTX")
+    edited = _read(final)
+    digest = hashlib.sha256(edited).hexdigest()
+    if not isinstance(sha256, str) or sha256.lower() != digest:
+        raise ValueError("final SHA-256 mismatch")
+    identical = digest == delivery
+    if identical and accepted_as_is is not True:
+        raise ValueError("identical final requires explicit acceptance")
+    if not Path(db).is_file():
+        raise ValueError("personal library unavailable")
+
+    rows = slots["slides"]
+    if not all(isinstance(row, dict) and type(row.get("page_num")) is int for row in rows):
+        raise ValueError("invalid page in slot map")
+    counts = Counter(row["page_num"] for row in rows)
+    metrics = dict(recorded=0, adopted=0, replaced=0, duplicates=0, skipped=len(rows))
+    with closing(sqlite3.connect(db)) as conn:
+        active = {row[0] for row in conn.execute("SELECT layout_id FROM personal_layouts WHERE active=1")}
+        eligible = {row["page_num"]: row["template_id"] for row in rows
+                    if counts[row["page_num"]] == 1 and row.get("lineage") == "filled"
+                    and isinstance(row.get("template_id"), str) and row["template_id"] in active}
+        if not eligible:
+            return metrics
+        # Parse the exact verified bytes, and only the selected delivery pages.
+        try:
+            outcomes = list(_outcomes(original, edited, eligible, identical))
+        except (ValueError, BadZipFile, KeyError, OSError):
+            raise ValueError("invalid feedback presentation") from None
+        with conn:
+            for page, outcome in outcomes:
+                added = conn.execute(
+                    "INSERT INTO personal_outcomes(delivery,page,layout_id,outcome) "
+                    "SELECT ?,?,layout_id,? FROM personal_layouts WHERE layout_id=? AND active=1 "
+                    "ON CONFLICT(delivery,page) DO NOTHING",
+                    (delivery, page, outcome, eligible[page]),
+                ).rowcount
+                metrics["skipped"] -= 1
+                if added:
+                    metrics["recorded"] += 1
+                    metrics[outcome] += 1
+                else:
+                    metrics["duplicates"] += 1
+    return metrics

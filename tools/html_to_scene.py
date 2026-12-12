@@ -752,6 +752,11 @@ _EXTRACT_JS = r"""
       const name = el.getAttribute('data-ppt-name') || `diagram-${autoId}`;
       const diagDomId = `d${autoId}`;
       el.setAttribute('data-ppt-diag-id', diagDomId);
+      // A diagram wrapper can own several independent SVGs. Keep each complete
+      // subtree in DOM order without duplicating <svg> nested inside another SVG.
+      const svgRoots = tag === 'svg' ? [el] :
+        Array.from(el.querySelectorAll('svg')).filter(svg => !svg.ownerSVGElement);
+      const svgMarkups = svgRoots.map(svg => svg.outerHTML);
       const diagramTexts = [];
       if (tag === 'svg') {
         el.querySelectorAll('text').forEach(tNode => {
@@ -776,7 +781,8 @@ _EXTRACT_JS = r"""
         role: 'diagram',
         diag_dom_id: diagDomId,
         bbox: rectObj(r),
-        svg_markup: tag === 'svg' ? el.outerHTML : null,
+        svg_markup: svgMarkups[0] || null,
+        svg_markups: svgMarkups,
         diagram_texts: diagramTexts,
       });
       tagForBakeHide(el, 'all');
