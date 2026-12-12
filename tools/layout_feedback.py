@@ -59,7 +59,7 @@ def _trusted_pair(old, new):
                (a[k]["text"] and a[k]["text"] == b[k]["text"]) for k in common)
 
 
-def _outcomes(original, edited, eligible, identical):
+def _paired_slides(original, edited, eligible, identical):
     originals = _page_ids(original)
     finals = {sid: i for i, sid in _page_ids(edited).items()}
     pairs = {i: finals[originals[i]] for i in eligible if originals.get(i) in finals}
@@ -71,12 +71,8 @@ def _outcomes(original, edited, eligible, identical):
     for slide in before["slides"]:
         page = slide["page"]
         final = targets[pairs[page]]
-        if not identical and not _trusted_pair(slide, final):
-            continue
         changed = before["canvas"]["height"] != after["canvas"]["height"]
-        if not identical:
-            changed = changed or compare_slides(slide, final)["layout_changed"]
-        yield page, "replaced" if changed else "adopted"
+        yield page, slide, final, changed
 
 
 def record_feedback(db: Path, generated, final, slot_map, sha256: str, confirmed: bool,
@@ -105,20 +101,36 @@ def record_feedback(db: Path, generated, final, slot_map, sha256: str, confirmed
     if not all(isinstance(row, dict) and type(row.get("page_num")) is int for row in rows):
         raise ValueError("invalid page in slot map")
     counts = Counter(row["page_num"] for row in rows)
-    metrics = dict(recorded=0, adopted=0, replaced=0, duplicates=0, skipped=len(rows))
+    metrics = dict(recorded=0, adopted=0, adjusted=0, replaced=0, duplicates=0, skipped=len(rows), modules=[])
     with closing(sqlite3.connect(db)) as conn:
-        active = {row[0] for row in conn.execute("SELECT layout_id FROM personal_layouts WHERE active=1")}
+        import pattern_feedback
+        active = set()
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='personal_layouts'").fetchone():
+            active = {row[0] for row in conn.execute("SELECT layout_id FROM personal_layouts WHERE active=1")}
         eligible = {row["page_num"]: row["template_id"] for row in rows
                     if counts[row["page_num"]] == 1 and row.get("lineage") == "filled"
                     and isinstance(row.get("template_id"), str) and row["template_id"] in active}
-        if not eligible:
+        composed = {row["page_num"]:row for row in rows
+                    if counts[row["page_num"]] == 1 and row.get("lineage")=="composed"}
+        patterns = pattern_feedback.active_patterns(conn) if composed else {}
+        if not eligible and not (patterns and composed):
             return metrics
         # Parse the exact verified bytes, and only the selected delivery pages.
+        outcomes, modules = [], []
         try:
-            outcomes = list(_outcomes(original, edited, eligible, identical))
+            for page, slide, end, changed in _paired_slides(original, edited, eligible.keys() | composed.keys(), identical):
+                if page in composed:
+                    decisions = pattern_feedback.evaluate(composed[page],slide,end,changed,patterns)
+                    if decisions:
+                        modules.extend(decisions)
+                        metrics["skipped"] -= 1
+                elif identical or _trusted_pair(slide,end):
+                    changed = changed or (not identical and compare_slides(slide,end)["layout_changed"])
+                    outcomes.append((page, "replaced" if changed else "adopted"))
         except (ValueError, BadZipFile, KeyError, OSError):
             raise ValueError("invalid feedback presentation") from None
         with conn:
+            pattern_feedback.record(conn,delivery,modules,metrics)
             for page, outcome in outcomes:
                 added = conn.execute(
                     "INSERT INTO personal_outcomes(delivery,page,layout_id,outcome) "

@@ -689,6 +689,14 @@ def cmd_build(
             for t in candidates if Path(t["html_path"]).is_file()
         }
         scene = outline_plan.read(gate_dir / "scene.json")
+        native = {}
+        if any(receipt.get("modules") for receipt in fills.values()):
+            from element_inventory import inventory_pptx
+            from pattern_feedback import verified_parts
+            pages = [i for i,s in enumerate(scene["slides"],1)
+                     if fills.get(Path(s["source_html"]).name,{}).get("modules")]
+            if pages:
+                native = {s["page"]:s for s in inventory_pptx(output_pptx,pages)["slides"]}
         for i, page in enumerate(scene["slides"], 1):
             hf = render_dir / "source" / page["source_html"]
             sl_p = payload_slides[i - 1] if i - 1 < len(payload_slides) else {}
@@ -698,8 +706,19 @@ def cmd_build(
             tid = sl_p.get("template_id") or (m_tpl.group(1).strip() if m_tpl else None)
             lineage = "declared" if tid else None
             filled = fills.get(hf.name)
+            parts = []
             if filled and filled["layout_id"] == tid:
-                lineage = "filled"
+                if filled.get("modules"):
+                    row = dict(page_num=i,template_id=tid,modules=filled["modules"])
+                    page_id = (locked_pages[i-1] if locked_pages else sl_p).get("page_id") or hf.stem
+                    if i in native and filled["page_id"] == page_id:
+                        parts = verified_parts(row, native[i])
+                    if parts:
+                        lineage = "composed"
+                    else:
+                        extra_warnings.append({"code":"unverified_composition","page":i})
+                else:
+                    lineage = "filled"
             if not tid and fingerprints:
                 fp = structure_fingerprint(raw_h)
                 score, candidate = max((structure_similarity(fp, other), key) for key, other in fingerprints.items())
@@ -716,6 +735,7 @@ def cmd_build(
                 "rendered_html": str(rend_h.resolve()) if rend_h.is_file() else None,
                 "template_id": tid,
                 "lineage": lineage,
+                **({"modules": parts} if parts else {}),
                 "ref_png": str(ref_png.resolve()) if ref_png.is_file() else None,
             })
         if candidates and not any(sl["template_id"] for sl in slides_meta):
