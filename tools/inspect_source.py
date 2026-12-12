@@ -14,10 +14,12 @@ from zipfile import BadZipFile, ZipFile
 from zlib import error as ZlibError
 
 if __package__:
+    from .design_patterns import discover
     from .element_inventory import inventory_pptx
     from .layout_relations import infer_relations
     from .svg_inventory import inspect_html_svgs, inspect_svg
 else:
+    from design_patterns import discover
     from element_inventory import inventory_pptx
     from layout_relations import infer_relations
     from svg_inventory import inspect_html_svgs, inspect_svg
@@ -43,6 +45,7 @@ def inspect_deck(data: bytes, pages=None) -> dict:
         with ZipFile(BytesIO(data)) as archive:
             for slide in inventory["slides"]:
                 slide["relations"] = infer_relations(slide, inventory["canvas"])
+                slide["designs"] = discover(slide, inventory["canvas"])
                 slide["svgs"] = []
                 for node in [*slide["nodes"], *slide["background_chain"]]:
                     part = node.get("svg_part")
