@@ -100,6 +100,9 @@ def record_feedback(db: Path, generated, final, slot_map, sha256: str, confirmed
     rows = slots["slides"]
     if not all(isinstance(row, dict) and type(row.get("page_num")) is int for row in rows):
         raise ValueError("invalid page in slot map")
+    from pattern_store import check_profile
+    for profile in {r.get("profile") for r in rows if r.get("lineage") in ("filled","composed")}:
+        check_profile(db,profile)
     counts = Counter(row["page_num"] for row in rows)
     metrics = dict(delivery=delivery, recorded=0, adopted=0, adjusted=0, replaced=0, duplicates=0,
                    skipped=len(rows), modules=[])

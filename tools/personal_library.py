@@ -160,6 +160,7 @@ def learn(path, source, genre, pages, sha256, confirmed, scope="layouts", patter
         path.parent.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(path)) as con, con:
             _initialize(con)
+            pattern_store.ensure_identity(con)
             if tested:
                 pattern_store.persist(con, tested, sha256, genre, "pptx")
             for result, raw in ready:
@@ -181,6 +182,7 @@ def learn(path, source, genre, pages, sha256, confirmed, scope="layouts", patter
 def fill(project, bindings, path, facts_path=None, force=False):
     pdir = Path(project)
     prep, request = _read(pdir / "prepare.json"), _read(bindings)
+    pattern_store.check_profile(path,prep.get("personal_profile"))
     pid = request["page_id"]
     if not isinstance(pid, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", pid):
         raise ValueError("invalid_page_id")
@@ -215,6 +217,7 @@ def fill(project, bindings, path, facts_path=None, force=False):
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_bytes(doc.encode())
             receipt = {"layout_id": key, "page_id": pid, "html_sha256": _digest(doc.encode()),
+                       "profile": prep.get("personal_profile"),
                        "project_theme": bool(prep.get("mix_genres")), "contrast_fixes": fixes,
                        "needs_image": "image" in fields,
                        "facts_sha256": _digest(fact_bytes) if fact_bytes is not None else None}
@@ -310,7 +313,7 @@ def dispatch(args):
     else:
         path = library_path(args.library)
         if args.cmd == "status":
-            metrics = {"profile": _digest(str(path).encode())[:12] if path else None,
+            metrics = {"profile": pattern_store.identity(path),
                        "layouts": len(_candidates(path)), "patterns": len(pattern_store.read_patterns(path)),
                        "chromium": browser_ready(),
                        "photos": "opt_in", "knowledge": "opt_in", "learning": "confirm_each"}

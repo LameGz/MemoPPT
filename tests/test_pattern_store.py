@@ -108,3 +108,26 @@ def test_old_profile_is_read_only_until_learning(commands,tmp_path):
     before=sha(file)
     assert commands("patterns","--library",file)["patterns"]==[]
     assert sha(file)==before
+
+
+def test_same_pattern_in_two_accounts_does_not_mix_projects_or_feedback(commands,tmp_path,monkeypatch):
+    commands("learn",ARCH,"--pages","2","--scope","modules","--genre","bp",
+             "--sha256",sha(ARCH),"--confirmed")
+    project=tmp_path/"project"
+    commands("prepare","--project",project,"--genre","bp")
+    binding=tmp_path/"section.json"
+    binding.write_text(json.dumps(dict(title="Action",page_id="p01",intent="summary",
+                                       modules=[dict(kind="takeaway",text="Check again.")])))
+    args=["compose","--project",project,"--bindings",binding]
+    commands(*args)
+    original=commands("preview","--project",project)
+    pack=tmp_path/"patterns.json"
+    commands("patterns","--export",pack)
+    monkeypatch.setenv("MEMOPPT_HOME",str(tmp_path/"user-b"))
+    commands("import-patterns",pack,"--genre","bp","--sha256",sha(pack),"--confirmed")
+    assert "profile" in str(commands(*args,"--force-overwrite",code=2))
+    result=commands("feedback","--generated",original["html"],"--final",original["html"],
+                    "--sha256",original["sha256"],"--slot-map",original["slot_map"],
+                    "--accepted-as-is","--confirmed",code=2)
+    assert "profile" in str(result)
+    assert not any(p["adopted"] for p in commands("patterns")["patterns"])

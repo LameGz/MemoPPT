@@ -214,6 +214,7 @@ def cmd_prepare(
     layouts = personal_library.recall(wanted_genre, library)
     patterns = pattern_store.read_patterns(personal_library.library_path(library), wanted_genre)
     prep = {
+        "personal_profile": pattern_store.identity(personal_library.library_path(library)),
         "personal_layouts": layouts,
         "mix_genres": mix_genres,
         "personal_patterns": patterns,
@@ -735,6 +736,7 @@ def cmd_build(
                 "rendered_html": str(rend_h.resolve()) if rend_h.is_file() else None,
                 "template_id": tid,
                 "lineage": lineage,
+                **({"profile":filled.get("profile")} if lineage in ("filled","composed") else {}),
                 **({"modules": parts} if parts else {}),
                 "ref_png": str(ref_png.resolve()) if ref_png.is_file() else None,
             })

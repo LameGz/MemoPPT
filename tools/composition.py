@@ -12,7 +12,7 @@ from _ooxml import write_json
 from _taxonomy import normalize_intent
 from html_fact_inject import _normalize_facts
 from pattern_render import assemble
-from pattern_store import read_patterns
+from pattern_store import read_patterns, check_profile
 from template_fill import fit_contents, measurement_page
 
 _FIELDS = {
@@ -86,6 +86,7 @@ def _candidates(prep, modules, path):
 def compose(project, bindings, path, facts_path=None, force=False):
     pdir=Path(project)
     prep,request=_read(pdir/"prepare.json"),_read(bindings)
+    check_profile(path,prep.get("personal_profile"))
     _check(request)
     pid=request["page_id"]
     output=pdir/"html"/f"{pid}.html"
@@ -115,6 +116,7 @@ def compose(project, bindings, path, facts_path=None, force=False):
                     image=dict(page_id=pid,role="figure",aspect=pattern["rules"]["aspect"],box_px=box,
                                entity_id=data.get("entity_id"),asset_id=data.get("asset_id"))
             receipt=dict(layout_id=key,page_id=pid,modules=parts,html_sha256=sha256(doc.encode()).hexdigest(),
+                         profile=prep.get("personal_profile"),
                          needs_image=image is not None,image_request=image,
                          facts_sha256=sha256(raw).hexdigest() if raw is not None else None)
             output.parent.mkdir(parents=True,exist_ok=True)

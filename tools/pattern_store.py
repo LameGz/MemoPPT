@@ -16,8 +16,34 @@ from template_fill import measurement_page
 SCHEMA = "memoppt.patterns/1"
 
 
+def ensure_identity(conn):
+    """A database copy retains its identity. Importing a pattern pack does not."""
+    conn.execute("CREATE TABLE IF NOT EXISTS library_identity(id INTEGER PRIMARY KEY, token TEXT NOT NULL)")
+    conn.execute("INSERT OR IGNORE INTO library_identity VALUES(1,lower(hex(randomblob(16))))")
+
+
+def identity(path):
+    if not path:
+        return None
+    path=Path(path).resolve()
+    if path.is_file():
+        with closing(sqlite3.connect(path.as_uri()+"?mode=ro",uri=True)) as conn:
+            if conn.execute("SELECT 1 FROM sqlite_master WHERE name='library_identity'").fetchone():
+                row=conn.execute("SELECT token FROM library_identity WHERE id=1").fetchone()
+                if row:
+                    return row[0]
+    # Legacy 4.1 databases must remain read-only until an authorized addition.
+    return "path_"+sha256(str(path).encode()).hexdigest()[:20]
+
+
+def check_profile(path,expected):
+    if expected is not None and expected!=identity(path):
+        raise ValueError("personal_profile_changed")
+
+
 def initialize(con):
     # Deliberately additive for 4.1 libraries. Avoid executescript's implicit commit.
+    ensure_identity(con)
     for sql in (
         """CREATE TABLE IF NOT EXISTS design_patterns(
            id TEXT PRIMARY KEY, spec TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1)""",

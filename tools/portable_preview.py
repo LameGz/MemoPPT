@@ -89,6 +89,7 @@ def preview(project,facts,payload_path,output,force=False):
             doc=(Path(stats["html_dir"])/name).read_text(encoding="utf8")
             receipt=fills[name]
             rows.append(dict(page_num=index,page_id=receipt["page_id"],template_id=receipt["layout_id"],
+                             profile=receipt.get("profile"),
                              lineage="composed" if receipt.get("modules") else "filled",
                              modules=receipt.get("modules",[])))
             frames.append(f'<section><iframe sandbox title="第 {index} 页" srcdoc="{html.escape(doc,quote=True)}"></iframe></section>')
