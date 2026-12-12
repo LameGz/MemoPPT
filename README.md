@@ -4,9 +4,9 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0F766E?style=flat-square" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/version-4.0.0-0F172A?style=flat-square" alt="Version 4.0.0">
+  <img src="https://img.shields.io/badge/version-4.0.1-0F172A?style=flat-square" alt="Version 4.0.1">
   <img src="https://img.shields.io/badge/Python-3.10%2B-2563EB?style=flat-square" alt="Python 3.10+">
-  <a href="tests/test_v40_plan_stage.py"><img src="https://img.shields.io/badge/tests-91%20passed-0F766E?style=flat-square" alt="91 tests passed"></a>
+  <a href="tests/test_v401_stability.py"><img src="https://img.shields.io/badge/tests-105%20cases-0F766E?style=flat-square" alt="105 test cases"></a>
 </p>
 
 <p align="center">
@@ -40,7 +40,7 @@
 - **它不取代专业设计师。** 它解决的是日常汇报、商业计划书、项目复盘从零到“逻辑扎实、能直接交稿、打开就能改”的问题。
 - **它吃模型。** 主路径让模型直接写高密度 HTML+SVG 页面，指令遵循差的模型容易跑偏；模型较弱或只要快速草稿时，可以切自带的保底模式（`--engine adaptive`）。
 - **不内置重型知识库。** 业务文档和研报继续留在你现有的知识库（例如 **WeKnora** 或 Hermes 自己的文档库）。缺论据时工具会给出逐页检索清单，核对后落成一份 `facts.json` 传进来即可。
-- **验收诚实不掺水。** 仓库共 **91 项自动化测试**在本地全部可跑通；要对 `.pptx` 做桌面版 PowerPoint 逐页真机渲染和像素级比对，需要 Windows 上装有桌面版 PowerPoint。未装桌面版而跳过渲染时，工具会明确返回退出码 `4`（未做视觉验证），绝不拿 HTML 截图冒充 PPT 交差。
+- **验收结果区分环境。** 仓库包含 **105 项自动化测试**。正式验收需要 Windows、桌面版 PowerPoint 和 `pywin32`。仅使用 LibreOffice 时，退出码为 `3`。明确允许跳过渲染且未找到渲染器时，退出码为 `4`，表示尚未验证视觉效果。
 
 ## 它是怎么工作的
 
@@ -60,6 +60,13 @@
    Hermes 查完外部知识库整理出 `facts.json`（每条事实给编号、数值和出处）。页面里只写占位编号，出稿时由脚本把数字填进去并逐字核对——源材料里没有的数字上不了页。
 5. **网页画图转原生 PPT，脚本替你兜底**
    不用整页压死图，也不堆满屏雷同的 AI 圆角框。文字卡片用 HTML 写（编译出来全是 PowerPoint 原生可编辑文字），流程箭线和拓扑连线用无字 SVG，表格和柱状图走原生 DrawingML。出包前脚本会顺序检查空框、压字、越界、表格碰撞、中文字体槽、逐字覆盖率和真机渲染相似度（SSIM），不达标直接打回。
+
+### 重新生成和复盘
+
+- 标准单运行 `plan` 后，先审阅策划稿，再用 `approve-plan` 确认。明确豁免审阅时使用 `--by waived`。快速单从新项目直接执行 `prepare → resolve → build`。
+- 用 `01_封面.html`、`02_现状.html` 这样的文件名确定顺序。每页数字按本页事实核对，图片编号须与来源文件内容一致。
+- `draft` 和 `build` 会保护手动修改过的文件。优先另存新文件。确实要替换原文件时，显式传入 `--force-overwrite`。构建检查失败时，上一份成品、页面映射和图片清单保留。
+- `mark-final` 输出可审阅的风格、判例和记忆建议。选图反馈在构建成功后入库，同一项目同一页重复提交相同候选和选择只计一次。
 
 ## 实测效果
 
@@ -130,7 +137,9 @@ workspace/
 
 ## 跑起来
 
-环境要求：**Python 3.10+** + **Playwright Chromium**（Windows 上装有桌面版 PowerPoint 时自动启用真机渲染比对）。
+用 Hermes 安装时，保留包含 `SKILL.md`、`tools`、`taxonomy.json` 和资源目录的完整源码包。单独使用 Python 命令行时，可安装 `memoppt-4.0.1-py3-none-any.whl`，然后用 `memoppt prepare --project work/demo --genre executive_report` 检查安装。制作幻灯片还需要 Playwright 及其 Chromium 浏览器。
+
+使用 Python 3.10+ 和 Playwright Chromium。需要真机渲染时，在 Windows 上安装桌面版 PowerPoint，并在运行 MemoPPT 的同一个 Python 环境执行 `python -m pip install pywin32`。
 
 <details open>
 <summary><strong>方式一：直接让你的 Hermes 帮你装（推荐）</strong></summary>
@@ -139,7 +148,7 @@ workspace/
 
 ```text
 请帮我安装并配置这个目录里的 MemoPPT 技能：
-1. 阅读 SKILL.md 和 docs/outline-and-draft.md，安装 requirements.txt 依赖和 playwright chromium；
+1. 阅读 SKILL.md 和 docs/outline-and-draft.md，安装 requirements.txt 依赖和 playwright chromium。Windows 上需要使用 PowerPoint 做真机验收时，同步安装 pywin32。
 2. 帮我初始化 lib/library.sqlite，并向我确认本地图片文件夹路径、历史好 PPT 路径（可选）和公司母版 .pptx（可选）；
 3. 以后做正式 PPT 时走标准单：先从我的知识库（或 WeKnora）核对整理 facts.json，写 outline.json 跑 plan 和 draft 出线框策划稿给我审阅；等我明确确认后跑 approve-plan，再依次 resolve -> build 出原生可编辑 PPTX；我改完定稿后再跑 mark-final --save-templates 把好版式和偏好存下来。急单我明确说跳过策划时再走快速单。
 ```
@@ -151,8 +160,10 @@ workspace/
 
 ```bash
 # 1. 安装依赖
-pip install -r requirements.txt
-playwright install chromium
+python -m pip install -r requirements.txt
+python -m playwright install chromium
+# 如需 Windows 桌面版 PowerPoint 验收，另执行下面一行
+# python -m pip install pywin32
 
 # 2. 入库你的本地实拍图和历史好 PPT（按需增量跑）
 python tools/library_db.py ingest-assets --db lib/library.sqlite --root photos/ --entities entities.json
@@ -189,7 +200,7 @@ python tools/hermes_ppt.py mark-final \
   --slot-map work/q3/slot_map.json --entities entities.json --save-templates
 ```
 
-想先跑一遍仓库自带的演练和全部 **91 项**回归测试：
+可以单独运行回归测试。以下双阶段演练需要 Windows 桌面版 PowerPoint 和 `pywin32`。
 
 ```bash
 # 运行 v4.0 双阶段演练（默认只出策划稿；加 --by waived 对随附虚构数据跑完策划稿+成品）

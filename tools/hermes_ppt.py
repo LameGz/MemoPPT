@@ -19,6 +19,7 @@ import json
 import re
 import shutil
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -182,7 +183,9 @@ def cmd_prepare(
         template["reuse_meta_tag"] = f'<meta name="ppt-template-id" content="{template["tpl_id"]}"/>'
 
     facts_summary: dict[str, Any] = {}
-    if facts_path and Path(facts_path).is_file():
+    if facts_path is not None:
+        if not Path(facts_path).is_file():
+            return make_report("hermes_ppt", "error", problems=[f"facts file not found: {facts_path}"])
         f_doc = json.loads(Path(facts_path).read_text(encoding="utf-8"))
         facts_summary = f_doc.get("facts") if isinstance(f_doc, dict) and "facts" in f_doc else f_doc
 
@@ -269,15 +272,19 @@ def cmd_approve(project, outline, facts, by, allow_gaps=False, events=None, page
     lock = dict(outline_path=str(Path(outline).resolve()), outline_sha256=hashlib.sha256(raw).hexdigest(),
                 pages=locked, approved_by=by, approved_at=datetime.now(timezone.utc).isoformat())
     write_json(pdir/"plan_lock.json", lock)
+    (pdir/"plan_pending.json").unlink(missing_ok=True)
     _append_event(Path(events or pdir/"events.jsonl"), "plan_approved", lock)
     return make_report("hermes_ppt","passed",metrics={"pages":len(locked),"approved_by":by})
 
 
-def cmd_draft(project, payload, output, facts=None, allow_render_skip=False):
-    import tempfile
+def cmd_draft(project, payload, output, facts=None, allow_render_skip=False, force_overwrite=False):
     pdir = Path(project)
     pdir.mkdir(parents=True, exist_ok=True)
-    work = Path(tempfile.mkdtemp(prefix="draft_", dir=pdir))
+    # Retain one edit lock per destination while isolating each pass's inputs.
+    key = hashlib.sha256(str(Path(output).resolve()).encode("utf-8")).hexdigest()[:16]
+    work = pdir / f"draft_{key}"
+    work.mkdir(exist_ok=True)
+    draft_render = Path(tempfile.mkdtemp(prefix="render_", dir=work))
     doc = outline_plan.read(payload)
     doc["theme"] = "wireframe"
     prepared = outline_plan.read(pdir/"prepare.json") if (pdir/"prepare.json").exists() else {}
@@ -295,7 +302,7 @@ def cmd_draft(project, payload, output, facts=None, allow_render_skip=False):
         slide["notes"] = json.dumps(dict(page_id=slide["page_id"],supports=refs,sources=sources,
                                         evidence_gap=slide.get("evidence_gap",[]),
                                         media={k:media[k] for k in ("subject","aspect","entity_id","required") if k in media}),ensure_ascii=False)
-    rendered = render_adaptive_deck(write_json(work/"payload.json",doc), work/"render",facts_path=facts,theme_id="wireframe")
+    rendered = render_adaptive_deck(write_json(work/"payload.json",doc), draft_render,facts_path=facts,theme_id="wireframe")
     if rendered["status"] != "passed":
         return rendered
     fl_path = Path(rendered["metrics"]["fact_lock"])
@@ -304,7 +311,7 @@ def cmd_draft(project, payload, output, facts=None, allow_render_skip=False):
         fl_doc["check_notes"] = False
         write_json(fl_path, fl_doc)
     gate = run_pipeline(rendered["metrics"]["html_dir"],work/"gate",output,track="b2",
-                        fact_lock_path=str(fl_path),allow_render_skip=allow_render_skip)
+                        fact_lock_path=str(fl_path),allow_render_skip=allow_render_skip,force_overwrite=force_overwrite)
     status = "draft" if gate["status"] in {"passed","passed_unverified","passed_smoke"} else gate["status"]
     return make_report("hermes_ppt",status,metrics=dict(gate["metrics"],work=str(work)),
                        problems=gate["problems"],warnings=gate["warnings"],gate=gate)
@@ -437,6 +444,9 @@ def cmd_build(
     pdir = Path(project_dir)
     pdir.mkdir(parents=True, exist_ok=True)
 
+    if facts_path is not None and not Path(facts_path).is_file():
+        return make_report("hermes_ppt", "error", problems=[f"facts file not found: {facts_path}"])
+
     # Determine active engine: 'html' (primary LLM HTML+SVG) vs 'adaptive' (fallback template FSM)
     eff_engine = engine
     if eff_engine == "auto":
@@ -452,9 +462,9 @@ def cmd_build(
     if lock_errors:
         return make_report("hermes_ppt","failed",problems=lock_errors,warnings=lock_warnings)
     render_dir = pdir/"render_work"
-    if locked_pages:
-        import tempfile
-        render_dir = Path(tempfile.mkdtemp(prefix="plan_render_", dir=pdir))
+    if locked_pages or render_dir.exists():
+        render_dir = Path(tempfile.mkdtemp(prefix="plan_render_" if locked_pages else "render_", dir=pdir))
+    render_dir.mkdir(exist_ok=True)
     selections = json.loads(Path(selections_path).read_text(encoding="utf-8")) if selections_path else {}
 
     # Apply selections and snapshot every verified image into project delivery_assets/ + immutable assets.json
@@ -465,6 +475,7 @@ def cmd_build(
     generated_asset_shas: list[str] = []
     build_problems: list[str] = []
     feedback_recorded = 0
+    pending_feedback = []
     fb_db = Path(db_path) if db_path and Path(db_path).is_file() else None
     fb_events = Path(events_path) if events_path else (fb_db.parent / "events.jsonl" if fb_db else None)
 
@@ -485,12 +496,12 @@ def cmd_build(
                 or _cjk_bigram_text(str(media.get("subject") or media.get("query") or ""))[:60]
                 or "*"
             )
+            candidates_key = [c.get("sha256") for c in media.get("candidates") or []]
             if pick == 0:
                 if fb_db is not None:
                     for c in (media.get("candidates") or []):
                         if c.get("sha256"):
-                            record_asset_feedback(fb_db, fb_events, c["sha256"], ctx_key, outcome="rejected")
-                            feedback_recorded += 1
+                            pending_feedback.append((pid, candidates_key, c["sha256"], ctx_key, "rejected"))
                 media.pop("resolved_path", None)
                 media.pop("candidates", None)
                 media.pop("_resolve_verified", None)
@@ -502,8 +513,7 @@ def cmd_build(
                     build_problems.append(f"{pid}: selection pick #{pick} not in resolved candidates {valid_picks}")
                     continue
                 if fb_db is not None and matched.get("sha256"):
-                    record_asset_feedback(fb_db, fb_events, matched["sha256"], ctx_key, outcome="picked")
-                    feedback_recorded += 1
+                    pending_feedback.append((pid, candidates_key, matched["sha256"], ctx_key, "picked"))
                 media["resolved_path"] = matched["abs_path"]
                 media["sha256"] = matched["sha256"]
                 media["asset_id"] = media.get("asset_id") or f"lib_{matched['sha256'][:10]}"
@@ -522,7 +532,7 @@ def cmd_build(
                 continue
             real_sha = hashlib.sha256(src_f.read_bytes()).hexdigest()
             expected_sha = media.get("sha256")
-            if expected_sha and expected_sha != real_sha:
+            if expected_sha != real_sha:
                 build_problems.append(f"{pid}: resolved image modified on disk since resolve (sha mismatch)")
                 continue
             dst_f = snap_dir / f"{real_sha[:12]}{src_f.suffix.lower()}"
@@ -549,7 +559,9 @@ def cmd_build(
     if build_problems:
         return make_report("hermes_ppt", "failed", problems=build_problems)
 
-    assets_manifest_path = write_json(pdir / "assets.json", {"assets": assets_entries}) if assets_entries else None
+    # The gate reads the candidate manifest. Keep the delivered manifest until success.
+    staged_assets = [dict(a, path="../" + a["path"]) for a in assets_entries]
+    assets_manifest_path = write_json(render_dir / "assets.json", {"assets": staged_assets})
     critic_rep: dict[str, Any] | None = None
     extra_warnings: list[Any] = lock_warnings
 
@@ -565,6 +577,7 @@ def cmd_build(
             facts_path=facts_path,
             resolved_assets=slot_asset_map,
             tokens_css_path=tokens_p,
+            keep_sources=True,
         )
         if st_render["status"] != "passed":
             return make_report("hermes_ppt", "failed", problems=st_render["problems"], html_fact_inject=st_render)
@@ -622,6 +635,15 @@ def cmd_build(
         allow_render_skip=allow_render_skip,
     )
 
+    if gate_rep["status"] not in {"passed", "passed_smoke", "passed_unverified"}:
+        return make_report(
+            "hermes_ppt", gate_rep["status"], problems=gate_rep["problems"],
+            warnings=extra_warnings + gate_rep.get("warnings", []), render=st_render,
+            visual_critic=critic_rep, gate=gate_rep, metrics={"feedback_recorded": 0, "visual_verified": False},
+        )
+    gate_dir = Path(gate_rep["metrics"]["work_dir"])
+    write_json(pdir / "assets.json", {"assets": assets_entries})
+
     # Emit slot_map.json so mark-final can track template retention, auto-save approved HTML templates,
     # demote boss-replaced photos, and prevent trust-laundering of generated-deck media!
     slides_meta: list[dict[str, Any]] = []
@@ -635,8 +657,9 @@ def cmd_build(
             t["tpl_id"]: structure_fingerprint(Path(t["html_path"]).read_text(encoding="utf-8"))
             for t in candidates if Path(t["html_path"]).is_file()
         }
-        src_html_files = sorted(Path(html_dir).glob("*.html"))
-        for i, hf in enumerate(src_html_files, 1):
+        scene = outline_plan.read(gate_dir / "scene.json")
+        for i, page in enumerate(scene["slides"], 1):
+            hf = render_dir / "source" / page["source_html"]
             sl_p = payload_slides[i - 1] if i - 1 < len(payload_slides) else {}
             raw_h = hf.read_text(encoding="utf-8", errors="ignore")
             m_tpl = _TPL_META_RE.search(raw_h)
@@ -649,7 +672,7 @@ def cmd_build(
                 if score >= 0.85:
                     tid, lineage = candidate, "inferred"
             sl_intent = sl_p.get("intent") or (m_int.group(1).strip() if m_int else "metrics")
-            ref_png = pdir / "gate_work" / "html_refs" / f"slide_{i:02d}.png"
+            ref_png = gate_dir / page["ref_image"]
             rend_h = Path(rendered_html_dir) / hf.name
             slides_meta.append({
                 "page_num": i,
@@ -685,10 +708,20 @@ def cmd_build(
         {
             "engine": eff_engine,
             "output_pptx": str(Path(output_pptx).resolve()),
+            "output_sha256": gate_rep["stages"]["export_manifest"]["metrics"]["pptx_sha256"],
             "generated_asset_shas": all_gen_shas,
             "slides": slides_meta,
         },
     )
+
+    for decision in pending_feedback:
+        _, _, sha, ctx_key, outcome = decision
+        key = json.dumps([str(pdir.resolve()), *decision], ensure_ascii=False)
+        result = record_asset_feedback(
+            fb_db, fb_events, sha, ctx_key, outcome=outcome,
+            decision_id=hashlib.sha256(key.encode("utf-8")).hexdigest(),
+        )
+        feedback_recorded += int(result["metrics"]["recorded"])
 
     return make_report(
         "hermes_ppt",
@@ -737,6 +770,8 @@ def cmd_mark_final(
     sm_candidate = Path(slot_map_path) if slot_map_path else (Path(generated_pptx).parent / "slot_map.json")
     if sm_candidate.is_file():
         smap = json.loads(sm_candidate.read_text(encoding="utf-8"))
+        if smap.get("output_sha256") and smap["output_sha256"] != gen_sha:
+            return make_report("hermes_ppt", "failed", problems=["slot_map does not match generated PPTX"])
 
     # Anti-trust-laundering: NEVER upgrade images that were already in our generated deck to trusted pptx_context!
     gen_media_shas: set[str] = set(smap.get("generated_asset_shas") or []) | _pptx_media_shas(generated_pptx)
@@ -761,8 +796,9 @@ def cmd_mark_final(
             pref = str(ch["from_sha"])
             full_matches = [s for s in gen_media_shas if s.startswith(pref)]
             for fsha in full_matches:
-                record_asset_feedback(db_path, events_path, fsha, "*", outcome="rejected")
-                boss_image_demotions += 1
+                res = record_asset_feedback(db_path, events_path, fsha, "*", outcome="rejected",
+                                            decision_id=f"swap:{gen_sha}:{fin_sha}:{fsha}")
+                boss_image_demotions += int(res["metrics"]["recorded"])
 
     # Update template retention outcomes & optionally admit boss-retained HTML slides into self-built template store
     retained_pages: list[int] = list(d_rep.get("retained_pages") or [])
@@ -908,6 +944,7 @@ def main() -> None:
     draft.add_argument("-o","--output", required=True)
     draft.add_argument("--facts")
     draft.add_argument("--allow-render-skip", action="store_true")
+    draft.add_argument("--force-overwrite", action="store_true")
     p_r = sub.add_parser("resolve", help="Step 2: Validate payload & batch-resolve media slots")
     p_r.add_argument("--project", required=True)
     p_r.add_argument("--payload", required=True)
@@ -959,7 +996,7 @@ def main() -> None:
         elif args.cmd == "approve-plan":
             report = cmd_approve(args.project,args.outline,args.facts,args.by,args.allow_gaps,args.events,args.pages)
         elif args.cmd == "draft":
-            report = cmd_draft(args.project,args.payload,args.output,args.facts,args.allow_render_skip)
+            report = cmd_draft(args.project,args.payload,args.output,args.facts,args.allow_render_skip,args.force_overwrite)
         elif args.cmd == "resolve":
             report = cmd_resolve(args.project, args.payload, args.db)
         elif args.cmd == "build":
@@ -988,7 +1025,10 @@ def main() -> None:
 
     summary = {k: report[k] for k in ("tool", "version", "status", "problems", "warnings", "metrics") if k in report}
     if args.cmd == "mark-final":
-        summary.update({key: report.get(key,[]) for key in ("next_actions","proposed_outline_rulings")})
+        for key in ("next_actions", "proposed_outline_rulings", "proposed_rulings",
+                    "proposed_style_updates", "memory_entry_suggestion"):
+            if key in report:
+                summary[key] = report[key]
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     st = report["status"]
     if st == "draft":

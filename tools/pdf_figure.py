@@ -45,7 +45,7 @@ _CAPTION_RE = re.compile(
 
 def _require_fitz() -> Any:
     try:
-        import fitz  # PyMuPDF
+        from _pdf_compat import fitz
         return fitz
     except ImportError as exc:
         raise RuntimeError("PyMuPDF (`pip install pymupdf`) is required for pdf_figure.py") from exc

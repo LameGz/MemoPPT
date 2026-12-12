@@ -12,8 +12,8 @@ def html_page(path):
     dom = html.fromstring(path.read_text(encoding="utf-8"))
     ids = dom.xpath('//meta[@name="ppt-page-id"]/@content')
     titles = dom.xpath('//*[@data-ppt-role="title"]') or dom.xpath('//h1')
-    refs = set(dom.xpath('//*[@data-fact]/@data-fact'))
-    for script in dom.xpath('//script[@type="application/json"]'):
+    refs = {v.strip() for v in dom.xpath('//*[@data-fact]/@data-fact')}
+    for script in dom.xpath('//*[@data-ppt="chart"]//script[@type="application/json"]'):
         try:
             spec = json.loads(script.text or "{}")
         except ValueError:
@@ -27,8 +27,33 @@ def html_page(path):
                 claim=titles[0].text_content() if len(titles)==1 else "", supports=refs)
 
 
+def adaptive_refs(slide):
+    """Collect references in render inputs, excluding planning metadata and notes."""
+    values = [slide.get(k) for k in ("claim", "subtitle", "verdict_metric")]
+    takeaway = slide.get("takeaway")
+    values.append(takeaway.get("text") if isinstance(takeaway, dict) else takeaway)
+    values.extend((slide.get("highlights") or [])[:3])
+    values.extend(a.get("body") for a in (slide.get("agenda") or [])[:3] if isinstance(a, dict))
+    for item in slide.get("items") or []:
+        if isinstance(item, dict):
+            values.extend(item.get(k) for k in ("head", "metric", "body", "delta", "bar_pct"))
+            values.extend(item.get("bullets") or [])
+    for item in (slide.get("kpi_strip") or [])[:4]:
+        values.extend(item.get(k) for k in ("metric", "delta"))
+    visual = slide.get("visual") or {}
+    for table in (slide.get("lower_table"), visual.get("table") or slide.get("table")):
+        for row in (table or {}).get("rows") or []:
+            values.extend(row)
+    chart = visual.get("chart") or slide.get("chart") or {}
+    for series in chart.get("series") or []:
+        values.extend(series.get("values") or [])
+    return {str(v["fact"]) for v in values if isinstance(v, dict) and "fact" in v}
+
+
 def check(project, payload, html_dir=None, strict=False, outline=None):
     path = Path(project)/"plan_lock.json"
+    if (Path(project)/"plan_pending.json").is_file() or (outline and not path.exists()):
+        return ["plan_approval_required"], [], []
     if not path.exists():
         return [], [{"code":"no_plan_lock"}], []
     errors, warnings = [], []
@@ -42,21 +67,32 @@ def check(project, payload, html_dir=None, strict=False, outline=None):
         expected = inventory(json.loads(data))
         if expected != pages:
             return ["plan_lock_stale: page inventory"], [], []
-        actual = [html_page(f) for f in sorted(Path(html_dir).glob("*.html"))] if html_dir else payload["slides"]
+        if html_dir:
+            src = Path(html_dir)
+            files = [src] if src.is_file() else sorted(src.glob("*.html"))
+            actual = [html_page(f) for f in files]
+        else:
+            actual = payload["slides"]
         if [s.get("page_id") for s in actual] != [p["page_id"] for p in pages]:
             errors.append("plan_page_order")
+        if html_dir and payload.get("slides") and [s.get("page_id") for s in payload["slides"]] != [p["page_id"] for p in pages]:
+            errors.append("plan_payload_page_order")
         for s,p in zip(actual, pages):
+            if not html_dir and s.get("intent") != p["intent"]:
+                errors.append(f"plan_intent_drift: {p['page_id']}")
             claim = normalize_claim(s.get("claim", "")) if html_dir else s.get("claim", "")
             approved = normalize_claim(p["claim"]) if html_dir else p["claim"]
             if claim != approved and (strict or not html_dir or len(claim)>compute_budget(p["intent"])["budget"]["claim_max_chars"]
                                       or similarity(claim, approved)<.75):
                 errors.append(f"plan_claim_drift: {p['page_id']}")
-            if html_dir:
-                refs = set(p["supports"])
-                for ref in sorted(refs-s["supports"]):
-                    errors.append(f"plan_fact_missing: {p['page_id']} {ref}")
-                for ref in sorted(s["supports"]-refs):
-                    warnings.append(dict(code="plan_fact_unplanned",page_id=p["page_id"],fact=ref))
+            if not html_dir and s.get("raw_html_file"):
+                errors.append(f"plan_unverifiable_html: {p['page_id']}")
+            refs = set(p["supports"])
+            used = s["supports"] if html_dir else adaptive_refs(s)
+            for ref in sorted(refs-used):
+                errors.append(f"plan_fact_missing: {p['page_id']} {ref}")
+            for ref in sorted(used-refs):
+                warnings.append(dict(code="plan_fact_unplanned",page_id=p["page_id"],fact=ref))
         return errors,warnings,pages
     except (ValueError, OSError, KeyError, TypeError, AttributeError) as exc:
         return [f"plan_lock_stale: {exc}"], [], []

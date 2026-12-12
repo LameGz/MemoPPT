@@ -79,7 +79,7 @@ def _render_via_libreoffice(pptx_path: Path, out_dir: Path, width: int = 1920) -
     soffice = shutil.which("soffice") or shutil.which("libreoffice")
     if not soffice:
         raise FileNotFoundError("soffice/libreoffice not found on PATH")
-    import fitz  # PyMuPDF
+    from _pdf_compat import fitz
 
     exported: list[str] = []
     with tempfile.TemporaryDirectory(prefix="ppt_lo_") as tmp:

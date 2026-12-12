@@ -87,6 +87,8 @@ def write_manifest(
     scene_path: str | Path | None = None,
     html_dir: str | Path | None = None,
     fonts_path: str | Path | None = None,
+    *,
+    published_pptx: str | Path | None = None,
 ) -> dict[str, Any]:
     mfile = Path(manifest_path)
     mdir = mfile.parent
@@ -100,7 +102,7 @@ def write_manifest(
         "schema_version": KIT_VERSION,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "path_mode": "relative_to_manifest",
-        "pptx_path": _portable_relpath(p_pptx, mdir),
+        "pptx_path": _portable_relpath(Path(published_pptx or p_pptx), mdir),
         "pptx": _pptx_state(p_pptx),
         "sources": {},
         "backgrounds": {},

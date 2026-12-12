@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import html
+from html.parser import HTMLParser
 import json
 import re
 import sys
@@ -38,20 +39,83 @@ from _ooxml import (  # noqa: E402
     write_json,
 )
 
-# Match <tag ... data-fact="F12" ...>optional inner text</tag>
-_DATA_FACT_TAG_RE = re.compile(
-    r'(<(?P<tag>[a-zA-Z0-9_-]+)(?P<attrs>[^>]*\bdata-fact=["\'](?P<fid>[^"\']+)["\'][^>]*)>)(?P<inner>.*?)(</(?P=tag)>)',
-    re.DOTALL,
-)
-_FACT_MODE_RE = re.compile(r'\bdata-fact-mode=["\']([^"\']+)["\']')
 _CHART_SCRIPT_RE = re.compile(
-    r'(<script\s+type=["\']application/json["\']\s*>)(.*?)(</script>)',
+    r'(<script\b[^>]*\stype\s*=\s*["\']application/json["\'][^>]*>)(.*?)(</script\s*>)',
     re.DOTALL | re.IGNORECASE,
 )
-_IMG_SLOT_RE = re.compile(
-    r'<img\b(?P<attrs>[^>]*\bdata-asset-slot=["\'](?P<slot>[^"\']+)["\'][^>]*)/?>',
-    re.IGNORECASE,
-)
+
+
+class _SlotParser(HTMLParser):
+    """Edit only slot spans. Re-serializing the whole HTML can damage SVG attributes."""
+
+    def __init__(self, text, name, facts, assets, used, errors):
+        super().__init__()
+        self.lines = [0] + [m.end() for m in re.finditer("\n", text)]
+        self.name, self.facts, self.assets = name, facts, assets
+        self.used, self.errors = used, errors
+        self.changes = []
+        self.fact_count = self.asset_count = 0
+        self.active = None
+        self.depth = 0
+
+    def _source_offset(self):
+        line, col = self.getpos()
+        return self.lines[line - 1] + col
+
+    def handle_starttag(self, tag, attrs):
+        attr = dict(attrs)
+        start = self._source_offset()
+        end = start + len(self.get_starttag_text())
+        if self.active:
+            if "data-fact" in attr or "data-asset-slot" in attr:
+                self.errors.append(f"{self.name}: nested slot inside data-fact")
+            if tag == self.active[0]:
+                self.depth += 1
+            return
+        if "data-fact" in attr:
+            fid = (attr["data-fact"] or "").strip()
+            if fid not in self.facts:
+                self.errors.append(f"{self.name}: unknown data-fact={fid!r}")
+                return
+            mode = (attr.get("data-fact-mode") or "display").strip().lower()
+            self.active = tag, end, _format_fact(fid, self.facts[fid], mode, self.used)
+            self.depth = 1
+        elif tag == "img":
+            slot = (attr.get("data-asset-slot") or "").strip()
+            if slot not in self.assets:
+                return
+            info = self.assets[slot]
+            path = str(info["path"])
+            attr["src"] = path if path.startswith(("file://", "data:")) else Path(path).resolve().as_uri()
+            attr["data-asset-id"] = info["id"]
+            attr.pop("srcset", None)
+            markup = " ".join(k if v is None else f'{k}="{html.escape(v, quote=True)}"' for k, v in attr.items())
+            self.changes.append((start, end, f"<img {markup} />"))
+            self.asset_count += 1
+
+    def handle_startendtag(self, tag, attrs):
+        if "data-fact" in dict(attrs):
+            self.errors.append(f"{self.name}: data-fact requires a closing tag")
+        elif tag == "img":
+            self.handle_starttag(tag, attrs)
+
+    def handle_endtag(self, tag):
+        if self.active and tag == self.active[0]:
+            self.depth -= 1
+            if not self.depth:
+                _, start, value = self.active
+                self.changes.append((start, self._source_offset(), value))
+                self.fact_count += 1
+                self.active = None
+
+    def inject(self, text):
+        self.feed(text)
+        self.close()
+        if self.active:
+            self.errors.append(f"{self.name}: unclosed data-fact element")
+        for start, end, replacement in reversed(self.changes):
+            text = text[:start] + replacement + text[end:]
+        return text
 
 
 def _normalize_facts(raw: Any) -> dict[str, Any]:
@@ -96,7 +160,7 @@ def _safe_json_for_script(obj: Any) -> str:
 
 
 _CHART_CONTAINER_OPEN_RE = re.compile(
-    r'<(?P<tag>[a-zA-Z][a-zA-Z0-9_-]*)(?P<attrs>[^>]*\bdata-ppt=["\']chart["\'][^>]*)>',
+    r'<(?P<tag>[a-zA-Z][a-zA-Z0-9_-]*)(?P<attrs>[^>]*\sdata-ppt\s*=\s*["\']chart["\'][^>]*)>',
     re.IGNORECASE,
 )
 _AUTO_SVG_RE = re.compile(
@@ -434,6 +498,7 @@ def inject_html_dir(
     facts_path: str | Path | None = None,
     resolved_assets: dict[str, dict[str, str]] | None = None,
     tokens_css_path: str | Path | None = None,
+    keep_sources: bool = False,
 ) -> dict[str, Any]:
     src = Path(html_dir)
     if src.is_file():
@@ -450,13 +515,17 @@ def inject_html_dir(
 
     facts: dict[str, Any] = {}
     facts_supplied = False
-    if facts_path and Path(facts_path).is_file():
+    if facts_path is not None:
+        if not Path(facts_path).is_file():
+            return make_report("html_fact_inject", "error", problems=[f"facts file not found: {facts_path}"])
         facts_supplied = True
         facts = _normalize_facts(json.loads(Path(facts_path).read_text(encoding="utf-8")))
 
     out = Path(out_dir)
     out_html_dir = out / "html"
     out_html_dir.mkdir(parents=True, exist_ok=True)
+    if keep_sources:
+        (out / "source").mkdir(exist_ok=True)
     # Copy tokens.css alongside output HTMLs if provided so <link rel="stylesheet" href="tokens.css"> resolves cleanly
     if tokens_css_path and Path(tokens_css_path).is_file():
         (out_html_dir / "tokens.css").write_text(Path(tokens_css_path).read_text(encoding="utf-8"), encoding="utf-8")
@@ -465,30 +534,24 @@ def inject_html_dir(
 
     errors: list[str] = []
     warnings: list[dict[str, Any]] = []
-    used_fact_numbers: set[str] = set()
+    page_numbers: dict[str, list[str]] = {}
     facts_injected = 0
     charts_resolved = 0
     assets_bound = 0
     resolved_assets = resolved_assets or {}
 
     for hf in files:
-        text = hf.read_text(encoding="utf-8")
+        used_fact_numbers: set[str] = set()
+        original = hf.read_bytes()
+        if keep_sources:
+            # Keep the parameterized version that actually produced this slide.
+            (out / "source" / hf.name).write_bytes(original)
+        text = original.decode("utf-8")
 
-        # 1. Inject <tag data-fact="Fxx">...</tag>
-        def _repl_fact(m: re.Match[str]) -> str:
-            nonlocal facts_injected
-            fid = m.group("fid").strip()
-            attrs = m.group("attrs")
-            if fid not in facts:
-                errors.append(f"{hf.name}: unknown data-fact={fid!r}")
-                return f"{m.group(1)}[MISSING:{fid}]{m.group(6)}"
-            mm = _FACT_MODE_RE.search(attrs)
-            mode = mm.group(1).strip().lower() if mm else "display"
-            formatted = _format_fact(fid, facts[fid], mode, used_fact_numbers)
-            facts_injected += 1
-            return f"{m.group(1)}{formatted}{m.group(6)}"
-
-        text = _DATA_FACT_TAG_RE.sub(_repl_fact, text)
+        slots = _SlotParser(text, hf.name, facts, resolved_assets, used_fact_numbers, errors)
+        text = slots.inject(text)
+        facts_injected += slots.fact_count
+        assets_bound += slots.asset_count
 
         # 2. Resolve [data-ppt="chart"] containers: resolve {"fact": "Fxx"} + guard manual previews + emit deterministic SVG preview
         chart_spans: list[tuple[int, int, str]] = []
@@ -574,43 +637,18 @@ def inject_html_dir(
 
             text = _CHART_SCRIPT_RE.sub(_repl_chart, text)
 
-        # 3. Bind verified asset slots <img data-asset-slot="p03" ...>
-        if resolved_assets:
-            def _repl_img(m: re.Match[str]) -> str:
-                nonlocal assets_bound
-                slot = m.group("slot").strip()
-                if slot not in resolved_assets:
-                    return m.group(0)
-                info = resolved_assets[slot]
-                attrs = m.group("attrs")
-                # Replace or add src (as file:/// URI for cross-platform Playwright/html_to_scene safety) and data-asset-id
-                raw_p = str(info["path"])
-                src_uri = raw_p if raw_p.startswith(("file://", "data:")) else Path(raw_p).resolve().as_uri()
-                src_val = html.escape(src_uri, quote=True)
-                aid_val = html.escape(info["id"], quote=True)
-                if re.search(r'\bsrc=["\'][^"\']*["\']', attrs):
-                    attrs = re.sub(r'\bsrc=["\'][^"\']*["\']', lambda _: f'src="{src_val}"', attrs)
-                else:
-                    attrs = f'{attrs} src="{src_val}"'
-                if re.search(r'\bdata-asset-id=["\'][^"\']*["\']', attrs):
-                    attrs = re.sub(r'\bdata-asset-id=["\'][^"\']*["\']', lambda _: f'data-asset-id="{aid_val}"', attrs)
-                else:
-                    attrs = f'{attrs} data-asset-id="{aid_val}"'
-                assets_bound += 1
-                return f"<img{attrs} />"
-
-            text = _IMG_SLOT_RE.sub(_repl_img, text)
-
+        page_numbers[hf.name] = sorted(used_fact_numbers)
         (out_html_dir / hf.name).write_text(text, encoding="utf-8")
 
     # Always emit fact_lock.json when --facts is supplied (never silent bypass!)
     fact_lock_path = out / "fact_lock.json"
-    emit_lock = facts_supplied or bool(used_fact_numbers)
+    emit_lock = facts_supplied or any(page_numbers.values())
     if emit_lock:
         write_json(
             fact_lock_path,
             {
-                "allowed_numbers": sorted(used_fact_numbers),
+                "allowed_numbers": sorted({n for nums in page_numbers.values() for n in nums}),
+                "numbers_by_source": page_numbers,
                 "ignore_roles": ["footer", "eyebrow", "label"],
                 "ignore_years": True,
             },

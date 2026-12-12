@@ -1023,7 +1023,7 @@ def test_ref_ingest_pdf_vector_raster_rhythm_and_diagram_isolation(tmp_path: Pat
     extracting dark/light chapter rhythm, median palette, recurring top-right logo chrome,
     and overview contact sheet); html_to_scene isolates full-canvas <svg data-ppt='diagram'>
     so overlapping HTML text NEVER leaks as ghost pixels into the diagram PNG."""
-    import fitz
+    from _pdf_compat import fitz
     import numpy as np
     from PIL import ImageDraw
 

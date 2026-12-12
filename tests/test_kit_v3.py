@@ -9,7 +9,6 @@ import sys
 import zipfile
 from pathlib import Path
 
-import fitz
 import numpy as np
 import pytest
 from PIL import Image
@@ -21,6 +20,7 @@ TOOLS = KIT_ROOT / "tools"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(TOOLS))
 
+from _pdf_compat import fitz  # noqa: E402
 from make_fixtures import make_base_pptx, make_raster_pptx, rewrite_pptx_member  # noqa: E402
 
 

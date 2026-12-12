@@ -38,9 +38,7 @@ from _taxonomy import normalize_genre, normalize_intent  # noqa: E402
 from library_db import _append_event, _open_db  # noqa: E402
 from visual_critic import critique_html_dir  # noqa: E402
 
-_FACT_SLOT_RE = re.compile(r'\bdata-fact=["\']([^"\']+)["\']')
 _CHART_FACT_RE = re.compile(r'"fact"\s*:\s*"([^"]+)"')
-_ASSET_SLOT_RE = re.compile(r'\bdata-asset-slot=["\']([^"\']+)["\']')
 
 
 def structure_fingerprint(markup: str) -> frozenset[str]:
@@ -95,8 +93,10 @@ def _ensure_template_table(conn: sqlite3.Connection) -> None:
 
 
 def _extract_slots(html_text: str) -> tuple[list[str], list[str]]:
-    f_slots = list(dict.fromkeys(_FACT_SLOT_RE.findall(html_text) + _CHART_FACT_RE.findall(html_text)))
-    a_slots = list(dict.fromkeys(_ASSET_SLOT_RE.findall(html_text)))
+    doc = html_parser.document_fromstring(html_text or "<html></html>")
+    facts = [v.strip() for v in doc.xpath("//*[@data-fact]/@data-fact")]
+    f_slots = list(dict.fromkeys(facts + _CHART_FACT_RE.findall(html_text)))
+    a_slots = list(dict.fromkeys(v.strip() for v in doc.xpath("//img[@data-asset-slot]/@data-asset-slot")))
     return f_slots, a_slots
 
 

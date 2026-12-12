@@ -281,6 +281,10 @@ def lint_scene(
 
     for slide in scene.get("slides", []):
         page = int(slide.get("page", 0))
+        if fact_lock and "numbers_by_source" in fact_lock:
+            # Legacy hand-authored locks use a single deck-wide allowlist.
+            page_values = fact_lock["numbers_by_source"].get(slide.get("source_html"), [])
+            allowed_nums, _, _ = _load_allowed_numbers({"allowed_numbers": page_values})
         tboxes = _collect_text_boxes(slide)
         text_box_count += len(tboxes)
 

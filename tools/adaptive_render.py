@@ -552,6 +552,7 @@ def _render_slide_html(
             rows_html = []
             for i, it in enumerate(items, 1):
                 tag_h = f'<div class="ed-tag" data-ppt-role="label">{_esc(it["tag"] or it["delta"])}</div>' if (it["tag"] or it["delta"]) else ""
+                metric = f'<div class="card-kpi-sm" data-ppt-role="kpi">{_esc(it["metric"])}</div>' if it["metric"] else ""
                 b_txt = it["body"]
                 if it["bullets"]:
                     b_txt = (b_txt + "\n" if b_txt else "") + "\n".join(f"• {b}" for b in it["bullets"])
@@ -560,7 +561,7 @@ def _render_slide_html(
                     f'<div class="ed-num" data-ppt-role="label">0{i}</div>'
                     f'<div class="ed-content">'
                     f'<div class="ed-top"><div class="ed-head">{_esc(it["head"])}</div>{tag_h}</div>'
-                    f'<div class="ed-body">{_esc(b_txt)}</div>'
+                    f'{metric}<div class="ed-body">{_esc(b_txt)}</div>'
                     f'</div></div>'
                 )
             body_html = (
@@ -1077,7 +1078,9 @@ def render_adaptive_deck(
 
     facts: dict[str, Any] = {}
     facts_supplied = False
-    if facts_path and Path(facts_path).is_file():
+    if facts_path is not None:
+        if not Path(facts_path).is_file():
+            return make_report("adaptive_render", "error", problems=[f"facts file not found: {facts_path}"])
         facts_supplied = True
         facts = _normalize_facts_map(json.loads(Path(facts_path).read_text(encoding="utf-8")))
     elif isinstance(p_doc.get("facts"), (dict, list)):
@@ -1094,7 +1097,7 @@ def render_adaptive_deck(
 
     errors: list[str] = []
     warnings: list[dict[str, Any]] = []
-    used_fact_numbers: set[str] = set()
+    page_numbers: dict[str, list[str]] = {}
     reflow_log: list[dict[str, Any]] = []
     needs_split_slides: list[dict[str, Any]] = []
     escape_hatch_count = 0
@@ -1110,7 +1113,9 @@ def render_adaptive_deck(
             total = len(slides)
             for idx, sl in enumerate(slides, 1):
                 pid = str(sl.get("page_id") or f"p{idx:02d}")
-                out_file = html_dir / f"{idx:02d}_{pid}.html"
+                out_file = html_dir / f"{idx:0{max(2, len(str(total)))}}_{pid}.html"
+
+                page_numbers[out_file.name] = []
 
                 # L4 Escape Hatch: raw custom HTML (strictly max 1 per deck, confined to payload directory)
                 if sl.get("raw_html_file"):
@@ -1160,6 +1165,7 @@ def render_adaptive_deck(
                 for density, var in states[:4]:
                     attempts += 1
                     slide_errors: list[str] = []
+                    used_fact_numbers: set[str] = set()
                     rendered = _render_slide_html(
                         sl, idx, total, theme, safe, density, var, facts, used_fact_numbers, slide_errors,
                         facts_supplied=facts_supplied,
@@ -1181,6 +1187,7 @@ def render_adaptive_deck(
                     if final_overflow <= 2.0 and (final_fill <= 0.92 or density == "compact"):
                         break
 
+                page_numbers[out_file.name] = sorted(used_fact_numbers)
                 entry = {
                     "page": idx,
                     "page_id": pid,
@@ -1212,12 +1219,13 @@ def render_adaptive_deck(
 
     # Always emit fact_lock.json whenever --facts was supplied OR facts were referenced (never silent bypass!)
     fact_lock_path = out / "fact_lock.json"
-    emit_fact_lock = facts_supplied or bool(used_fact_numbers)
+    emit_fact_lock = facts_supplied or any(page_numbers.values())
     if emit_fact_lock:
         write_json(
             fact_lock_path,
             {
-                "allowed_numbers": sorted(used_fact_numbers),
+                "allowed_numbers": sorted({n for nums in page_numbers.values() for n in nums}),
+                "numbers_by_source": page_numbers,
                 "ignore_roles": ["footer", "eyebrow", "label"],
                 "ignore_years": True,
             },

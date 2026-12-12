@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -46,7 +47,7 @@ from html_to_scene import extract_deck  # noqa: E402
 from pptx_package_guard import verify as guard_verify  # noqa: E402
 from pptx_text_coverage import check_coverage, load_expectations, load_scene_extras  # noqa: E402
 from render_pptx import render_pptx  # noqa: E402
-from scene_to_pptx import ManualEditOverwriteError, build_pptx  # noqa: E402
+from scene_to_pptx import ManualEditOverwriteError, _check_manual_edit_lock, build_pptx  # noqa: E402
 from visual_diff import run_diff  # noqa: E402
 
 
@@ -75,6 +76,10 @@ def run_pipeline(
     audit_dir = wdir / "audit"
     audit_dir.mkdir(parents=True, exist_ok=True)
     out_pptx = Path(output_pptx)
+    manifest = audit_dir / "manifest.json"
+    # Keep the last approved scene, backgrounds and previews intact on a failed retry.
+    if manifest.exists():
+        wdir = Path(tempfile.mkdtemp(prefix="run_", dir=wdir))
     fonts_cfg = json.loads(Path(fonts_path).read_text(encoding="utf-8")) if fonts_path else None
     forbid_terms = (
         Path(forbid_terms_path).read_text(encoding="utf-8").splitlines()
@@ -100,7 +105,7 @@ def run_pipeline(
     # 2. Asset provenance gate: ALWAYS reconcile scene <img> elements against assets.json!
     html_dir = Path(html_input) if Path(html_input).is_dir() else Path(html_input).parent
     resolved_assets = Path(assets_path) if assets_path else (
-        wdir / "assets.json" if (wdir / "assets.json").is_file() else (
+        Path(work_dir) / "assets.json" if (Path(work_dir) / "assets.json").is_file() else (
             html_dir / "assets.json" if (html_dir / "assets.json").is_file() else None
         )
     )
@@ -144,8 +149,8 @@ def run_pipeline(
     if st_lint["status"] != "passed":
         problems.append(f"deck_lint failed ({len(st_lint['problems'])} problems)")
 
-    # Stop before PPTX emission if extract already failed (e.g. broken chart / missing <img>)
-    if st_extract["status"] != "passed":
+    # No failed stage may overwrite a previous delivery.
+    if problems:
         gate = make_report(
             "ppt_gate",
             "failed",
@@ -156,107 +161,133 @@ def run_pipeline(
         write_json(audit_dir / "gate.json", gate)
         return gate
 
-    # 4. Emit PPTX (with optional corporate --base-pptx and manual-edit overwrite lock)
-    try:
-        st_emit = build_pptx(
-            scene_file,
-            out_pptx,
-            track=track,
-            fonts_cfg=fonts_cfg,
-            base_pptx=base_pptx,
-            layout_name=layout_name,
-            layout_idx=layout_idx,
-            override_master_bg=override_master_bg,
-            manifest_path=audit_dir / "manifest.json",
-            force_overwrite=force_overwrite,
-        )
-    except ManualEditOverwriteError as exc:
-        st_emit = make_report("scene_to_pptx", "failed", problems=[str(exc)])
+    out_pptx.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="ppt_stage_", dir=out_pptx.parent) as temp:
+        candidate = Path(temp) / out_pptx.name
+        # 4. Emit PPTX (with optional corporate --base-pptx and manual-edit overwrite lock)
+        try:
+            _check_manual_edit_lock(out_pptx, wdir, manifest, force_overwrite, require_manifest=True)
+            st_emit = build_pptx(
+                scene_file,
+                candidate,
+                track=track,
+                fonts_cfg=fonts_cfg,
+                base_pptx=base_pptx,
+                layout_name=layout_name,
+                layout_idx=layout_idx,
+                override_master_bg=override_master_bg,
+                force_overwrite=True,  # private staging path only
+            )
+        except ManualEditOverwriteError as exc:
+            st_emit = make_report("scene_to_pptx", "failed", problems=[str(exc)])
+            stages["scene_to_pptx"] = st_emit
+            write_json(audit_dir / "emit.json", st_emit)
+            problems.append(str(exc))
+            gate = make_report(
+                "ppt_gate",
+                "failed",
+                problems=problems,
+                metrics={"track": track, "output_pptx": out_pptx.name, "slides": expected_slides, "visual_verified": False},
+                stages=stages,
+            )
+            write_json(audit_dir / "gate.json", gate)
+            return gate
         stages["scene_to_pptx"] = st_emit
         write_json(audit_dir / "emit.json", st_emit)
-        problems.append(str(exc))
-        gate = make_report(
-            "ppt_gate",
-            "failed",
-            problems=problems,
-            metrics={"track": track, "output_pptx": out_pptx.name, "slides": expected_slides, "visual_verified": False},
-            stages=stages,
+
+        if st_emit["status"] != "passed":
+            problems.append("scene_to_pptx failed")
+
+        # 5. Package guard
+        st_guard = guard_verify(candidate, expected=expected_slides, canvas_ratio="16:9")
+        stages["pptx_package_guard"] = {
+            k: st_guard[k] for k in ("tool", "version", "status", "problems", "warnings", "metrics")
+        }
+        write_json(audit_dir / "guard.json", st_guard)
+        if st_guard["status"] != "passed":
+            problems.append(f"pptx_package_guard failed ({len(st_guard['problems'])} problems)")
+
+        # 6. Text + chart-value + speaker-notes coverage gate
+        cov_args = argparse.Namespace(scene=str(scene_file), src_json=None, src_svg=None, src_html=None, pattern=None, html_static=False)
+        exp_pages, skipped = load_expectations(cov_args)
+        exp_chart_vals, diag_texts, exp_notes = load_scene_extras(scene_file)
+        st_cov = check_coverage(
+            candidate,
+            exp_pages,
+            skipped,
+            track=track,
+            expected_chart_values=exp_chart_vals,
+            rasterized_diagram_texts=diag_texts,
+            expected_notes=exp_notes,
         )
-        write_json(audit_dir / "gate.json", gate)
-        return gate
-    stages["scene_to_pptx"] = st_emit
-    write_json(audit_dir / "emit.json", st_emit)
+        stages["pptx_text_coverage"] = st_cov
+        write_json(audit_dir / "coverage.json", st_cov)
+        if st_cov["status"] != "passed":
+            problems.append(f"pptx_text_coverage failed ({len(st_cov['problems'])} problems)")
 
-    # 5. Package guard
-    st_guard = guard_verify(out_pptx, expected=expected_slides, canvas_ratio="16:9")
-    stages["pptx_package_guard"] = {
-        k: st_guard[k] for k in ("tool", "version", "status", "problems", "warnings", "metrics")
-    }
-    write_json(audit_dir / "guard.json", st_guard)
-    if st_guard["status"] != "passed":
-        problems.append(f"pptx_package_guard failed ({len(st_guard['problems'])} problems)")
+        # 7. Render PPTX (COM -> LibreOffice smoke -> optional skip)
+        render_dir = wdir / "rendered"
+        st_render = render_pptx(candidate, render_dir, allow_skip=allow_render_skip)
+        stages["render_pptx"] = st_render
+        write_json(audit_dir / "render.json", st_render)
 
-    # 6. Text + chart-value + speaker-notes coverage gate
-    cov_args = argparse.Namespace(scene=str(scene_file), src_json=None, src_svg=None, src_html=None, pattern=None, html_static=False)
-    exp_pages, skipped = load_expectations(cov_args)
-    exp_chart_vals, diag_texts, exp_notes = load_scene_extras(scene_file)
-    st_cov = check_coverage(
-        out_pptx,
-        exp_pages,
-        skipped,
-        track=track,
-        expected_chart_values=exp_chart_vals,
-        rasterized_diagram_texts=diag_texts,
-        expected_notes=exp_notes,
-    )
-    stages["pptx_text_coverage"] = st_cov
-    write_json(audit_dir / "coverage.json", st_cov)
-    if st_cov["status"] != "passed":
-        problems.append(f"pptx_text_coverage failed ({len(st_cov['problems'])} problems)")
+        # 8. Deterministic visual diff (when slides were rendered)
+        visual_status = "skipped"
+        if st_render["status"] == "passed" and st_render["metrics"].get("slides_rendered", 0) > 0:
+            st_diff = run_diff(
+                scene_file,
+                render_dir,
+                wdir / "diff",
+                min_global_ssim=min_global_ssim,
+                smoke_only=bool(st_render["metrics"].get("smoke_only")),
+            )
+            stages["visual_diff"] = st_diff
+            write_json(audit_dir / "visual_diff.json", st_diff)
+            visual_status = st_diff["status"]
+            if visual_status not in ("passed", "passed_smoke"):
+                problems.append(f"visual_diff failed ({len(st_diff['problems'])} problems)")
+        elif st_render["status"] == "skipped":
+            stages["visual_diff"] = make_report(
+                "visual_diff",
+                "skipped",
+                warnings=[{"code": "visual_gate_unverified", "reason": "no desktop PPTX renderer available in this environment"}],
+            )
+            warnings.append({
+                "code": "visual_gate_unverified",
+                "reason": "render skipped via --allow-render-skip; status is passed_unverified (exit 4), not production-verified passed (exit 0)",
+            })
+        else:
+            problems.append("render_pptx failed; visual gate not satisfied")
 
-    # 7. Render PPTX (COM -> LibreOffice smoke -> optional skip)
-    render_dir = wdir / "rendered"
-    st_render = render_pptx(out_pptx, render_dir, allow_skip=allow_render_skip)
-    stages["render_pptx"] = st_render
-    write_json(audit_dir / "render.json", st_render)
-
-    # 8. Deterministic visual diff (when slides were rendered)
-    visual_status = "skipped"
-    if st_render["status"] == "passed" and st_render["metrics"].get("slides_rendered", 0) > 0:
-        st_diff = run_diff(
-            scene_file,
-            render_dir,
-            wdir / "diff",
-            min_global_ssim=min_global_ssim,
-            smoke_only=bool(st_render["metrics"].get("smoke_only")),
-        )
-        stages["visual_diff"] = st_diff
-        write_json(audit_dir / "visual_diff.json", st_diff)
-        visual_status = st_diff["status"]
-        if visual_status not in ("passed", "passed_smoke"):
-            problems.append(f"visual_diff failed ({len(st_diff['problems'])} problems)")
-    elif st_render["status"] == "skipped":
-        stages["visual_diff"] = make_report(
-            "visual_diff",
-            "skipped",
-            warnings=[{"code": "visual_gate_unverified", "reason": "no desktop PPTX renderer available in this environment"}],
-        )
-        warnings.append({
-            "code": "visual_gate_unverified",
-            "reason": "render skipped via --allow-render-skip; status is passed_unverified (exit 4), not production-verified passed (exit 0)",
-        })
-    else:
-        problems.append("render_pptx failed; visual gate not satisfied")
-
-    # 9. Tamper-evident export manifest
-    st_manifest = write_manifest(
-        audit_dir / "manifest.json",
-        out_pptx,
-        scene_path=scene_file,
-        html_dir=html_dir,
-        fonts_path=fonts_path,
-    )
-    stages["export_manifest"] = st_manifest
+        # 9. Build the manifest with final relative paths, then publish the verified
+        # file by same-volume replacement. Recheck for edits made during rendering.
+        if not problems:
+            pending = audit_dir / f"{candidate.parent.name}.json"
+            try:
+                st_manifest = write_manifest(
+                    pending, candidate, scene_path=scene_file, html_dir=html_dir,
+                    fonts_path=fonts_path, published_pptx=out_pptx,
+                )
+                stages["export_manifest"] = st_manifest
+                if st_manifest["status"] != "passed":
+                    problems.append("export_manifest failed")
+                else:
+                    _check_manual_edit_lock(out_pptx, wdir, manifest, force_overwrite, require_manifest=True)
+                    previous = manifest.read_bytes() if manifest.exists() else None
+                    pending.replace(manifest)
+                    try:
+                        candidate.replace(out_pptx)
+                    except OSError:
+                        if previous is None:
+                            manifest.unlink()
+                        else:
+                            manifest.write_bytes(previous)
+                        raise
+                    st_manifest["metrics"]["manifest"] = manifest.name
+            except (ManualEditOverwriteError, OSError) as exc:
+                problems.append(str(exc))
+            finally:
+                pending.unlink(missing_ok=True)
 
     if problems:
         overall_status = "failed"
@@ -280,6 +311,7 @@ def run_pipeline(
             "track": track,
             "output_pptx": out_pptx.name,
             "slides": expected_slides,
+            "work_dir": str(wdir),
             "pptx_size_kb": st_emit["metrics"]["size_kb"],
             "images": st_emit["metrics"].get("images", 0),
             "native_char_ratio": st_cov["metrics"]["native_char_ratio"],

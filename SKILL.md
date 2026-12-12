@@ -1,14 +1,14 @@
 ---
 name: memoppt
 description: MemoPPT — Use when a Hermes agent must learn from reference PPTX/PDF decks, discover and reuse grounded local images or PDF figures, grow a reusable HTML+SVG template library, and compile slide designs into editable native DrawingML PPTX decks with honest, deterministic quality gates.
-version: 4.0.0
+version: 4.0.1
 license: MIT
 metadata:
   hermes:
     tags: [presentations, powerpoint]
 ---
 
-# MemoPPT v4.0.0 (Hermes-Scheduled Self-Learning HTML+SVG Architecture)
+# MemoPPT v4.0.1 (Hermes-Scheduled Self-Learning HTML+SVG Architecture)
 
 Single-source HTML-to-PPTX pipeline (`HTML+SVG → scene.json → PPTX`) with unified canonical taxonomy (`taxonomy.json`), WAL SQLite library (`library.sqlite` + `events.jsonl`) housing both trusted local photos and a **self-growing reusable HTML+SVG template store (`template_store.py`)**, falsifiable ruling ledger (`judgments.jsonl` with `retire`), visual density/harmony critic (`visual_critic.py`), boss-diff learning (`deck_diff.py`), and a Hermes-scheduled planning and delivery workflow (`hermes_ppt.py`). External factual knowledge stays in Hermes's own knowledge base and enters cleanly via `facts.json`.
 
@@ -22,7 +22,7 @@ HTML 每页填写与锁一致的 ppt-page-id。用户改过策划稿时先预览
 
 ## 快速单 · 跳过策划阶段
 
-保持原有 prepare、resolve、build、mark-final 顺序。构建结果记录 no_plan_lock。
+快速单使用独立项目目录，按 `prepare → resolve → build → mark-final` 执行。构建结果记录 `no_plan_lock`。已执行 `plan` 的项目如果返回 `plan_approval_required`，继续标准单的审批步骤。
 
 ## 0. Recommended Hermes Batch Flow (`tools/hermes_ppt.py`)
 
@@ -141,7 +141,7 @@ python tools/ppt_gate.py <html_dir> \
 
 Optional Phase 2 flags on `ppt_gate.py` / `scene_to_pptx.py` / `deck_lint.py`:
 - `--base-pptx corp.pptx [--layout-name Blank | --layout-idx N] [--override-master-bg]` — Inherit corporate slide master, Logo, footer, and theme `schemeClr` bindings instead of creating a blank deck.
-- **Manual-edit overwrite lock** — Refuses to overwrite an existing `.pptx` whose SHA-256 differs from `audit/manifest.json` unless `--force-overwrite` is explicitly passed.
+- **Manual-edit overwrite lock** — Both `draft` and `build` protect existing files with missing or mismatched export hashes. Save to a new path unless the user explicitly authorizes `--force-overwrite`.
 - `--fact-lock fact_lock.json` — Numeric whitelist guard across native text, tables, and chart values.
 - `--de-ai [--max-cards 4]` — Genre-scoped De-AI text hygiene (bans `!`, clichés, trailing ellipsis, rhetorical headings, and card overload).
 - `--layout-contract layout_contract.json` — Declarative positive spatial geometry contract (`align_top`, `align_left`, `equal_width`, `equal_gap_x`, `inside`, `avoid`).
@@ -183,7 +183,7 @@ with a JSON field map such as `{"type_scale_px.body": 18}`. Use `retire --lib li
 
 ## 定稿之后
 
-逐项审阅 `mark-final` 的 `next_actions`。判例和风格更新经用户确认后才写入项目账本。
+逐项审阅 `mark-final` 的 `next_actions`、`proposed_rulings`、`proposed_outline_rulings`、`proposed_style_updates` 和 `memory_entry_suggestion`。判例和风格更新经用户确认后才写入项目账本。
 运行 `judgment_store.py sync-memory --store <账本路径>` 获取最新的 `memory_entry` 和
 `replace_hint`。用 Hermes 自带的 `memory` 工具在 memory 目标中新增该条目，已有对应前缀时
 用当前条目文本定位并更新。由 Hermes 管理其用户目录下的记忆文件。

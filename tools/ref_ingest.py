@@ -864,7 +864,7 @@ def dissect_pdf(
     if not p.is_file():
         return make_report("ref_ingest", "error", problems=[f"PDF file not found: {p}"])
     try:
-        import fitz  # PyMuPDF
+        from _pdf_compat import fitz
         import numpy as np
         from PIL import Image, ImageDraw
     except ImportError as exc:

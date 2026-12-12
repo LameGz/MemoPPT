@@ -1181,18 +1181,17 @@ def discover_html_slides(input_path: Path, pattern: str | None = None) -> list[P
     if input_path.is_file():
         return [input_path]
     rx = re.compile(pattern) if pattern else None
+    # The outline, injector and slot map all use filename order. A number in
+    # the topic or page ID must never override the approved sequence.
+    files = sorted(p for p in input_path.iterdir() if p.is_file() and p.suffix.lower() in (".html", ".htm"))
+    if rx is None:
+        return files
     found: list[tuple[int, str, Path]] = []
-    for p in sorted(input_path.iterdir()):
-        if not p.is_file() or p.suffix.lower() not in (".html", ".htm"):
+    for p in files:
+        m = rx.search(p.name)
+        if not m:
             continue
-        if rx is not None:
-            m = rx.search(p.name)
-            if not m:
-                continue
-            num = int(m.group("page") if "page" in rx.groupindex else m.group(1))
-        else:
-            nums = re.findall(r"\d+", p.stem)
-            num = int(nums[-1]) if nums else 0
+        num = int(m.group("page") if "page" in rx.groupindex else m.group(1))
         found.append((num, p.name, p))
     found.sort(key=lambda item: (item[0], item[1]))
     return [item[2] for item in found]

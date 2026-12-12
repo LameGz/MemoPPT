@@ -188,6 +188,9 @@ def run(project, outline, facts=None, pages=None, allow_gaps=False, action="plan
     prepared = read(project/"prepare.json") if (project/"prepare.json").exists() else {}
     fact_map = project_facts(project, facts, prepared.get("facts", {}))
     report = lint(doc, fact_map, pages or prepared.get("outline_rules",{}).get("pages"), allow_gaps)
+    if action == "plan":
+        # Re-planning (including unresolved evidence) invalidates earlier approval.
+        write_json(project/"plan_pending.json", {"outline_path": str(Path(outline).resolve())})
     if report["status"] == "failed" or action == "lint":
         return report
     story, queries, payload = artifacts(doc)

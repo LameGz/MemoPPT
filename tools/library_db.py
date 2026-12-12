@@ -238,6 +238,9 @@ def _open_db(db_path: Path) -> sqlite3.Connection:
             page_num INTEGER NOT NULL,
             PRIMARY KEY (sha256, deck_sha256, page_num)
         );
+        CREATE TABLE IF NOT EXISTS asset_feedback_decisions (
+            decision_id TEXT PRIMARY KEY
+        );
         CREATE TABLE IF NOT EXISTS asset_feedback (
             sha256 TEXT NOT NULL,
             context_key TEXT NOT NULL,
@@ -933,6 +936,27 @@ def tag_batch_vlm(
     return make_report("library_db", "passed", metrics={"action": "tag-batch", "updated": updated})
 
 
+def _apply_asset_feedback(conn, sha, context, outcome, decision_id):
+    """Count one human choice once across retries and event replays."""
+    if decision_id:
+        inserted = conn.execute(
+            "INSERT OR IGNORE INTO asset_feedback_decisions (decision_id) VALUES (?)", (decision_id,)
+        )
+        if not inserted.rowcount:
+            return False
+    conn.execute(
+        """
+        INSERT INTO asset_feedback (sha256, context_key, picked_count, rejected_count)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(sha256, context_key) DO UPDATE SET
+            picked_count = asset_feedback.picked_count + excluded.picked_count,
+            rejected_count = asset_feedback.rejected_count + excluded.rejected_count
+        """,
+        (sha, context, int(outcome == "picked"), int(outcome == "rejected")),
+    )
+    return True
+
+
 def record_asset_feedback(
     db_path: str | Path,
     events_path: str | Path | None,
@@ -941,6 +965,7 @@ def record_asset_feedback(
     outcome: str = "picked",
     *,
     log_event: bool = True,
+    decision_id: str | None = None,
 ) -> dict[str, Any]:
     """Record contact-sheet pick (#1..#N), rejection (#0), or boss swap as a ranking-only feedback signal.
     NEVER upgrades entity trust or auto-binding."""
@@ -949,25 +974,15 @@ def record_asset_feedback(
     ck = (context_key or "*").strip()[:60] or "*"
     conn = _open_db(Path(db_path))
     try:
-        inc_p = 1 if outcome == "picked" else 0
-        inc_r = 1 if outcome == "rejected" else 0
-        conn.execute(
-            """
-            INSERT INTO asset_feedback (sha256, context_key, picked_count, rejected_count)
-            VALUES (?, ?, ?, ?)
-            ON CONFLICT(sha256, context_key) DO UPDATE SET
-                picked_count = asset_feedback.picked_count + excluded.picked_count,
-                rejected_count = asset_feedback.rejected_count + excluded.rejected_count
-            """,
-            (sha256, ck, inc_p, inc_r),
-        )
+        recorded = _apply_asset_feedback(conn, sha256, ck, outcome, decision_id)
         conn.commit()
     finally:
         conn.close()
-    if log_event and events_path is not None:
+    if recorded and log_event and events_path is not None:
         ev_type = "asset_picked" if outcome == "picked" else "asset_rejected"
-        _append_event(Path(events_path), ev_type, {"sha256": sha256, "context_key": ck})
-    return make_report("library_db", "passed", metrics={"action": "record-feedback", "sha256": sha256, "context_key": ck, "outcome": outcome})
+        _append_event(Path(events_path), ev_type, {"sha256": sha256, "context_key": ck, "decision_id": decision_id})
+    return make_report("library_db", "passed", metrics={"action": "record-feedback", "sha256": sha256,
+                       "context_key": ck, "outcome": outcome, "recorded": recorded})
 
 
 def query_archive_exemplars(
@@ -1121,6 +1136,7 @@ def rebuild_from_events(db_path: str | Path, events_path: str | Path) -> dict[st
     try:
         conn.execute("DELETE FROM outline_outcomes")
         conn.execute("DELETE FROM asset_feedback")
+        conn.execute("DELETE FROM asset_feedback_decisions")
         from template_store import _ensure_template_table
         _ensure_template_table(conn)
         conn.execute("DELETE FROM html_templates")
@@ -1142,19 +1158,8 @@ def rebuild_from_events(db_path: str | Path, events_path: str | Path) -> dict[st
                 sha = str(ev.get("sha256") or "")
                 ck = str(ev.get("context_key") or "*")
                 if sha:
-                    inc_p = 1 if et == "asset_picked" else 0
-                    inc_r = 1 if et == "asset_rejected" else 0
-                    conn.execute(
-                        """
-                        INSERT INTO asset_feedback (sha256, context_key, picked_count, rejected_count)
-                        VALUES (?, ?, ?, ?)
-                        ON CONFLICT(sha256, context_key) DO UPDATE SET
-                            picked_count = asset_feedback.picked_count + excluded.picked_count,
-                            rejected_count = asset_feedback.rejected_count + excluded.rejected_count
-                        """,
-                        (sha, ck, inc_p, inc_r),
-                    )
-                    replayed_feedback += 1
+                    outcome = "picked" if et == "asset_picked" else "rejected"
+                    replayed_feedback += int(_apply_asset_feedback(conn, sha, ck, outcome, ev.get("decision_id")))
             elif et == "outline_outcome":
                 index_outline_outcome(conn, ev)
             elif et == "style_profile_saved":

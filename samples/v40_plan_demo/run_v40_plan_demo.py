@@ -147,6 +147,7 @@ def run(project, by, export_dir=None):
             avg_global_ssim=score,
             slides=metrics["slides"],
         )
+        work = Path(metrics.get("work_dir", work))
         shutil.copy2(work / "rendered" / "rnd_04.png", dest / f"{label}.png")
     (dest / "metrics.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps(summary, indent=2))
@@ -158,4 +159,10 @@ if __name__ == "__main__":
     parser.add_argument("--export-dir", type=Path, help="Optional directory to copy draft.png, final.png and metrics.json")
     parser.add_argument("--by", choices=["waived"], help="Explicit approval for this bundled demo only")
     args = parser.parse_args()
+    try:
+        import pythoncom
+        import win32com.client
+    except ImportError:
+        parser.error("This desktop PowerPoint demo requires Windows, PowerPoint and pywin32. "
+                     "Run 'python -m pip install pywin32' in the current environment.")
     run(args.project or Path(tempfile.mkdtemp(prefix="memoppt_demo_")), args.by, args.export_dir)

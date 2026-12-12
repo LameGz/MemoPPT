@@ -396,7 +396,7 @@ def verify_assets_manifest(
     warnings: list[dict[str, Any]] = []
     base_dir = mp.parent
 
-    registered_ids: set[str] = set()
+    registered_ids: dict[str, str | None] = {}
     registered_shas: set[str] = set()
 
     for idx, item in enumerate(entries):
@@ -462,7 +462,10 @@ def verify_assets_manifest(
                         "recommended_min": [min_w, min_h],
                     })
 
-        registered_ids.add(aid)
+        fingerprint = actual_sha or declared_sha
+        if aid in registered_ids and registered_ids[aid] != fingerprint:
+            problems.append({"code": "conflicting_asset_id", "asset_id": aid})
+        registered_ids[aid] = fingerprint
         if actual_sha:
             registered_shas.add(actual_sha)
         if declared_sha:
@@ -496,10 +499,10 @@ def verify_assets_manifest(
                 aid = el.get("asset_id")
                 sha = el.get("sha256")
                 orig_sha = el.get("original_sha256")
-                matched = (
-                    (aid and str(aid) in registered_ids)
-                    or (sha and str(sha) in registered_shas)
-                    or (orig_sha and str(orig_sha) in registered_shas)
+                # Conversion to a PPT-compatible format can change the embedded bytes.
+                source_sha = orig_sha or sha
+                matched = source_sha and (
+                    registered_ids.get(str(aid)) == source_sha if aid else source_sha in registered_shas
                 )
                 if not matched:
                     problems.append({
@@ -508,7 +511,7 @@ def verify_assets_manifest(
                         "element": el.get("id"),
                         "asset_id": aid,
                         "sha256": (orig_sha or sha or "")[:16],
-                        "reason": "slide <img> is not registered in assets.json by asset_id or sha256",
+                        "reason": "image source sha256 must match its asset_id, or a registered file for an anonymous image",
                     })
 
     status = "passed" if not problems else "failed"

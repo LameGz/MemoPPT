@@ -210,19 +210,24 @@ def _check_manual_edit_lock(
     work_dir: Path,
     manifest_path: Path | None,
     force_overwrite: bool,
+    *,
+    require_manifest: bool = False,
 ) -> None:
     """Refuse to silently overwrite a PPTX that a user edited outside the pipeline."""
     if force_overwrite or not out_file.is_file():
         return
     mfile = manifest_path if manifest_path is not None else (work_dir / "audit" / "manifest.json")
-    if not mfile.is_file():
-        return
     try:
         manifest = json.loads(mfile.read_text(encoding="utf-8"))
         expected_sha = (manifest.get("pptx") or {}).get("sha256")
-    except Exception:
-        return
-    if not expected_sha:
+    except (OSError, ValueError, AttributeError):
+        expected_sha = None
+    if not isinstance(expected_sha, str) or not expected_sha:
+        if require_manifest:
+            raise ManualEditOverwriteError(
+                f"output_pptx_untracked: no valid export manifest for {out_file.name}. "
+                "Choose a new output path or pass --force-overwrite."
+            )
         return
     h = hashlib.sha256()
     with out_file.open("rb") as fh:
