@@ -206,6 +206,8 @@ def render(layout, layout_id, page_id, fields, facts, *, preview=False, image_sh
             x += image_shift[0]
             y += image_shift[1]
         css = f"left:{x}px;top:{y}px;width:{w}px;height:{h}px;"
+        # Object names link a compiled module to its editable native shapes.
+        native_name = f' data-ppt-name="{html.escape(n["name"], quote=True)}"' if n.get("name") else ""
         if n["fill"]:
             css += f"background:{n['fill']};"
         if n["line"]:
@@ -213,11 +215,11 @@ def render(layout, layout_id, page_id, fields, facts, *, preview=False, image_sh
         if n["geometry"] != "rect":
             css += "border-radius:50%;" if n["geometry"] == "ellipse" else "border-radius:10px;"
         if n["kind"] == "shape":
-            body.append(f'<div data-ppt="shape" style="{css}"></div>')
+            body.append(f'<div data-ppt="shape"{native_name} style="{css}"></div>')
         elif n["kind"] == "picture":
             if fields["image"] != page_id:
                 raise ValueError("image_requires_current_page_asset")
-            body.append(f'<img data-asset-slot="{page_id}" style="{css}object-fit:cover">')
+            body.append(f'<img data-asset-slot="{page_id}"{native_name} style="{css}object-fit:cover">')
         else:
             name = n["slot"]
             runs = n["runs"]
@@ -225,10 +227,10 @@ def render(layout, layout_id, page_id, fields, facts, *, preview=False, image_sh
             css += f"padding:{top}px {right}px {bottom}px {left}px;"
             if len(runs) == 2:
                 styles.append(f"#{name} .fact-unit" + "{" + _css(runs[1]) + "}")
-            css += _css(runs[0]) + f"text-align:{n['align']};line-height:1.06;white-space:pre-wrap;"
+            css += _css(runs[0]) + f"text-align:{n['align']};line-height:{n.get('line_height',1.06)};white-space:pre-wrap;"
             content = _content(n, fields[name], facts, preview)
             role = {"value":"kpi", "title":"title"}.get(n["role"], n["role"])
-            body.append(f'<div id="{name}" data-ppt-role="{role}" style="{css}">{content}</div>')
+            body.append(f'<div id="{name}" data-ppt-role="{role}"{native_name} style="{css}">{content}</div>')
     return (f'<!doctype html><html><head><meta charset="utf-8"><meta name="ppt-page-id" content="{page_id}">'
             f'<meta name="ppt-intent" content="{layout["intent"]}"><meta name="ppt-template-id" content="{layout_id}">'
             f'<style>{"".join(styles)}</style></head><body data-ppt-slide>{"".join(body)}</body></html>')

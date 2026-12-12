@@ -12,6 +12,7 @@ from pathlib import Path
 from _ooxml import make_report, write_json
 from _taxonomy import normalize_genre, normalize_intent
 from html_fact_inject import _normalize_facts
+import pattern_store
 from template_fill import compile_layout, fit_contents, measurement_page, slots, trial
 
 
@@ -110,9 +111,11 @@ def layout_info(path, key, retire=False, confirmed=False):
                 "sources": [{"sha256": digest, "page": page} for digest, page in sources]}
 
 
-def learn(path, source, genre, pages, sha256, confirmed):
-    if not confirmed:
+def learn(path, source, genre, pages, sha256, confirmed, scope="layouts", patterns=None):
+    if confirmed is not True:
         raise ValueError("learning_confirmation_required")
+    if scope not in {"layouts","modules","both"} or (patterns is not None and scope != "modules"):
+        raise ValueError("use_patterns_with_module_scope_only")
     if path is None:
         raise ValueError("profile_required")
     genre = normalize_genre(genre)
@@ -123,8 +126,12 @@ def learn(path, source, genre, pages, sha256, confirmed):
         raise ValueError("attachment_changed")
     from inspect_source import inspect_deck
     deck = inspect_deck(data, pages)
+    selected = pattern_store.choose(deck["slides"], patterns) if scope != "layouts" else []
+    if scope == "modules" and not selected:
+        return {"added":0, "duplicates":0, "skipped":0, "slides":[], "modules":pattern_store.summary([]),
+                "reason":"no_reliable_patterns"}
     results, candidates = [], []
-    for slide in deck["slides"]:
+    for slide in deck["slides"] if scope != "modules" else []:
         result = {"page": slide["page"]}
         results.append(result)
         try:
@@ -135,9 +142,10 @@ def learn(path, source, genre, pages, sha256, confirmed):
         if (slide.get("background") or {}).get("media"):
             result["warning"] = "source_background_removed"
         candidates.append((result, layout))
-    ready = []
-    if candidates:
+    ready, tested = [], []
+    if candidates or selected:
         with measurement_page() as page:
+            tested = pattern_store.try_patterns(selected, page)
             for result, layout in candidates:
                 try:
                     trial(layout, page)
@@ -148,10 +156,12 @@ def learn(path, source, genre, pages, sha256, confirmed):
                 key = "layout_" + _digest((genre + "\n" + raw).encode())
                 result.update(layout_id=key, intent=layout["intent"], trial_fills=2)
                 ready.append((result, raw))
-    if ready:
+    if ready or any(r["status"] == "ready" for r, _ in tested):
         path.parent.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(path)) as con, con:
             _initialize(con)
+            if tested:
+                pattern_store.persist(con, tested, sha256, genre, "pptx")
             for result, raw in ready:
                 key = result["layout_id"]
                 inserted = con.execute("INSERT OR IGNORE INTO personal_layouts VALUES(?,?,?,?,1)",
@@ -163,6 +173,7 @@ def learn(path, source, genre, pages, sha256, confirmed):
                 else:
                     result.update(status="skipped", reason="layout_retired")
     return {"added": sum(r["status"] == "added" for r in results),
+            "modules": pattern_store.summary(tested),
             "duplicates": sum(r["status"] == "duplicate" for r in results),
             "skipped": sum(r["status"] == "skipped" for r in results), "slides": results}
 
@@ -186,7 +197,7 @@ def fill(project, bindings, path, facts_path=None, force=False):
     prepared = {r["layout_id"] for r in prep.get("personal_layouts", [])}
     fact_bytes = Path(facts_path).read_bytes() if facts_path else None
     facts = _normalize_facts(json.loads(fact_bytes)) if fact_bytes is not None else {}
-    choices = [r for r in _candidates(path, prep["genre"]) if r["layout"]["intent"] == intent
+    choices = [r for r in _candidates(path, None if prep.get("mix_genres") else prep["genre"]) if r["layout"]["intent"] == intent
                and r["layout_id"] in prepared and request.get("layout_id", r["layout_id"]) == r["layout_id"]]
     if not choices:
         raise ValueError("no_matching_layout")
@@ -229,7 +240,7 @@ def check_fills(project, html_dir, assets, facts_path):
 
 
 def register(sub):
-    for name in ("status", "inspect", "learn", "layout", "fill", "feedback"):
+    for name in ("status", "inspect", "learn", "layout", "patterns", "import-patterns", "fill", "feedback"):
         cmd = sub.add_parser(name)
         cmd.set_defaults(personal=True)
         if name != "inspect":
@@ -237,13 +248,24 @@ def register(sub):
         if name in ("learn", "inspect"):
             cmd.add_argument("source")
             cmd.add_argument("--pages", required=name=="learn", default="all")
-        if name in ("learn", "feedback"):
+        if name in ("learn", "feedback", "import-patterns"):
             cmd.add_argument("--sha256", required=True, help="Digest of the approved attachment")
             cmd.add_argument("--confirmed", action="store_true")
         if name == "inspect":
+            cmd.add_argument("--designs", action="store_true", help="Explain measurable reusable design candidates")
             cmd.add_argument("-o", "--output", help="Optional private inventory including original text")
-        if name == "learn":
+        if name in ("learn","import-patterns"):
             cmd.add_argument("--genre", required=True)
+        if name == "learn":
+            cmd.add_argument("--scope", choices=("layouts","modules","both"), default="layouts")
+            cmd.add_argument("--patterns", help="Approved pattern IDs separated by commas, with --scope modules")
+        if name == "import-patterns":
+            cmd.add_argument("source")
+        if name == "patterns":
+            cmd.add_argument("--kind", choices=("metrics","figure","comparison","takeaway"))
+            cmd.add_argument("--retire")
+            cmd.add_argument("--confirmed",action="store_true")
+            cmd.add_argument("--export")
         if name == "layout":
             cmd.add_argument("--id", required=True)
             cmd.add_argument("--retire", action="store_true")
@@ -262,17 +284,23 @@ def register(sub):
 def dispatch(args):
     if args.cmd == "inspect":
         from inspect_source import inspect_source
-        metrics = inspect_source(args.source, _pages(args.pages), args.output)
+        metrics = inspect_source(args.source, _pages(args.pages), args.output, designs=args.designs)
     else:
         path = library_path(args.library)
         if args.cmd == "status":
             metrics = {"profile": _digest(str(path).encode())[:12] if path else None,
-                       "layouts": len(_candidates(path)), "chromium": browser_ready(),
+                       "layouts": len(_candidates(path)), "patterns": len(pattern_store.read_patterns(path)),
+                       "chromium": browser_ready(),
                        "photos": "opt_in", "knowledge": "opt_in", "learning": "confirm_each"}
         elif args.cmd == "layout":
             metrics = layout_info(path, args.id, args.retire, args.confirmed)
         elif args.cmd == "learn":
-            metrics = learn(path, args.source, args.genre, _pages(args.pages), args.sha256, args.confirmed)
+            metrics = learn(path, args.source, args.genre, _pages(args.pages), args.sha256, args.confirmed,
+                            args.scope, args.patterns)
+        elif args.cmd == "patterns":
+            metrics = pattern_store.catalog(path, args.kind, args.export, args.retire, args.confirmed)
+        elif args.cmd == "import-patterns":
+            metrics = pattern_store.import_patterns(path, args.source, args.genre, args.sha256, args.confirmed)
         elif args.cmd == "fill":
             metrics = fill(args.project, args.bindings, path, args.facts, args.force_overwrite)
         else:

@@ -46,6 +46,7 @@ from adaptive_render import (  # noqa: E402
 )
 import outline_plan
 import personal_library
+import pattern_store
 from deck_diff import diff_decks  # noqa: E402
 from html_fact_inject import inject_html_dir  # noqa: E402
 from judgment_store import recall_judgments  # noqa: E402
@@ -156,6 +157,7 @@ def cmd_prepare(
     style: str | Path | None = None,
     pages: str | None = None,
     library: str | Path | None = None,
+    mix_genres: bool = False,
 ) -> dict[str, Any]:
     pdir = Path(project_dir)
     pdir.mkdir(parents=True, exist_ok=True)
@@ -207,9 +209,13 @@ def cmd_prepare(
     # Recall genre-filtered bundled exemplars as fallback behind user's self-built HTML templates
     exemplar_htmls = _select_exemplar_htmls(canon_genre)
 
-    layouts = personal_library.recall(canon_genre, library)
+    wanted_genre = None if mix_genres else canon_genre
+    layouts = personal_library.recall(wanted_genre, library)
+    patterns = pattern_store.read_patterns(personal_library.library_path(library), wanted_genre)
     prep = {
         "personal_layouts": layouts,
+        "mix_genres": mix_genres,
+        "personal_patterns": patterns,
         "genre": canon_genre,
         "style_profile": {k: style_doc[k] for k in ("id", "name", "version")} if style_doc else None,
         "rhythm_rule": style_doc["rhythm"]["value"] if style_doc else None,
@@ -250,6 +256,7 @@ def cmd_prepare(
         metrics={
             "action": "prepare",
             "personal_layouts": len(layouts),
+            "personal_patterns": len(patterns),
             "genre": canon_genre,
             "theme": theme["id"],
             "tokens_css": str(tokens_css_path),
@@ -936,6 +943,7 @@ def main() -> None:
     p_p.add_argument("--genre", required=True)
     p_p.add_argument("--db")
     p_p.add_argument("--library", help="Optional personal layouts.sqlite")
+    p_p.add_argument("--mix-genres", action="store_true", help="Include reference designs from other genres")
     p_p.add_argument("--judgments")
     p_p.add_argument("--facts")
     p_p.add_argument("--theme", default="executive_light")
@@ -1003,7 +1011,7 @@ def main() -> None:
         if getattr(args, "personal", False):
             report = personal_library.dispatch(args)
         elif args.cmd == "prepare":
-            report = cmd_prepare(args.project, args.genre, args.db, args.judgments, args.facts, args.theme, args.base_pptx, args.style, args.pages, args.library)
+            report = cmd_prepare(args.project, args.genre, args.db, args.judgments, args.facts, args.theme, args.base_pptx, args.style, args.pages, args.library, args.mix_genres)
         elif args.cmd == "plan":
             report = outline_plan.run(args.project, args.outline, args.facts, args.pages, args.allow_gaps)
         elif args.cmd == "plan-sync":

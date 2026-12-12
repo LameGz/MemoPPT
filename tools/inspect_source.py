@@ -113,7 +113,7 @@ def _write_review(output, source, inventory):
             temp.unlink(missing_ok=True)
 
 
-def inspect_source(path, pages=None, output=None) -> dict:
+def inspect_source(path, pages=None, output=None, *, designs=False) -> dict:
     """Return non-content metrics for the requested 1-based pages. No library writes."""
     source = Path(path)
     kind = source.suffix.lower().lstrip(".")
@@ -126,5 +126,8 @@ def inspect_source(path, pages=None, output=None) -> dict:
     inventory["format"] = kind
     if output is not None:
         _write_review(output, source, inventory)
-    return dict(format=kind, sha256=inventory["sha256"], page_count=inventory["page_count"],
-                slides=[_summary(slide, kind) for slide in inventory["slides"]])
+    pages_out = [_summary(slide, kind) for slide in inventory["slides"]]
+    if designs:
+        for summary, slide in zip(pages_out, inventory["slides"]):
+            summary["designs"] = slide.get("designs", [])
+    return dict(format=kind, sha256=inventory["sha256"], page_count=inventory["page_count"], slides=pages_out)
