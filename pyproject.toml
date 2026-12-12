@@ -34,4 +34,5 @@ memoppt = [
     "taxonomy.json", "SKILL.md", "NOTICE", "THIRD_PARTY.md",
     "assets/icons/*.svg", "docs/*.md",
     "samples/genres_suite/html/*.html", "samples/showcase_svg/html/*.html",
+    "samples/v42_demo/*.json",
 ]

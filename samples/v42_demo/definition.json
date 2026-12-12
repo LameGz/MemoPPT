@@ -1,0 +1,25 @@
+{
+  "schema": "memoppt.patterns/1",
+  "patterns": [
+    {
+      "kind": "comparison",
+      "rules": {
+        "count": 2,
+        "heading_pt": 22,
+        "body_pt": 16,
+        "align": "left",
+        "gap": 18,
+        "gutter": 64
+      }
+    },
+    {
+      "kind": "takeaway",
+      "rules": {
+        "accent": "left",
+        "text_pt": 17,
+        "height": 68,
+        "inset": 28
+      }
+    }
+  ]
+}

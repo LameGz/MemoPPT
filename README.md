@@ -4,15 +4,15 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0F766E?style=flat-square" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/version-4.1.0-0F172A?style=flat-square" alt="Version 4.1.0">
+  <img src="https://img.shields.io/badge/version-4.2.0-0F172A?style=flat-square" alt="Version 4.2.0">
   <img src="https://img.shields.io/badge/Python-3.10%2B-2563EB?style=flat-square" alt="Python 3.10+">
   <a href="tests"><img src="https://img.shields.io/badge/tests-pytest-0F766E?style=flat-square" alt="pytest"></a>
 </p>
 
 <p align="center">
-  <b>MemoPPT —— 一个跑在 Hermes 上、会记事、先定大纲再动工的 PPT 助手。</b><br>
-  先用线框策划稿跟你对齐每页结论和证据，拍板后再用你自己的图、模板和资料，出打开就能改的原生 PPTX；<br>
-  收到旧稿先问你愿不愿意学。只学你选的页面，下次用新材料填进熟悉的版式。
+  <b>MemoPPT 让 Hermes 和其他 Coding Agent 用上你自己的设计库。</b><br>
+  先问你是否愿意学。可以留一整页，也可以只留指标栏、图注或结论的排法。<br>
+  下次用新数据和新图片组合成一页，交付可离线打开的 HTML 或可编辑 PPTX。
 </p>
 
 <p align="center">
@@ -26,7 +26,26 @@
 
 <br>
 
-## 4.1 · 这页值得留下，下次还用它
+## 4.2 · 喜欢甲稿的指标栏，也喜欢乙稿的图注
+
+你发来一份硬件架构汇报。整页有产品图、架构图和多组文字，直接套用很难。但右下角三列指标很有用。每列都是标签在上、解释在下，数字用 21 磅，单位缩到 9.75 磅。你可以说“只学第 2 页右下角那组数字”。
+
+下一份汇报，Agent 能把这组指标移到页顶，再从另一份稿里借来图片、图注和来源的排法。图片由本次材料或获准使用的图库提供。定稿只把图注从 13 磅改为 15 磅，复盘就只记录这一处调整。确认以后也想这样用，才另存新版。原版仍可选。
+
+[三页演示](samples/v42_demo/run.py)用九份仓库样稿做对照。36 页里有 9 页能整页换填，21 页能提取至少一个通过两轮试填的模块，其中 12 页只能复用局部。两项统计有重叠。这是随包样稿的结果，未评估任意外部稿件的识别率。
+
+![PowerPoint 实测第二页，顶端指标来自左侧硬件架构稿，图注来自另一份参考稿](samples/v42_demo/composed.png)
+
+| 想完成的事 | 从哪里开始 |
+| --- | --- |
+| 在 Hermes 或其他支持技能的宿主里用 | 安装完整目录，读取 [SKILL.md](SKILL.md) |
+| 查看字号、组合关系、图注与 SVG | [逐元素审阅与整页换填](docs/element-learning.md) |
+| 让 Coding Agent 组合不同来源，接入已有图库 | [通用命令、JSON 协议和示例](docs/portable-learning.md) |
+| 不装 PowerPoint 先走通一次 | 安装依赖和 Chromium 后运行 `python samples/v42_demo/run.py --out demo42` |
+
+本版覆盖指标组、图与说明、并列说明和结论条四种结构。通用 Skill 依赖宿主唤起，偶尔可能漏问。没有明确同意就不入库。
+
+### 整页复用仍可独立使用
 
 发来一份 PPT 让 Hermes 做摘要，它会在办完正事后问你要不要学版式。答一句“只学第 4 页”，MemoPPT 会拆开组合，逐个记录标题、数值、单位和图下小字的位置与样式。比如同一个框里的 `6.4` 是 21 磅，`ms` 是 9.75 磅。下次做同类汇报时用新事实填入，再检查文字能否放得下。
 
@@ -39,7 +58,7 @@
 1. **一上来就闷头画全套精美页面**：论点还没对齐、数据还没补全，就先耗半天做排版，老板看一眼说“逻辑不对，第三章重写”，整套设计全作废。
 2. **做完就忘，每次从零开始**：记不住老板上次删了什么页、改了什么字号，套不上公司母版，还容易顺手编数字、贴错产品图，或者把整页压成图片根本没法二次修改。
 
-**`MemoPPT`** 换了一套务实的做法：它依托 **Hermes** 调度，把做 PPT 拆成**“先审大纲和策划稿 → 确认后再设计出稿 → 定稿后把经验存下来”**的完整闭环。平时不重造知识库，也不塞黑盒向量库，你攒下来的模板、图片、风格档案和偏好记录，全都是硬盘上看得见、随时能改的普通文件。
+**MemoPPT** 最初为 Hermes 设计。宿主负责听懂需求、向你确认、检索获准使用的资料。程序把测量结果和定稿反馈保存在本机。换一个 Coding Agent，只要你指定同一份个人库，它就能继续用。图库、知识库、整稿归档都可以单独关闭。
 
 ## 先把边界说清楚
 
@@ -54,12 +73,12 @@
   <img src="docs/assets/architecture.png" alt="MemoPPT v4.0 整体架构：先定大纲出策划稿，再走 Hermes 自学习闭环与混合画图法" width="100%">
 </p>
 
-整套流程分成五件实在事，由 `tools/hermes_ppt.py` 串起来（急单也保留了跳过策划直出稿的**快速单**）：
+通用入口是 `python tools/agent_harness.py` 或安装后的 `memoppt`。原有的 `tools/hermes_ppt.py` 命令也能继续用。
 
 1. **先写大纲、出可改策划稿，拍板后再画图（v4.0）**
    标准单先按“每页一个明确结论”写 `outline.json`，脚本自动检查页数预算、章内结构和证据绑定；资料缺口直接返回退出码 `6` 并写出 `retrieval_queries.json`，交给 WeKnora 等知识库补齐。接着先出一份黑白线框、带“策划稿 · 未设计”水印和配图占位的原生可编辑 `draft.pptx`。审阅人直接改策划稿后还能用 `plan-sync` 回写大纲；明确确认写入 `plan_lock.json` 后，正式设计阶段才会开工，并逐页核对页序、主张和事实编号不跑偏。
 2. **学别人的好 PPT，攒自己的模板库**
-   指定公司母版时优先遵循母版。确认学习后，`learn` 把通过两轮试填的页面存进个人版式库。新项目用 `prepare` 找回同类版式，`fill` 填入新内容。定稿获准复盘后，`feedback` 记录采用结果。PDF 可用 `style_profile.py` 提取风格参考。
+   指定公司母版时优先遵循母版。确认学习后，`learn` 把通过两轮试填的页面或模块存进个人版式库。新项目用 `prepare` 找回候选，`fill` 换整页，`compose` 组合局部。定稿获准复盘后，`feedback` 按实际使用的版本记录结果。PDF 可用 `style_profile.py` 提取风格参考。
 3. **复用你已有的图，绝不瞎编产品图**
    经你授权，扫描指定目录里的实拍照片、历史 PPT 里的真图和 PDF 报告原图。能确定唯一对应产品时自动绑定；有多张候选或拿不准时，拼出一张带 `#0..#6` 编号的中文联系表让你挑（选 `#0` 表示都不要，不会硬凑，更不会偷偷 AI 生假图）。你选中的图以后排更前，老板手工换掉的旧图会自动降权。
 4. **资料留在原知识库，上页数字锁死源头**
@@ -121,7 +140,7 @@
 
 ## 攒下来的东西长什么样
 
-个人版式库默认保存在当前配置的 `HERMES_HOME/memoppt/layouts.sqlite`，可以单独备份。以下列出项目文件和可选的旧版归档库。
+个人版式库按 `--library`、`MEMOPPT_HOME/layouts.sqlite`、`HERMES_HOME/memoppt/layouts.sqlite` 的顺序选择。未配置时不积累。可以单独备份，以下列出项目文件和可选的旧版归档库。
 
 ```text
 workspace/
@@ -143,7 +162,7 @@ workspace/
 
 ## 跑起来
 
-用 Hermes 安装时，保留包含 `SKILL.md`、`tools`、`taxonomy.json` 和资源目录的完整源码包。单独使用 Python 命令行时，可从仓库根目录运行 `python -m pip install .`，然后用 `memoppt prepare --project work/demo --genre executive_report` 检查安装。制作幻灯片还需要 Playwright 及其 Chromium 浏览器。
+用技能目录安装时，保留包含 `SKILL.md`、`tools`、`taxonomy.json` 和资源目录的完整源码包。单独使用 Python 命令行时，可从仓库根目录运行 `python -m pip install ".[extract]"`，然后用 `memoppt prepare --project work/demo --genre executive_report` 检查安装。制作幻灯片还需要 Playwright 及其 Chromium 浏览器。
 
 使用 Python 3.10+ 和 Playwright Chromium。需要真机渲染时，在 Windows 上安装桌面版 PowerPoint，并在运行 MemoPPT 的同一个 Python 环境执行 `python -m pip install pywin32`。
 
@@ -227,6 +246,7 @@ pytest -q
 | --- | --- |
 | [`SKILL.md`](SKILL.md) | Hermes 的收件、制稿与定稿入口 |
 | [逐元素学习与换填](docs/element-learning.md) | 查看单页结构，选择学习范围，换入新材料，记录反馈 |
+| [跨稿组合与通用接口](docs/portable-learning.md) | 多来源设计、版本、图片交接、离线交付和 JSON 调用 |
 | [HTML 编排与归档](docs/authoring-reference.md) | HTML 构建、图表、素材与可选旧归档命令 |
 | [`docs/outline-and-draft.md`](docs/outline-and-draft.md) | v4.0 大纲校验、WeKnora 补证据、线框策划稿、确认锁与 `plan-sync` 回写指南 |
 | [`docs/hybrid-diagram-recipes.md`](docs/hybrid-diagram-recipes.md) | HTML 文字 + 无字 SVG 连线的混合画图法与排版避坑 |
