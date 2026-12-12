@@ -37,3 +37,16 @@ def test_geometry_and_tokens_from_design_and_current_project():
     request["modules"][0]["items"][0]["fact"]="F11"
     with pytest.raises(ValueError,match="fact"):
         assemble(theme,safe,request,designs,facts,"ab12")
+
+
+def test_sparse_comparison_uses_vertical_space_and_readable_minimums():
+    from adaptive_render import derive_theme_and_safe_area
+    from pattern_render import assemble
+    file=ROOT/"samples/v35_showcase/deck_bp_dark.pptx"
+    group=next(d for d in inspect_deck(file.read_bytes(),[2])["slides"][0]["designs"] if d["kind"]=="comparison")
+    request=dict(page_id="p01",intent="compare",title="Comparison",modules=[dict(
+        kind="comparison",items=[dict(heading="Heading",body="Just one sentence.")]*3)])
+    layout,_,_=assemble(*derive_theme_and_safe_area("executive_light"),request,[group],{},"ab12")
+    bodies=[n for n in layout["nodes"] if n["id"].endswith("_body0")]
+    assert bodies[0]["runs"][0]["pt"]>=14 and 250<bodies[0]["box"][1]<420
+    assert group["rules"]["body_pt"]==10.5

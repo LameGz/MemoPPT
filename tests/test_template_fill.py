@@ -19,6 +19,14 @@ from layout_relations import infer_relations
 from template_fill import compile_layout, measurement_page, render, slots, validate
 
 
+@pytest.mark.parametrize("intent", ["cover","section","metrics"])
+def test_layout_intent_reaches_visual_critic(intent):
+    layout={"background":"#FFFFFF","intent":intent,"nodes":[],"relations":[]}
+    doc=html.fromstring(render(layout,"a","page",{},{}))
+    assert doc.xpath("//body/@data-slide-kind")==[intent]
+    assert doc.xpath("//meta[@name='ppt-intent']/@content")==[intent]
+
+
 def figure_layout(image_x=540, ambiguous=False):
     deck = Presentation()
     deck.slide_width, deck.slide_height = 1280 * 9525, 720 * 9525

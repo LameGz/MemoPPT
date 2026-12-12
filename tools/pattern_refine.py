@@ -7,7 +7,7 @@ import json
 import sqlite3
 
 from design_patterns import definition
-from pattern_render import _metric_dimensions, trial
+from pattern_render import rendered_sizes, trial
 from pattern_store import has_patterns, initialize, put, validated
 from template_fill import measurement_page
 
@@ -26,26 +26,14 @@ def _propose(parent,changes):
     if "unit_pt" in targets:
         # The renderer scales the source unit with the value. Preserve the
         # edited visible size when the original number needed enlarging.
-        value_pt=_metric_dimensions(rules)[0]
+        value_pt=rendered_sizes("metrics",rules)["value_pt"]
         rules["unit_pt"]=targets["unit_pt"]*rules["value_pt"]/value_pt
     child=definition(parent["kind"],rules)
     if child["pattern_id"]==parent["pattern_id"]:
         raise ValueError("unchanged_pattern")
     # Avoid silently recording preferences that the renderer would clamp away.
     r=child["rules"]
-    if child["kind"]=="metrics":
-        value,unit,label,note,_,_=_metric_dimensions(r)
-        rendered=dict(value_pt=value,unit_pt=unit,label_pt=label,note_pt=note)
-    else:
-        rendered=r.copy()
-        if child["kind"]=="figure":
-            rendered["caption_pt"]=max(10.5,min(20,r["caption_pt"]))
-            rendered["credit_pt"]=max(9,min(rendered["caption_pt"],r["credit_pt"]))
-        elif child["kind"]=="takeaway":
-            rendered["text_pt"]=max(12,min(23,r["text_pt"]))
-        elif child["kind"]=="comparison":
-            rendered["heading_pt"]=max(15,min(28,r["heading_pt"]))
-            rendered["body_pt"]=max(11,min(20,rendered["heading_pt"]-1,r["body_pt"]))
+    rendered={**r,**rendered_sizes(child["kind"],r)}
     if any(abs(rendered[k]-v)>.01 for k,v in targets.items()):
         raise ValueError("adjustment_outside_render_limits")
     return child

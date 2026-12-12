@@ -237,7 +237,8 @@ def render(layout, layout_id, page_id, fields, facts, *, preview=False, image_sh
             body.append(f'<div id="{name}" data-ppt-role="{role}"{native_name} style="{css}">{content}</div>')
     return (f'<!doctype html><html><head><meta charset="utf-8"><meta name="ppt-page-id" content="{page_id}">'
             f'<meta name="ppt-intent" content="{layout["intent"]}"><meta name="ppt-template-id" content="{layout_id}">'
-            f'<style>{"".join(styles)}</style></head><body data-ppt-slide>{"".join(body)}</body></html>')
+            f'<style>{"".join(styles)}</style></head><body data-ppt-slide data-slide-kind="{layout["intent"]}">'
+            f'{"".join(body)}</body></html>')
 
 
 @contextmanager

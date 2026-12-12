@@ -75,13 +75,28 @@ class _Page:
         return name
 
 
-def _metric_dimensions(r):
+def rendered_sizes(kind,r):
+    """Resolve type sizes once for both the compiler and a proposed revision."""
+    if kind=="comparison":
+        heading=_clamp(r["heading_pt"],19,28)
+        return dict(heading_pt=heading,body_pt=_clamp(r["body_pt"],14,min(20,heading-1)))
+    if kind=="takeaway":
+        return dict(text_pt=_clamp(r["text_pt"],12,23))
+    if kind=="figure":
+        cap=_clamp(r["caption_pt"],10.5,20)
+        return dict(caption_pt=cap,credit_pt=_clamp(r["credit_pt"],9,cap) if r["credit_pt"] else 0)
     # Scale the value and unit together. Floor sizes match the existing native
     # lint rules. Record both the extracted and the actually rendered sizes.
     value = _clamp(r["value_pt"], 28, 40)
     unit = _clamp(r["unit_pt"] * value/r["value_pt"], 10, value*.85) if r["unit_pt"] else None
     label = _clamp(r["label_pt"], 11, 19)
     note = _clamp(r["note_pt"], 9.5, 15) if r["note_pt"] else 0
+    return dict(value_pt=value,unit_pt=unit,label_pt=label,note_pt=note)
+
+
+def _metric_dimensions(r):
+    sizes=rendered_sizes("metrics",r)
+    value,unit,label,note=(sizes[f+"_pt"] for f in ("value","unit","label","note"))
     gap = _clamp(r["gap"], 4, 15)
     height = _line(value)+_line(label)+gap+(_line(note)+gap if note else 0)
     return value,unit,label,note,gap,height
@@ -136,13 +151,18 @@ def _comparison(p, r, data, box):
         raise ValueError("comparison_count_mismatch")
     gutter=_clamp(r["gutter"],20,96)
     cw=(w-gutter*(len(items)-1))/len(items)
+    # When the comparison stands alone, leave some of the available space
+    # above its headings instead of forcing all columns against the title.
+    offset=_clamp((h-205)*.42,0,110)
+    y+=offset
+    h-=offset
+    sizes=rendered_sizes("comparison",r)
+    hp,bp=sizes["heading_pt"],sizes["body_pt"]
     for i,item in enumerate(items):
         if not isinstance(item,dict) or set(item)!={"heading","body"}:
             raise ValueError("invalid_comparison_item")
         left=x+i*(cw+gutter)
         p.shape(f"rule{i}",(left,y,cw,3),"accent")
-        hp=_clamp(r["heading_pt"],15,28)
-        bp=_clamp(r["body_pt"],11, min(20,hp-1))
         p.text(f"heading{i}",(left,y+18,cw,_line(hp)),item["heading"],hp,
                bold=True,align=r["align"],field="heading_pt")
         top=18+_line(hp)+_clamp(r["gap"],6,36)
@@ -157,8 +177,8 @@ def _figure(p, r, data, box):
         raise ValueError("invalid_figure_aside")
     if bool(data.get("credit")) != bool(r["credit_pt"]):
         raise ValueError("figure_credit_mismatch")
-    cap=_clamp(r["caption_pt"],10.5,20)
-    credit=_clamp(r["credit_pt"],9,cap) if r["credit_pt"] else 0
+    sizes=rendered_sizes("figure",r)
+    cap,credit=sizes["caption_pt"],sizes["credit_pt"]
     # Reserve space for one extra caption line and keep credit attached.
     stack=r["caption_gap"]+2*_line(cap)+(r["credit_gap"]+_line(credit) if credit else 0)
     width=min(w*(.57 if aside else 1), (h-stack)*r["aspect"])
@@ -194,7 +214,7 @@ def _takeaway(p, r, data, box):
     elif r["accent"]=="top":
         p.shape("mark",(x,y,w,4),"accent")
     inset=_clamp(r["inset"],16,72)
-    pt=_clamp(r["text_pt"],12,23)
+    pt=rendered_sizes("takeaway",r)["text_pt"]
     p.text("text",(x+inset,y+(h-_line(pt))/2,w-2*inset,_line(pt)),data.get("text"),pt,
            "banner",bold=True,field="text_pt")
 

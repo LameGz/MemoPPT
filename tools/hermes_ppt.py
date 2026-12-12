@@ -1089,6 +1089,8 @@ def execute(args):
         return report, EXIT_ERROR
 
     summary = {k: report[k] for k in ("tool", "version", "status", "problems", "warnings", "metrics") if k in report}
+    if report.get("visual_critic") and report["visual_critic"].get("problems"):
+        summary["visual_problems"] = report["visual_critic"]["problems"]
     if args.cmd == "mark-final":
         for key in ("next_actions", "proposed_outline_rulings", "proposed_rulings",
                     "proposed_style_updates", "memory_entry_suggestion"):
