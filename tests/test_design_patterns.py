@@ -121,3 +121,39 @@ def test_equal_width_short_comparison_columns_have_measured_hierarchy():
     assert comparison["rules"]["body_pt"] == 13
     assert comparison["rules"]["gap"] == 13
     assert comparison["rules"]["gutter"] == 90
+
+
+def test_find_sibling_groups_through_shared_baselines_not_object_names():
+    path=ROOT/"samples/genres_suite/genres_6_track_b2.pptx"
+    third,fourth,fifth=inspect_deck(path.read_bytes(),[3,4,5])["slides"]
+    expected=[(third,4,"above",27),(fourth,3,"below",30),(fifth,3,"above",28.5)]
+    for slide,count,position,size in expected:
+        metric=parts(slide)["metrics"]
+        assert metric["rules"]["axis"]=="row"
+        assert metric["rules"]["count"]==count and metric["rules"]["value_pt"]==size
+        assert metric["rules"]["label_position"]==position and metric["rules"]["note_pt"]
+        assert metric["evidence"]["sibling_groups"]==count
+    assert parts(third)["takeaway"]["rules"]["height"]==64
+
+
+def test_comparison_without_powerpoint_group_and_standalone_conclusion():
+    deck=inspect_deck((ROOT/"samples/v35_showcase/deck_bp_dark.pptx").read_bytes(),[2])
+    comparison=parts(deck["slides"][0])["comparison"]
+    assert comparison["rules"]["count"]==3
+    assert comparison["rules"]["heading_pt"]==12.75
+    assert comparison["rules"]["body_pt"]==10.5
+    other=ROOT/"samples/v35_showcase/deck_consulting_strategy.pptx"
+    banner=parts(inspect_deck(other.read_bytes(),[2])["slides"][0])["takeaway"]
+    assert banner["rules"]["inset"]==23
+
+
+def test_reject_uneven_peers_and_unfilled_footer():
+    deck,page=blank()
+    for i,x in enumerate((70,440,830)):
+        group=page.shapes.add_group_shape()
+        text(group,x,90,320,18,"组别",10)
+        text(group,x,120,320,44,"日历" if i==1 else "45%",27)
+        text(group,x,174,320,18,"说明",10)
+    text(page,50,600,1180,54,"常规页脚",13)
+    designs=parts(review(deck))
+    assert "metrics" not in designs and "takeaway" not in designs

@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 from collections import defaultdict
 from statistics import median
 
@@ -54,8 +55,7 @@ def definition(kind, rules):
                 raise ValueError("invalid_pattern_measurement")
             clean[field] = int(value) if field == "count" else round(float(value), 3)
     if kind == "metrics" and (clean["value_pt"] <= max(clean["label_pt"], clean["note_pt"])
-                              or clean["unit_pt"] > clean["value_pt"]
-                              or (clean["label_position"] == "below" and clean["note_pt"])):
+                              or clean["unit_pt"] > clean["value_pt"]):
         raise ValueError("inconsistent_metric_hierarchy")
     if kind == "comparison" and clean["heading_pt"] <= clean["body_pt"]:
         raise ValueError("inconsistent_comparison_hierarchy")
@@ -177,7 +177,7 @@ def _figures(nodes, edges):
         if rel["kind"] != "caption_of":
             continue
         image, caption = nodes[rel["to"]], nodes[rel["from"]]
-        if image["kind"] != "picture" or image.get("linked") or image.get("svg_part"):
+        if image["kind"] != "picture" or image.get("linked"):
             continue
         if sum(e["kind"]=="caption_of" and e["to"]==image["id"] for e in edges) != 1:
             continue
@@ -188,7 +188,114 @@ def _figures(nodes, edges):
         r = dict(aspect=image["box"][2]/image["box"][3], caption_gap=_gap(image, caption),
                  caption_pt=_pt(caption), credit_gap=_gap(caption, credits[0]) if credits else 0,
                  credit_pt=_pt(credits[0]) if credits else 0, align=_align(caption))
-        yield _propose("figure", r, dict(confidence=rel["confidence"], has_credit=bool(credits)))
+        yield _propose("figure", r, dict(confidence=rel["confidence"], has_credit=bool(credits),
+                                        source_vector=bool(image.get("svg_part"))))
+
+
+def _peer_rows(nodes, edges):
+    """Connected row peers form a candidate only if the entire run agrees."""
+    links=defaultdict(set)
+    for edge in edges:
+        if edge["kind"]=="row_peer":
+            a,b=edge["from"],edge["to"]
+            links[a].add(b)
+            links[b].add(a)
+    seen=set()
+    for key in links:
+        if key in seen:
+            continue
+        todo={key}
+        ids=set()
+        while todo:
+            item=todo.pop()
+            ids.add(item)
+            todo.update(links[item]-ids)
+        seen.update(ids)
+        if not 2<=len(ids)<=6:
+            continue
+        row=sorted((nodes[i] for i in ids),key=lambda n:n["box"][0])
+        boxes=[n["box"] for n in row]
+        if max(b[1] for b in boxes)-min(b[1] for b in boxes)>5:
+            continue
+        if max(b[2] for b in boxes)>1.1*min(b[2] for b in boxes):
+            continue
+        gutter=[b[0]-a[0]-a[2] for a,b in zip(boxes,boxes[1:])]
+        if min(gutter)<0 or max(gutter)-min(gutter)>10:
+            continue
+        yield row,median(gutter)
+
+
+_VALUE=re.compile(r"^[+±−–-]?[¥￥$€]?\s*\d[\d,.，]*\s*(?:-?[A-Za-z%％‰/]+|[万亿千]?(?:人|家|倍|元|天|万元|月|个月|年|秒|台|件|套)?)?$")
+
+
+def _sibling_metrics(columns,gutter):
+    if any(len(c)!=3 for c in columns):
+        return
+    levels=list(zip(*columns))
+    sizes=[median(_pt(t) for t in level) for level in levels]
+    value=0 if sizes[0]>sizes[1] else 1
+    if sizes[value]<14 or any(not _VALUE.fullmatch(t["text"].strip()) for t in levels[value]):
+        return
+    for level in levels:
+        pts=[_pt(n) for n in level]
+        tops=[n["box"][1] for n in level]
+        if not min(pts) or max(pts)>min(pts)*1.15 or max(tops)-min(tops)>5:
+            return
+    if len({_align(n) for col in columns for n in col})!=1:
+        return
+    if any(max(n["box"][0] for n in c)-min(n["box"][0] for n in c)>6 for c in columns):
+        return
+    gaps=[_gap(a,b) for c in columns for a,b in zip(c,c[1:])]
+    if min(gaps)<-1 or max(gaps)>28:
+        return
+    units=[]
+    for t in levels[value]:
+        runs=[r for r in t["runs"] if r.get("text","").strip()]
+        units.append((runs[-1].get("pt") or 0) if len(runs)==2 else 0)
+    r=dict(axis="row",count=len(columns),value_pt=sizes[value],align=_align(columns[0][0]),
+           label_pt=sizes[1-value],note_pt=sizes[2],label_position="above" if value else "below",
+           unit_pt=median(units),gap=max(0,median(gaps)),gutter=gutter)
+    tops=[n["box"][1] for n in levels[value]]
+    yield _propose("metrics",r,dict(rows=1,columns=len(columns),sibling_groups=len(columns),
+                                   baseline_spread_px=round(max(tops)-min(tops),2)))
+
+
+def _repeated(nodes,edges):
+    children=defaultdict(list)
+    below={e["to"]:nodes[e["from"]] for e in edges if e["kind"]=="column_peer"}
+    for n in nodes.values():
+        if n["kind"]!="shape":
+            children[n["parent"]].append(n)
+    for row,gutter in _peer_rows(nodes,edges):
+        if all(n["kind"]=="group" for n in row):
+            columns=[sorted(children[n["id"]],key=lambda t:t["box"][1]) for n in row]
+            if all(t["kind"]=="text" for c in columns for t in c):
+                yield from _sibling_metrics(columns,gutter)
+        elif len(row)<=4 and all(n["kind"]=="text" and n["parent"] is None and n["id"] in below for n in row):
+            bodies=[below[n["id"]] for n in row]
+            if any(b["kind"]!="text" or _VALUE.fullmatch(a["text"].strip()) or _pt(a)<12
+                   or not _pt(a)>=1.15*_pt(b)>0 or not 0<=_gap(a,b)<=36
+                   or abs(b["box"][0]-a["box"][0])>5 or abs(b["box"][2]-a["box"][2])>10
+                   for a,b in zip(row,bodies)):
+                continue
+            if len({_align(n) for n in row+bodies})>1:
+                continue
+            yield _propose("comparison",dict(count=len(row),heading_pt=median(map(_pt,row)),
+                body_pt=median(map(_pt,bodies)),gap=median(_gap(a,b) for a,b in zip(row,bodies)),
+                gutter=gutter,align=_align(row[0])),dict(equal_columns=True,grouped=False))
+
+
+def _callouts(nodes,canvas):
+    for n in nodes.values():
+        _,y,w,h=n["box"]
+        if (n["kind"]!="text" or n["parent"] or not .69*canvas["height"]<=y<.9*canvas["height"]
+                or not 30<=h<=140 or w<.55*canvas["width"] or _pt(n)<10
+                or not (n["style"].get("fill") or {}).get("rgb") or len(n["paragraphs"])!=1):
+            continue
+        attrs=n["body"]["attributes"]
+        inset=float(attrs.get("lIns",0))*1280/canvas["width_emu"]
+        yield _propose("takeaway",dict(accent="none",text_pt=_pt(n),height=h,inset=inset),
+                       dict(width_fraction=round(w/canvas["width"],3),bottom_band=True,grouped=False))
 
 
 def _groups(nodes, canvas):
@@ -245,5 +352,6 @@ def discover(slide, canvas):
         nodes[n["id"]] = n
     edges = [e for e in slide["relations"] if not e.get("ambiguous") and e["confidence"] >= .75
              and e["from"] in nodes and e["to"] in nodes]
-    found = [*_metrics(nodes, edges), *_figures(nodes, edges), *_groups(nodes, canvas)]
+    found = [*_metrics(nodes, edges), *_figures(nodes, edges), *_groups(nodes, canvas),
+             *_repeated(nodes,edges), *_callouts(nodes,canvas)]
     return list({p["pattern_id"]:p for p in found if p}.values())
