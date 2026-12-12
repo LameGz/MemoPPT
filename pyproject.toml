@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "memoppt"
-version = "4.1.0"
-description = "MemoPPT: Hermes-scheduled self-learning HTML+SVG-to-PPTX kit with PDF/PPTX reference dissection, grounded asset reuse, self-growing templates, and honest quality gates."
+version = "4.2.0"
+description = "MemoPPT learns reusable slide layouts and design patterns for Hermes and other coding agents. Compose grounded HTML and editable PPTX with local feedback."
 readme = "SKILL.md"
 license = "MIT"
 requires-python = ">=3.10"
@@ -22,7 +22,7 @@ render = ["pywin32>=306; platform_system == 'Windows'", "PyMuPDF>=1.24.0"]
 dev = ["pytest>=8.0.0"]
 
 [project.scripts]
-memoppt = "memoppt.tools.hermes_ppt:main"
+memoppt = "memoppt.tools.agent_harness:main"
 
 [tool.setuptools]
 packages = ["memoppt", "memoppt.tools"]

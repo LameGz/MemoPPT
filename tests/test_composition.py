@@ -128,12 +128,21 @@ def test_supplied_image_is_pinned_to_slot_and_bytes(prepared,commands):
     from personal_library import check_fills
     asset={"id":"chip","path":str(NEW),"entity_id":"chipA","sha256":sha(NEW)}
     assert "p03.html" in check_fills(p,p/"html",{"p03":asset},facts)
+    preview=commands("preview","--project",p,"--facts",facts,"--payload",result["resolved_payload"])
+    assert preview["slides"]==1 and preview["assets_bound"]==1 and preview["facts_injected"]==3
+    assert preview["visual_verified"] is False
+    preview_html=Path(preview["html"]).read_text(encoding="utf8")
+    assert "data:image/png;base64," in preview_html and "新样本布局" in preview_html
+    assert "42" in preview_html and "file:///" not in preview_html and "sandbox" in preview_html
+    assert "旧样本" not in preview_html and str(NEW) not in preview_html
     for change in ({"id":"unknown"},{"sha256":sha(OLD),"path":str(OLD)},{"entity_id":"other"}):
         with pytest.raises(ValueError,match="image"):
             check_fills(p,p/"html",{"p03":{**asset,**change}},facts)
     target=p/"html/p03.html"
     target.write_bytes(target.read_bytes()+b" ")
     assert check_fills(p,p/"html",{"p03":asset},facts)=={}
+    commands("preview","--project",p,"--facts",facts,"--payload",result["resolved_payload"],
+             "--force-overwrite",code=2)
 
 
 def test_native_contained_image_stays_pinned_to_caption():

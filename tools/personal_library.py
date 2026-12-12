@@ -247,10 +247,10 @@ def check_fills(project, html_dir, assets, facts_path):
 
 def register(sub):
     for name in ("status", "inspect", "learn", "layout", "patterns", "import-patterns", "fill",
-                 "compose", "feedback", "refine"):
+                 "compose", "feedback", "refine", "preview"):
         cmd = sub.add_parser(name)
         cmd.set_defaults(personal=True)
-        if name != "inspect":
+        if name not in ("inspect","preview"):
             cmd.add_argument("--library", help="Private layouts.sqlite (separate from the asset archive)")
         if name in ("learn", "inspect"):
             cmd.add_argument("source")
@@ -282,6 +282,12 @@ def register(sub):
             cmd.add_argument("--bindings", required=True)
             cmd.add_argument("--facts")
             cmd.add_argument("--force-overwrite", action="store_true")
+        if name == "preview":
+            cmd.add_argument("--project", required=True)
+            cmd.add_argument("--payload")
+            cmd.add_argument("--facts")
+            cmd.add_argument("-o", "--output")
+            cmd.add_argument("--force-overwrite", action="store_true")
         if name == "feedback":
             for key in ("generated", "final", "slot-map"):
                 cmd.add_argument("--" + key, required=True)
@@ -298,6 +304,9 @@ def dispatch(args):
     if args.cmd == "inspect":
         from inspect_source import inspect_source
         metrics = inspect_source(args.source, _pages(args.pages), args.output, designs=args.designs)
+    elif args.cmd == "preview":
+        from portable_preview import preview
+        metrics = preview(args.project,args.facts,args.payload,args.output,args.force_overwrite)
     else:
         path = library_path(args.library)
         if args.cmd == "status":

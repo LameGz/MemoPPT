@@ -968,7 +968,7 @@ def cmd_mark_final(
     )
 
 
-def main() -> None:
+def create_parser():
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
     personal_library.register(sub)
@@ -1042,7 +1042,10 @@ def main() -> None:
     p_m.add_argument("--accepted-as-is", action="store_true", help="Count an identical final as approved")
     p_m.add_argument("--save-templates", action="store_true", help="Admit boss-retained HTML slides into self-built template store")
 
-    args = ap.parse_args()
+    return ap, sub.choices
+
+
+def execute(args):
     try:
         if getattr(args, "personal", False):
             report = personal_library.dispatch(args)
@@ -1083,8 +1086,7 @@ def main() -> None:
         if getattr(args, "personal", False) and isinstance(exc, (OSError, zipfile.BadZipFile)):
             problem = "personal_file_unavailable_or_invalid"
         report = make_report("hermes_ppt", "error", problems=[problem])
-        print(json.dumps(report, ensure_ascii=False, indent=2))
-        raise SystemExit(EXIT_ERROR)
+        return report, EXIT_ERROR
 
     summary = {k: report[k] for k in ("tool", "version", "status", "problems", "warnings", "metrics") if k in report}
     if args.cmd == "mark-final":
@@ -1092,25 +1094,19 @@ def main() -> None:
                     "proposed_style_updates", "memory_entry_suggestion"):
             if key in report:
                 summary[key] = report[key]
-    print(json.dumps(summary, ensure_ascii=False, indent=2))
     st = report["status"]
     if st == "draft":
-        gate_status = report["gate"]["status"]
-        raise SystemExit({"passed":EXIT_PASSED,"passed_smoke":EXIT_PASSED_SMOKE,
-                          "passed_unverified":EXIT_PASSED_UNVERIFIED}[gate_status])
-    if st == "passed":
-        raise SystemExit(EXIT_PASSED)
-    if st == "needs_evidence":
-        raise SystemExit(6)
-    if st == "missing_asset":
-        raise SystemExit(5)
-    if st == "passed_smoke":
-        raise SystemExit(EXIT_PASSED_SMOKE)
-    if st == "passed_unverified":
-        raise SystemExit(EXIT_PASSED_UNVERIFIED)
-    if st == "error":
-        raise SystemExit(EXIT_ERROR)
-    raise SystemExit(EXIT_FAILED)
+        st = report["gate"]["status"]
+    code = {"passed":EXIT_PASSED,"passed_smoke":EXIT_PASSED_SMOKE,"passed_unverified":EXIT_PASSED_UNVERIFIED,
+            "needs_evidence":6,"missing_asset":5,"error":EXIT_ERROR}.get(st,EXIT_FAILED)
+    return summary, code
+
+
+def main(argv=None) -> None:
+    parser, _ = create_parser()
+    summary, code = execute(parser.parse_args(argv))
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    raise SystemExit(code)
 
 
 if __name__ == "__main__":

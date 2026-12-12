@@ -118,8 +118,16 @@ def record_feedback(db: Path, generated, final, slot_map, sha256: str, confirmed
             return metrics
         # Parse the exact verified bytes, and only the selected delivery pages.
         outcomes, modules = [], []
+        preview = slots.get("engine") == "html-preview"
+        if preview:
+            if not identical or accepted_as_is is not True:
+                raise ValueError("HTML feedback requires an unchanged, explicitly accepted delivery")
+            from portable_preview import accepted_pages
+            outcomes, modules, used = accepted_pages(original,rows,active,patterns)
+            metrics["skipped"] -= used
         try:
-            for page, slide, end, changed in _paired_slides(original, edited, eligible.keys() | composed.keys(), identical):
+            pairs = () if preview else _paired_slides(original, edited, eligible.keys() | composed.keys(), identical)
+            for page, slide, end, changed in pairs:
                 if page in composed:
                     decisions = pattern_feedback.evaluate(composed[page],slide,end,changed,patterns)
                     if decisions:
