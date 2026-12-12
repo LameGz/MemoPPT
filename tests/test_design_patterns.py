@@ -1,4 +1,5 @@
 """The public architecture page is too complex as a whole, but has a useful KPI band."""
+
 import io
 import json
 from pathlib import Path
@@ -9,11 +10,12 @@ from PIL import Image
 from pptx import Presentation
 from pptx.util import Pt
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
 from inspect_source import inspect_deck
 from template_fill import compile_layout
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 ARCH = ROOT / "samples/v35_showcase/html_primary/html_primary_3slides_b2.pptx"
@@ -27,7 +29,7 @@ def parts(slide):
 
 def test_recover_independent_band_on_rejected_page():
     deck = inspect_deck(ARCH.read_bytes(), [2])
-    slide, = deck["slides"]
+    (slide,) = deck["slides"]
     with pytest.raises(ValueError, match="complex_media"):
         compile_layout(slide, deck["canvas"])
     designs = parts(slide)
@@ -56,11 +58,14 @@ def test_table_is_not_a_reason_to_drop_a_good_number_row():
     assert metrics["rules"]["count"] == 4
     assert metrics["rules"]["axis"] == "row"
     assert metrics["rules"]["value_pt"] == 28.5
-    assert metrics["pattern_id"] != parts(inspect_deck(ARCH.read_bytes(),[2])["slides"][0])["metrics"]["pattern_id"]
+    assert (
+        metrics["pattern_id"]
+        != parts(inspect_deck(ARCH.read_bytes(), [2])["slides"][0])["metrics"]["pattern_id"]
+    )
 
 
 def test_never_promote_screenshots_or_an_isolated_bare_number():
-    for s in inspect_deck((ROOT/"samples/sample_track_a.pptx").read_bytes())["slides"]:
+    for s in inspect_deck((ROOT / "samples/sample_track_a.pptx").read_bytes())["slides"]:
         assert parts(s) == {}
     deck, page = blank()
     text(page, 50, 120, 180, 70, "2025", 40)
@@ -75,7 +80,7 @@ def blank():
 
 
 def text(page, x, y, w, h, value, size):
-    tb = page.shapes.add_textbox(x*9525, y*9525, w*9525, h*9525)
+    tb = page.shapes.add_textbox(x * 9525, y * 9525, w * 9525, h * 9525)
     tb.name = "PRIVATE-BOX"
     p = tb.text_frame.paragraphs[0]
     r = p.add_run()
@@ -93,15 +98,15 @@ def review(deck):
 def test_captions_are_explicit_and_content_independent():
     deck, page = blank()
     src = io.BytesIO()
-    Image.new("RGB", (160, 90), "red").save(src,"PNG")
-    page.shapes.add_picture(src, 60*9525, 150*9525, 640*9525, 360*9525)
+    Image.new("RGB", (160, 90), "red").save(src, "PNG")
+    page.shapes.add_picture(src, 60 * 9525, 150 * 9525, 640 * 9525, 360 * 9525)
     label = text(page, 60, 522, 640, 24, "图 1 这张具体的照片", 13)
     credit = text(page, 60, 552, 640, 20, "来源：客户 A", 10)
     figure = parts(review(deck))["figure"]
     rule = figure["rules"]
     assert rule["caption_gap"] == 12 and rule["credit_gap"] == 6
     assert rule["caption_pt"] == 13 and rule["credit_pt"] == 10
-    assert rule["aspect"] == pytest.approx(16/9, abs=.002)
+    assert rule["aspect"] == pytest.approx(16 / 9, abs=0.002)
     assert "客户" not in json.dumps(figure, ensure_ascii=False)
     credit.text_frame.paragraphs[0].runs[0].text = "来源：其余渠道"
     assert parts(review(deck))["figure"]["pattern_id"] == figure["pattern_id"]
@@ -124,36 +129,36 @@ def test_equal_width_short_comparison_columns_have_measured_hierarchy():
 
 
 def test_find_sibling_groups_through_shared_baselines_not_object_names():
-    path=ROOT/"samples/genres_suite/genres_6_track_b2.pptx"
-    third,fourth,fifth=inspect_deck(path.read_bytes(),[3,4,5])["slides"]
-    expected=[(third,4,"above",27),(fourth,3,"below",30),(fifth,3,"above",28.5)]
-    for slide,count,position,size in expected:
-        metric=parts(slide)["metrics"]
-        assert metric["rules"]["axis"]=="row"
-        assert metric["rules"]["count"]==count and metric["rules"]["value_pt"]==size
-        assert metric["rules"]["label_position"]==position and metric["rules"]["note_pt"]
-        assert metric["evidence"]["sibling_groups"]==count
-    assert parts(third)["takeaway"]["rules"]["height"]==64
+    path = ROOT / "samples/genres_suite/genres_6_track_b2.pptx"
+    third, fourth, fifth = inspect_deck(path.read_bytes(), [3, 4, 5])["slides"]
+    expected = [(third, 4, "above", 27), (fourth, 3, "below", 30), (fifth, 3, "above", 28.5)]
+    for slide, count, position, size in expected:
+        metric = parts(slide)["metrics"]
+        assert metric["rules"]["axis"] == "row"
+        assert metric["rules"]["count"] == count and metric["rules"]["value_pt"] == size
+        assert metric["rules"]["label_position"] == position and metric["rules"]["note_pt"]
+        assert metric["evidence"]["sibling_groups"] == count
+    assert parts(third)["takeaway"]["rules"]["height"] == 64
 
 
 def test_comparison_without_powerpoint_group_and_standalone_conclusion():
-    deck=inspect_deck((ROOT/"samples/v35_showcase/deck_bp_dark.pptx").read_bytes(),[2])
-    comparison=parts(deck["slides"][0])["comparison"]
-    assert comparison["rules"]["count"]==3
-    assert comparison["rules"]["heading_pt"]==12.75
-    assert comparison["rules"]["body_pt"]==10.5
-    other=ROOT/"samples/v35_showcase/deck_consulting_strategy.pptx"
-    banner=parts(inspect_deck(other.read_bytes(),[2])["slides"][0])["takeaway"]
-    assert banner["rules"]["inset"]==23
+    deck = inspect_deck((ROOT / "samples/v35_showcase/deck_bp_dark.pptx").read_bytes(), [2])
+    comparison = parts(deck["slides"][0])["comparison"]
+    assert comparison["rules"]["count"] == 3
+    assert comparison["rules"]["heading_pt"] == 12.75
+    assert comparison["rules"]["body_pt"] == 10.5
+    other = ROOT / "samples/v35_showcase/deck_consulting_strategy.pptx"
+    banner = parts(inspect_deck(other.read_bytes(), [2])["slides"][0])["takeaway"]
+    assert banner["rules"]["inset"] == 23
 
 
 def test_reject_uneven_peers_and_unfilled_footer():
-    deck,page=blank()
-    for i,x in enumerate((70,440,830)):
-        group=page.shapes.add_group_shape()
-        text(group,x,90,320,18,"组别",10)
-        text(group,x,120,320,44,"日历" if i==1 else "45%",27)
-        text(group,x,174,320,18,"说明",10)
-    text(page,50,600,1180,54,"常规页脚",13)
-    designs=parts(review(deck))
+    deck, page = blank()
+    for i, x in enumerate((70, 440, 830)):
+        group = page.shapes.add_group_shape()
+        text(group, x, 90, 320, 18, "组别", 10)
+        text(group, x, 120, 320, 44, "日历" if i == 1 else "45%", 27)
+        text(group, x, 174, 320, 18, "说明", 10)
+    text(page, 50, 600, 1180, 54, "常规页脚", 13)
+    designs = parts(review(deck))
     assert "metrics" not in designs and "takeaway" not in designs

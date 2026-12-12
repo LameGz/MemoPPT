@@ -4,123 +4,176 @@
 Use "capabilities" to discover JSON arguments and "invoke [file|-]" to run a
 request. Other commands use the same CLI as hermes_ppt.py.
 """
+
 from __future__ import annotations
 
 import json
 from pathlib import Path
 import sys
 
-sys.path.insert(0,str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _ooxml import EXIT_ERROR, make_report
 import hermes_ppt
 
-SCHEMA="memoppt.agent/1"
+SCHEMA = "memoppt.agent/1"
 # The legacy full-content archive remains an explicit separate CLI workflow.
-ACTIONS=("status","inspect","learn","patterns","import-patterns","layout","prepare","plan",
-         "plan-sync","draft","approve-plan","fill","compose","resolve","preview","build","feedback","refine")
-_TYPES={"integer":int,"string":str,"boolean":bool}
+ACTIONS = (
+    "status",
+    "inspect",
+    "learn",
+    "patterns",
+    "import-patterns",
+    "layout",
+    "prepare",
+    "plan",
+    "plan-sync",
+    "draft",
+    "approve-plan",
+    "fill",
+    "compose",
+    "resolve",
+    "preview",
+    "build",
+    "feedback",
+    "refine",
+)
+_TYPES = {"integer": int, "string": str, "boolean": bool}
 
 
-def _spec(parser):
+def _spec(parser, action):
     """Use the actual parser as the single source of parameter names and defaults."""
-    fields={}
-    required=[]
+    fields = {}
+    required = []
     for option in parser._actions:
-        if option.dest=="help":
+        if option.dest == "help":
             continue
-        kind="boolean" if option.nargs==0 else "integer" if option.type is int else "string"
-        spec={"type":kind}
+        kind = "boolean" if option.nargs == 0 else "integer" if option.type is int else "string"
+        spec = {"type": kind}
         if option.choices:
-            spec["enum"]=list(option.choices)
+            spec["enum"] = list(option.choices)
         if option.help:
-            spec["description"]=option.help
+            spec["description"] = option.help
         if option.required or not option.option_strings:
             required.append(option.dest)
         elif option.default is not None:
-            spec["default"]=option.default
-        fields[option.dest]=spec
-    return dict(type="object",properties=fields,required=required,additionalProperties=False)
+            spec["default"] = option.default
+        fields[option.dest] = spec
+    schema = dict(type="object", properties=fields, required=required, additionalProperties=False)
+    # Argparse can report a missing approval at execution time. JSON clients
+    # should see the consent requirement before they present a tool call.
+    if action in ("learn", "feedback", "import-patterns"):
+        required.append("confirmed")
+        fields["confirmed"] = {"type": "boolean", "const": True}
+    if action in ("patterns", "layout", "refine"):
+        flag = "confirmed" if action == "refine" else "retire"
+        schema["if"] = {"required": [flag]}
+        if fields[flag]["type"] == "boolean":
+            schema["if"]["properties"] = {flag: {"const": True}}
+        if action == "refine":
+            schema["then"] = {"required": ["sha256"]}
+        else:
+            schema["then"] = {"required": ["confirmed"], "properties": {"confirmed": {"const": True}}}
+    return schema
 
 
-def _request_args(action,parameters,parser,sub):
-    schema=_spec(sub)
-    fields=schema["properties"]
-    if not isinstance(parameters,dict) or set(parameters)-fields.keys():
+def _request_args(action, parameters, parser, sub):
+    schema = _spec(sub, action)
+    fields = schema["properties"]
+    if not isinstance(parameters, dict) or set(parameters) - fields.keys():
         raise ValueError("invalid_parameters")
-    argv=[action]
-    positional=[]
-    for name,spec in fields.items():
+    argv = [action]
+    positional = []
+    for name, spec in fields.items():
         if name not in parameters:
             if name in schema["required"]:
-                raise ValueError("missing_parameter: "+name)
+                raise ValueError("missing_parameter: " + name)
             continue
-        value=parameters[name]
-        if type(value) is not _TYPES[spec["type"]] or isinstance(value,str) and not value.strip():
-            raise ValueError("invalid_parameter_type: "+name)
+        value = parameters[name]
+        if type(value) is not _TYPES[spec["type"]] or isinstance(value, str) and not value.strip():
+            raise ValueError("invalid_parameter_type: " + name)
         if "enum" in spec and value not in spec["enum"]:
-            raise ValueError("invalid_parameter_choice: "+name)
-        option="--"+name.replace("_","-")
-        if name=="source":
+            raise ValueError("invalid_parameter_choice: " + name)
+        option = "--" + name.replace("_", "-")
+        if name == "source":
             positional.append(value)
-        elif spec["type"]=="boolean":
+        elif spec["type"] == "boolean":
             if value:
                 argv.append(option)
         else:
             # '=' keeps user values such as "--confirmed" literal.
-            argv.append(option+"="+str(value))
+            argv.append(option + "=" + str(value))
     if positional:
-        argv.extend(["--",*positional])
+        argv.extend(["--", *positional])
     return parser.parse_args(argv)
 
 
 def _object(pairs):
-    result=dict(pairs)
-    if len(result)!=len(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
         raise ValueError("duplicate_request_key")
     return result
 
 
 def _execute(raw):
-    parser,commands=hermes_ppt.create_parser()
-    action=None
+    parser, commands = hermes_ppt.create_parser()
+    action = None
     try:
-        req=json.loads(raw,object_pairs_hook=_object)
-        if not isinstance(req,dict) or set(req)!={"schema","action","parameters"} or req["schema"]!=SCHEMA:
+        req = json.loads(raw, object_pairs_hook=_object)
+        if (
+            not isinstance(req, dict)
+            or set(req) != {"schema", "action", "parameters"}
+            or req["schema"] != SCHEMA
+        ):
             raise ValueError("expected_memoppt.agent/1")
-        action=req["action"]
-        if action=="capabilities" and req["parameters"]=={}:
-            specs={name:_spec(commands[name]) for name in ACTIONS}
-            report=make_report("memoppt","passed",metrics=dict(actions=specs,
-                  formats=["memoppt.patterns/1","memoppt.assets/1"],learning="confirm_each"))
-            return action,report,0
+        action = req["action"]
+        if action == "capabilities" and req["parameters"] == {}:
+            specs = {name: _spec(commands[name], name) for name in ACTIONS}
+            report = make_report(
+                "memoppt",
+                "passed",
+                metrics=dict(
+                    actions=specs,
+                    formats=["memoppt.patterns/1", "memoppt.assets/1"],
+                    learning="confirm_each",
+                ),
+            )
+            return action, report, 0
         if action not in ACTIONS:
             raise ValueError("unsupported_action")
-        args=_request_args(action,req["parameters"],parser,commands[action])
-        report,code=hermes_ppt.execute(args)
-        return action,report,code
-    except (ValueError,TypeError) as exc:
-        return action if action in ACTIONS else None,make_report("memoppt","error",problems=[str(exc)]),EXIT_ERROR
+        args = _request_args(action, req["parameters"], parser, commands[action])
+        report, code = hermes_ppt.execute(args)
+        return action, report, code
+    except (ValueError, TypeError) as exc:
+        return (
+            action if action in ACTIONS else None,
+            make_report("memoppt", "error", problems=[str(exc)]),
+            EXIT_ERROR,
+        )
 
 
 def main(argv=None):
-    argv=sys.argv[1:] if argv is None else argv
-    if not argv or argv[0] not in ("invoke","capabilities"):
+    argv = sys.argv[1:] if argv is None else argv
+    if not argv or argv[0] not in ("invoke", "capabilities"):
         return hermes_ppt.main(argv)
     try:
-        if argv==["capabilities"]:
-            raw=json.dumps(dict(schema=SCHEMA,action="capabilities",parameters={}))
-        elif argv[0]=="invoke" and len(argv)<=2:
-            raw=sys.stdin.buffer.read() if len(argv)==1 or argv[1]=="-" else Path(argv[1]).read_bytes()
+        if argv == ["capabilities"]:
+            raw = json.dumps(dict(schema=SCHEMA, action="capabilities", parameters={}))
+        elif argv[0] == "invoke" and len(argv) <= 2:
+            raw = (
+                sys.stdin.buffer.read() if len(argv) == 1 or argv[1] == "-" else Path(argv[1]).read_bytes()
+            )
         else:
             raise ValueError("expected_capabilities_or_invoke_file")
-        action,report,code=_execute(raw)
-    except (OSError,ValueError) as exc:
-        action,code=None,EXIT_ERROR
-        report=make_report("memoppt","error",problems=["request_unavailable" if isinstance(exc,OSError) else str(exc)])
-    report.update(schema=SCHEMA,tool="memoppt",action=action,exit_code=code)
-    print(json.dumps(report,ensure_ascii=False))
+        action, report, code = _execute(raw)
+    except (OSError, ValueError) as exc:
+        action, code = None, EXIT_ERROR
+        report = make_report(
+            "memoppt", "error", problems=["request_unavailable" if isinstance(exc, OSError) else str(exc)]
+        )
+    report.update(schema=SCHEMA, tool="memoppt", action=action, exit_code=code)
+    print(json.dumps(report, ensure_ascii=False))
     raise SystemExit(code)
 
 
-if __name__=="__main__":
+if __name__ == "__main__":
     main()

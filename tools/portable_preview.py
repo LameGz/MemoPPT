@@ -1,4 +1,5 @@
 """A self-contained, offline HTML deliverable for verified fills and compositions."""
+
 from __future__ import annotations
 
 from base64 import b64encode
@@ -29,7 +30,7 @@ iframe{width:1280px;height:720px;transform-origin:top left;border:0}
 @media print{main{width:1280px;padding:0;display:block}section{break-after:page;box-shadow:none}
 section:last-child{break-after:auto}iframe{transform:none!important}}
 </style></head><body><main>"""
-_END="""</main><script>
+_END = """</main><script>
 const size=new ResizeObserver(entries=>{
   for(const e of entries)e.target.firstElementChild.style.transform='scale('+e.contentRect.width/1280+')';
 });
@@ -38,113 +39,149 @@ for(const el of document.querySelectorAll('section'))size.observe(el);
 
 
 def _assets(payload):
-    assets={}
-    for i,slide in enumerate(payload.get("slides",[]),1):
-        pid=slide.get("page_id") or f"p{i:02d}"
-        media=slide.get("media")
+    assets = {}
+    for i, slide in enumerate(payload.get("slides", []), 1):
+        pid = slide.get("page_id") or f"p{i:02d}"
+        media = slide.get("media")
         if not media or not media.get("resolved_path"):
             continue
         if media.get("_resolve_verified") is not True or pid in assets:
             raise ValueError("unverified_preview_image")
-        assets[pid]=dict(id=media["asset_id"],entity_id=media.get("entity_id"),path=media["resolved_path"],
-                         sha256=media["sha256"])
+        assets[pid] = dict(
+            id=media["asset_id"],
+            entity_id=media.get("entity_id"),
+            path=media["resolved_path"],
+            sha256=media["sha256"],
+        )
     return assets
 
 
 def _inline(asset):
-    file=Path(asset["path"])
-    raw=file.read_bytes()
-    if sha256(raw).hexdigest()!=asset["sha256"]:
+    file = Path(asset["path"])
+    raw = file.read_bytes()
+    if sha256(raw).hexdigest() != asset["sha256"]:
         raise ValueError("preview_image_changed")
-    mime={".jpeg":"jpeg",".jpg":"jpeg",".png":"png",".webp":"webp"}.get(file.suffix.lower())
+    mime = {".jpeg": "jpeg", ".jpg": "jpeg", ".png": "png", ".webp": "webp"}.get(file.suffix.lower())
     if not mime:
         raise ValueError("unsupported_preview_image")
-    return dict(id=asset["id"],path=f"data:image/{mime};base64,"+b64encode(raw).decode("ascii"))
+    return dict(id=asset["id"], path=f"data:image/{mime};base64," + b64encode(raw).decode("ascii"))
 
 
-def preview(project,facts,payload_path,output,force=False):
-    pdir=Path(project)
-    source=pdir/"html"
-    target=Path(output) if output else pdir/"preview.html"
-    if target.suffix.lower()!=".html" or target.resolve().parent==source.resolve():
+def preview(project, facts, payload_path, output, force=False):
+    pdir = Path(project)
+    source = pdir / "html"
+    target = Path(output) if output else pdir / "preview.html"
+    if target.suffix.lower() != ".html" or target.resolve().parent == source.resolve():
         raise ValueError("preview_requires_separate_html_output")
     if target.exists() and not force:
         raise ValueError("preview_exists")
-    payload=json.loads(Path(payload_path).read_bytes()) if payload_path else {"slides":[]}
-    errors,warnings,_=check(pdir,payload,source)
+    payload = json.loads(Path(payload_path).read_bytes()) if payload_path else {"slides": []}
+    errors, warnings, _ = check(pdir, payload, source)
     if errors:
         raise ValueError(", ".join(errors))
-    assets=_assets(payload)
-    fills=check_fills(pdir,source,assets,facts)
-    if not fills or set(fills)!={p.name for p in source.glob("*.html")}:
+    assets = _assets(payload)
+    fills = check_fills(pdir, source, assets, facts)
+    if not fills or set(fills) != {p.name for p in source.glob("*.html")}:
         raise ValueError("preview_requires_unchanged_generated_pages")
-    embedded={r["page_id"]:_inline(assets[r["page_id"]]) for r in fills.values() if r["needs_image"]}
-    frames,rows=[],[]
+    embedded = {r["page_id"]: _inline(assets[r["page_id"]]) for r in fills.values() if r["needs_image"]}
+    frames, rows = [], []
     with TemporaryDirectory(prefix="memoppt-preview-") as folder:
-        result=inject_html_dir(source,folder,facts_path=facts,resolved_assets=embedded)
-        if result["status"]!="passed":
+        result = inject_html_dir(source, folder, facts_path=facts, resolved_assets=embedded)
+        if result["status"] != "passed":
             raise ValueError("preview_injection_failed")
-        stats=result["metrics"]
-        for index,name in enumerate(sorted(fills),1):
-            doc=(Path(stats["html_dir"])/name).read_text(encoding="utf8")
-            receipt=fills[name]
-            rows.append(dict(page_num=index,page_id=receipt["page_id"],template_id=receipt["layout_id"],
-                             profile=receipt.get("profile"),
-                             lineage="composed" if receipt.get("modules") else "filled",
-                             modules=receipt.get("modules",[])))
-            frames.append(f'<section><iframe sandbox title="第 {index} 页" srcdoc="{html.escape(doc,quote=True)}"></iframe></section>')
-    data=(_PAGE+"".join(frames)+_END).encode()
-    target.parent.mkdir(parents=True,exist_ok=True)
+        stats = result["metrics"]
+        for index, name in enumerate(sorted(fills), 1):
+            doc = (Path(stats["html_dir"]) / name).read_text(encoding="utf8")
+            receipt = fills[name]
+            rows.append(
+                dict(
+                    page_num=index,
+                    page_id=receipt["page_id"],
+                    template_id=receipt["layout_id"],
+                    profile=receipt.get("profile"),
+                    lineage="composed" if receipt.get("modules") else "filled",
+                    modules=receipt.get("modules", []),
+                )
+            )
+            frames.append(
+                f'<section><iframe sandbox title="第 {index} 页" srcdoc="{html.escape(doc, quote=True)}"></iframe></section>'
+            )
+    data = (_PAGE + "".join(frames) + _END).encode()
+    target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("wb" if force else "xb") as out:
         out.write(data)
-    digest=sha256(data).hexdigest()
-    manifest=write_json(pdir/"preview_maps"/(digest+".json"),
-                        dict(output_sha256=digest,engine="html-preview",slides=rows))
-    return dict(html=str(target.resolve()),sha256=digest,slot_map=str(manifest.resolve()),slides=len(frames),
-                visual_verified=False,assets_bound=stats["assets_bound"],facts_injected=stats["facts_injected"],
-                plan_warnings=warnings)
+    digest = sha256(data).hexdigest()
+    manifest = write_json(
+        pdir / "preview_maps" / (digest + ".json"),
+        dict(output_sha256=digest, engine="html-preview", slides=rows),
+    )
+    return dict(
+        html=str(target.resolve()),
+        sha256=digest,
+        slot_map=str(manifest.resolve()),
+        slides=len(frames),
+        visual_verified=False,
+        assets_bound=stats["assets_bound"],
+        facts_injected=stats["facts_injected"],
+        plan_warnings=warnings,
+    )
 
 
 class _Inspect(HTMLParser):
-    def __init__(self,doc):
+    def __init__(self, doc):
         super().__init__()
-        self.frames,self.names,self.meta=[],[],{}
+        self.frames, self.names, self.meta = [], [], {}
         self.feed(doc)
         self.close()
 
-    def handle_starttag(self,tag,attrs):
-        fields=dict(attrs)
-        if tag=="iframe" and "srcdoc" in fields:
+    def handle_starttag(self, tag, attrs):
+        fields = dict(attrs)
+        if tag == "iframe" and "srcdoc" in fields:
             self.frames.append(fields["srcdoc"])
-        if tag=="meta":
-            self.meta[fields.get("name")]=fields.get("content")
+        if tag == "meta":
+            self.meta[fields.get("name")] = fields.get("content")
         if fields.get("data-ppt-name"):
             self.names.append(fields["data-ppt-name"])
 
 
-def accepted_pages(data,rows,active,patterns):
+def accepted_pages(data, rows, active, patterns):
     """Only a separately accepted, unchanged HTML delivery can count. Never run it."""
     from pattern_feedback import verified_parts
-    frames=_Inspect(data.decode("utf8")).frames
-    if not frames or len(frames)!=len(rows):
+
+    frames = _Inspect(data.decode("utf8")).frames
+    if not frames or len(frames) != len(rows):
         raise ValueError("invalid_preview_map")
-    outcomes,modules,pages=[],[],set()
-    for i,(row,frame) in enumerate(zip(rows,frames),1):
-        doc=_Inspect(frame)
-        tid=doc.meta.get("ppt-template-id")
-        if (not tid or row["page_num"]!=i or tid!=row.get("template_id")
-                or doc.meta.get("ppt-page-id")!=row.get("page_id")):
+    outcomes, modules, pages = [], [], set()
+    for i, (row, frame) in enumerate(zip(rows, frames), 1):
+        doc = _Inspect(frame)
+        tid = doc.meta.get("ppt-template-id")
+        if (
+            not tid
+            or row["page_num"] != i
+            or tid != row.get("template_id")
+            or doc.meta.get("ppt-page-id") != row.get("page_id")
+        ):
             raise ValueError("invalid_preview_identity")
-        if row.get("lineage")=="composed":
-            parts=verified_parts(row,dict(page=i,nodes=[dict(name=f"s{i:02d}/"+n) for n in doc.names]))
+        if row.get("lineage") == "composed":
+            parts = verified_parts(
+                row, dict(page=i, nodes=[dict(name=f"s{i:02d}/" + n) for n in doc.names])
+            )
             if not parts:
                 raise ValueError("invalid_preview_modules")
             for part in parts:
-                pid=part["pattern_id"]
-                if pid in patterns and patterns[pid]["kind"]==part["kind"]:
+                pid = part["pattern_id"]
+                if pid in patterns and patterns[pid]["kind"] == part["kind"]:
                     pages.add(i)
-                    modules.append(dict(page=i,index=part["index"],pattern_id=pid,kind=part["kind"],
-                                        outcome="adopted",changes=[]))
-        elif row.get("lineage")=="filled" and tid in active:
-            outcomes.append((i,"adopted"))
-    return outcomes,modules,len(pages)
+                    modules.append(
+                        dict(
+                            page=i,
+                            index=part["index"],
+                            pattern_id=pid,
+                            kind=part["kind"],
+                            outcome="adopted",
+                            changes=[],
+                        )
+                    )
+        elif row.get("lineage") == "filled" and tid in active:
+            outcomes.append((i, "adopted"))
+    return outcomes, modules, len(pages)

@@ -23,6 +23,7 @@ import hashlib
 import json
 import math
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +44,7 @@ from _ooxml import (  # noqa: E402
     EXIT_ERROR,
     EXIT_FAILED,
     EXIT_PASSED,
+    KIT_VERSION,
     P,
     R,
     make_report,
@@ -1103,8 +1105,11 @@ def build_pptx(
     _CUR_PT_SCALE = _CUR_EMU_PER_PX_X / float(EMU_PER_PX)
 
     # Clean document metadata (avoid python-pptx 2013 template residue)
-    prs.core_properties.author = "agent-to-ppt-kit v3.0.0"
-    prs.core_properties.last_modified_by = "agent-to-ppt-kit v3.0.0"
+    prs.core_properties.author = f"MemoPPT {KIT_VERSION}"
+    prs.core_properties.last_modified_by = prs.core_properties.author
+    now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
+    prs.core_properties.created = now
+    prs.core_properties.modified = now
     prs.core_properties.comments = f"Generated via track={track}" + (f" base={Path(base_pptx).name}" if using_template else "")
 
     media_cache: dict[str, Any] = {}

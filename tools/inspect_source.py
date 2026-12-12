@@ -130,4 +130,20 @@ def inspect_source(path, pages=None, output=None, *, designs=False) -> dict:
     if designs:
         for summary, slide in zip(pages_out, inventory["slides"]):
             summary["designs"] = slide.get("designs", [])
+            if kind != "pptx":
+                summary["module_review"] = "vector_inspection_only"
+                continue
+            from template_fill import compile_layout, slots
+            try:
+                layout = compile_layout(slide, inventory["canvas"])
+                summary["whole_page"] = dict(status="pending_trial", intent=layout["intent"],
+                                             slots=len(slots(layout)))
+            except ValueError as exc:
+                summary["whole_page"] = dict(status="skipped", reason=str(exc))
+            if summary["designs"]:
+                summary["module_review"] = "pending_trial"
+            elif summary["whole_page"].get("reason") == "no_editable_text":
+                summary["module_review"] = "no_editable_text"
+            else:
+                summary["module_review"] = "no_reliable_patterns"
     return dict(format=kind, sha256=inventory["sha256"], page_count=inventory["page_count"], slides=pages_out)

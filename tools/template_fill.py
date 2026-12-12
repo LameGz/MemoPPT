@@ -252,7 +252,7 @@ def measurement_page():
             browser.close()
 
 
-def fit_contents(page, layout, key, pid, fields, facts, shift):
+def fit_contents(page, layout, key, pid, fields, facts, shift, *, measurements=None):
     """Let a verified one-line caption wrap once, preserving the credit gap."""
     preview = render(layout, key, pid, fields, facts, preview=True, image_shift=shift)
     if any(n.get("role") == "caption" for n in layout["nodes"]):
@@ -296,6 +296,13 @@ def fit_contents(page, layout, key, pid, fields, facts, shift):
         for n in layout["nodes"]:
             if n.get("slot") in heights:
                 n["box"][3] = min(n["box"][3], heights[n["slot"]])
+    if measurements is not None:
+        for n in layout["nodes"]:
+            if n.get("name"):
+                measurements[n["name"]] = dict(
+                    kind=n["kind"], box_px=n["box"], align=n.get("align"),
+                    points=[r["pt"] for r in n.get("runs", [])],
+                    styles=n.get("runs", []), line_height=n.get("line_height"), fill=n.get("fill"))
     return render(layout, key, pid, fields, facts, image_shift=shift)
 
 
