@@ -219,7 +219,11 @@ def render(layout, layout_id, page_id, fields, facts, *, preview=False, image_sh
         elif n["kind"] == "picture":
             if fields["image"] != page_id:
                 raise ValueError("image_requires_current_page_asset")
-            body.append(f'<img data-asset-slot="{page_id}"{native_name} style="{css}object-fit:cover">')
+            fit = "contain" if n.get("fit") == "contain" else "cover"
+            if fit == "contain":
+                x_percent = {"left":0, "center":50, "right":100}[n["align"]]
+                css += f"object-position:{x_percent}% 100%;"
+            body.append(f'<img data-asset-slot="{page_id}"{native_name} style="{css}object-fit:{fit}">')
         else:
             name = n["slot"]
             runs = n["runs"]
@@ -276,6 +280,21 @@ def fit_contents(page, layout, key, pid, fields, facts, shift):
                             nodes[edge["from"]]["box"][1] += delta
             preview = render(layout, key, pid, fields, facts, preview=True, image_shift=shift)
     validate(page, preview)
+    # Native export centers one-line boxes. Measure short paragraphs after
+    # validation so they stay below the heading without consuming all spare space.
+    if any(n.get("role") == "body" and n.get("name") for n in layout["nodes"]):
+        heights = page.evaluate("""() => {
+          const result = {};
+          for (const el of document.querySelectorAll('[data-ppt-role="body"][data-ppt-name]')) {
+            el.style.height = 'auto';
+            result[el.id] = Math.ceil(el.getBoundingClientRect().height);
+          }
+          return result;
+        }""")
+        layout = deepcopy(layout)
+        for n in layout["nodes"]:
+            if n.get("slot") in heights:
+                n["box"][3] = min(n["box"][3], heights[n["slot"]])
     return render(layout, key, pid, fields, facts, image_shift=shift)
 
 

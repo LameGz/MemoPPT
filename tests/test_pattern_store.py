@@ -3,32 +3,12 @@ import hashlib
 import json
 from pathlib import Path
 import sqlite3
-import sys
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tools"))
-import hermes_ppt
 
 ARCH = ROOT / "samples/v35_showcase/html_primary/html_primary_3slides_b2.pptx"
-
-
-@pytest.fixture
-def commands(monkeypatch, capsys, tmp_path):
-    monkeypatch.delenv("HERMES_HOME", raising=False)
-    monkeypatch.setenv("MEMOPPT_HOME", str(tmp_path/"user-a"))
-
-    def run(*argv, code=0):
-        monkeypatch.setattr(sys, "argv", ["memoppt", *map(str, argv)])
-        with pytest.raises(SystemExit) as exc:
-            hermes_ppt.main()
-        out = capsys.readouterr()
-        assert exc.value.code == code, out.out + out.err
-        assert out.out, out.err
-        result = json.loads(out.out)
-        return result["metrics"] if code==0 else result["problems"]
-    return run
 
 
 def sha(file):

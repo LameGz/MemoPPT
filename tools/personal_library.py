@@ -205,6 +205,8 @@ def fill(project, bindings, path, facts_path=None, force=False):
     with measurement_page() as page:
         for row in choices:
             layout, key = row["layout"], row["layout_id"]
+            from theme_adapter import adapt
+            layout, fixes = adapt(layout, prep["theme"] if prep.get("mix_genres") else None)
             try:
                 doc = fit_contents(page, layout, key, pid, fields, facts, shift)
             except ValueError as exc:
@@ -213,6 +215,7 @@ def fill(project, bindings, path, facts_path=None, force=False):
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_bytes(doc.encode())
             receipt = {"layout_id": key, "page_id": pid, "html_sha256": _digest(doc.encode()),
+                       "project_theme": bool(prep.get("mix_genres")), "contrast_fixes": fixes,
                        "needs_image": "image" in fields,
                        "facts_sha256": _digest(fact_bytes) if fact_bytes is not None else None}
             write_json(pdir/"layout_fills"/f"{pid}.json", receipt)
@@ -235,12 +238,15 @@ def check_fills(project, html_dir, assets, facts_path):
             raise ValueError("missing_layout_image")
         if receipt["facts_sha256"] and (not facts_path or receipt["facts_sha256"] != _digest(Path(facts_path).read_bytes())):
             raise ValueError("facts_changed_after_fill")
+        if receipt.get("image_request"):
+            from image_handoff import verify
+            verify(project, receipt, assets[receipt["page_id"]])
         fills[file.name] = receipt
     return fills
 
 
 def register(sub):
-    for name in ("status", "inspect", "learn", "layout", "patterns", "import-patterns", "fill", "feedback"):
+    for name in ("status", "inspect", "learn", "layout", "patterns", "import-patterns", "fill", "compose", "feedback"):
         cmd = sub.add_parser(name)
         cmd.set_defaults(personal=True)
         if name != "inspect":
@@ -270,7 +276,7 @@ def register(sub):
             cmd.add_argument("--id", required=True)
             cmd.add_argument("--retire", action="store_true")
             cmd.add_argument("--confirmed", action="store_true")
-        if name == "fill":
+        if name in ("fill","compose"):
             cmd.add_argument("--project", required=True)
             cmd.add_argument("--bindings", required=True)
             cmd.add_argument("--facts")
@@ -303,6 +309,9 @@ def dispatch(args):
             metrics = pattern_store.import_patterns(path, args.source, args.genre, args.sha256, args.confirmed)
         elif args.cmd == "fill":
             metrics = fill(args.project, args.bindings, path, args.facts, args.force_overwrite)
+        elif args.cmd == "compose":
+            from composition import compose
+            metrics = compose(args.project, args.bindings, path, args.facts, args.force_overwrite)
         else:
             from layout_feedback import record_feedback
             if not path or not path.is_file():

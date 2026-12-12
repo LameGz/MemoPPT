@@ -367,12 +367,21 @@ def _emit_image(slide: Any, el: dict[str, Any], work_dir: Path) -> None:
         img_ratio = nw / nh
         box_ratio = bw / bh
         if fit == "contain" or fit == "scale-down":
+            # Chromium resolves object-position keywords to percentages. Keep
+            # caption alignment when a different image ratio leaves blank space.
+            position = str(el.get("object_position", "")).split()
+            fx, fy = .5, .5
+            if len(position) == 2 and all(part.endswith("%") for part in position):
+                try:
+                    fx, fy = [max(0., min(1., float(part[:-1]) / 100)) for part in position]
+                except ValueError:
+                    pass
             if img_ratio > box_ratio:
                 dst_h = bw / img_ratio
-                dst_y = by + (bh - dst_h) / 2.0
+                dst_y = by + (bh - dst_h) * fy
             else:
                 dst_w = bh * img_ratio
-                dst_x = bx + (bw - dst_w) / 2.0
+                dst_x = bx + (bw - dst_w) * fx
         elif fit == "cover":
             if img_ratio > box_ratio:
                 # Image wider than slot -> crop left & right evenly

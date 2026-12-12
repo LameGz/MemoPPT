@@ -47,6 +47,7 @@ from adaptive_render import (  # noqa: E402
 import outline_plan
 import personal_library
 import pattern_store
+import image_handoff
 from deck_diff import diff_decks  # noqa: E402
 from html_fact_inject import inject_html_dir  # noqa: E402
 from judgment_store import recall_judgments  # noqa: E402
@@ -336,6 +337,7 @@ def cmd_resolve(
     project_dir: str | Path,
     payload_path: str | Path,
     db_path: str | Path | None = None,
+    supplied_path: str | Path | None = None,
 ) -> dict[str, Any]:
     pdir = Path(project_dir)
     pdir.mkdir(parents=True, exist_ok=True)
@@ -346,6 +348,9 @@ def cmd_resolve(
     auto_bound: list[dict[str, Any]] = []
     pending_sheets: list[dict[str, Any]] = []
     missing_assets: list[dict[str, Any]] = []
+    slides = payload.get("slides", [])
+    requests = image_handoff.requests(pdir, slides)
+    supplied = image_handoff.supplied(supplied_path, slides)
 
     for idx, sl in enumerate(payload.get("slides", []), 1):
         pid = str(sl.get("page_id") or f"p{idx:02d}")
@@ -354,7 +359,15 @@ def cmd_resolve(
         media = sl.get("media")
         if not isinstance(media, dict):
             continue
-        # Never blindly trust raw payload resolved_path unless it was already verified by resolve!
+        if pid in requests or pid in supplied:
+            for key in ("resolved_path","_resolve_verified","candidates","sha256"):
+                media.pop(key, None)
+        if pid in supplied:
+            media.update(supplied[pid])
+            used_shas.add(media["sha256"])
+            auto_bound.append({"page_id": pid, "asset_id": media["asset_id"], "origin":"supplied"})
+            continue
+        # Preserve the old resolve/re-resolve flow for uncomposed pages.
         if media.get("_resolve_verified") and media.get("resolved_path") and Path(media["resolved_path"]).is_file():
             continue
         media.pop("resolved_path", None)
@@ -416,6 +429,7 @@ def cmd_resolve(
                 "candidate_count": len(cands),
             })
 
+    image_handoff.record(pdir, requests, slides)
     resolved_path = write_json(pdir / "payload.resolved.json", payload)
     status = "passed" if not missing_assets else "missing_asset"
     return make_report(
@@ -557,7 +571,8 @@ def cmd_build(
             media["resolved_path"] = str(dst_f.resolve())
             media["sha256"] = real_sha
             media["asset_id"] = aid
-            slot_asset_map[pid] = {"path": str(dst_f.resolve()), "id": aid}
+            slot_asset_map[pid] = {"path": str(dst_f.resolve()), "id": aid,
+                                   "entity_id":media.get("entity_id"), "sha256":real_sha}
             if real_sha not in generated_asset_shas:
                 generated_asset_shas.append(real_sha)
             assets_entries.append({
@@ -971,6 +986,7 @@ def main() -> None:
     p_r.add_argument("--project", required=True)
     p_r.add_argument("--payload", required=True)
     p_r.add_argument("--db")
+    p_r.add_argument("--supplied", help="Project-local memoppt.assets/1 manifest supplied by the host")
 
     p_b = sub.add_parser("build", help="Step 3: Snapshot assets -> HTML+fact_inject+visual_critic (primary) or adaptive_render (fallback) -> ppt_gate")
     p_b.add_argument("--project", required=True)
@@ -1022,7 +1038,7 @@ def main() -> None:
         elif args.cmd == "draft":
             report = cmd_draft(args.project,args.payload,args.output,args.facts,args.allow_render_skip,args.force_overwrite)
         elif args.cmd == "resolve":
-            report = cmd_resolve(args.project, args.payload, args.db)
+            report = cmd_resolve(args.project, args.payload, args.db, args.supplied)
         elif args.cmd == "build":
             report = cmd_build(
                 args.project, args.payload, args.output,

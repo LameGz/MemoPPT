@@ -168,7 +168,8 @@ def _figure(p, r, data, box):
     if not aside:
         x+=(w-width)/2
     top=y+max(0,(h-stack-height)/2)
-    img=p.node("picture",(x,top,width,height),"image",role="image",slot="image")
+    img=p.node("picture",(x,top,width,height),"image",role="image",slot="image",
+               fit="contain",align=r["align"])
     p.fields["image"]=p.request["page_id"]
     cap_top=top+height+r["caption_gap"]
     caption=p.text("caption",(x,cap_top,width,_line(cap)),data.get("caption"),cap,"caption",
