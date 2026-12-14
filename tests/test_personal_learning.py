@@ -121,7 +121,7 @@ def test_recall_and_bind(deck, tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path/"other"))
     assert run("status")["layouts"] == 0
     run("prepare", "--project", tmp_path/"other-task", "--genre", "bp")
-    assert json.loads((tmp_path/"other-task"/"prepare.json").read_text())["personal_layouts"] == []
+    assert json.loads((tmp_path/"other-task"/"prepare.json").read_text(encoding="utf-8"))["personal_layouts"] == []
     assert not (tmp_path/"other").exists()
 
 

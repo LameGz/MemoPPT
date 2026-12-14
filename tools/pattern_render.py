@@ -188,7 +188,7 @@ def _metrics(p, r, data, box, facts):
                 (xx + 16, pos, cw - 32, _line(pt)),
                 content,
                 pt,
-                "value" if field == "value" else "label",
+                "value" if field == "value" else ("body" if field == "note" else "label"),
                 {"label": "text", "value": "accent", "note": "muted"}[field],
                 bold=field != "note",
                 align=r["align"],
@@ -293,8 +293,12 @@ def _figure(p, r, data, box):
     if aside:
         inset = 44
         ax, aw = x + width + inset, w - width - inset
-        p.text("aside_heading", (ax, top + 10, aw, 42), aside["heading"], 20, "subtitle", bold=True)
-        p.text("aside_body", (ax, top + 64, aw, h - 80), aside["body"], 14, line_height=1.45)
+        aside_top = top if (y + h) - (top + 64) >= 60 else y
+        body_h = (y + h) - (aside_top + 64) - 4
+        if body_h < 36:
+            raise ValueError("aside_region_too_small")
+        p.text("aside_heading", (ax, aside_top + 10, aw, 42), aside["heading"], 20, "subtitle", bold=True)
+        p.text("aside_body", (ax, aside_top + 64, aw, body_h), aside["body"], 14, line_height=1.45)
 
 
 def _takeaway(p, r, data, box):

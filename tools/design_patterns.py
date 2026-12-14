@@ -147,11 +147,28 @@ def _gap(above, below):
     return round(b[1] - a[1] - a[3], 2)
 
 
+_INLINE_UNIT_RE = re.compile(
+    r"(?:^[$£¥€]\s*\d)|(?:\d\s*(?:%|％|[xX×]|ms|s|万|亿|M|B|K|GB|TB|TOPS|W|°C|天|页|分|年|月)(?:$|\s|[^A-Za-z0-9]))"
+)
+
+
+def _cluster_by_coord(items, coord_idx, tol=8.0):
+    ordered = sorted(items, key=lambda row: row[0]["box"][coord_idx])
+    clusters = []
+    for row in ordered:
+        c = row[0]["box"][coord_idx]
+        if clusters and abs(c - clusters[-1][0][0]["box"][coord_idx]) <= tol:
+            clusters[-1].append(row)
+        else:
+            clusters.append([row])
+    return clusters
+
+
 def _metrics(nodes, edges):
     # A numeric caption alone does not establish a KPI. Require a measured
     # subordinate label and, for a single item, an identifiable unit.
     units = {e["to"]: e for e in edges if e["kind"] == "unit_of"}
-    rows = defaultdict(list)
+    candidates = []
     for e in edges:
         if e["kind"] != "metric_note":
             continue
@@ -177,12 +194,36 @@ def _metrics(nodes, edges):
                 unit_pt = value["runs"][unit["from_run"]].get("pt") or 0
             else:
                 unit_pt = _pt(nodes[unit["from"]])
-        rows[value["parent"]].append((value, label, below, unit_pt))
+        candidates.append((value, label, below, unit_pt))
 
-    for group in rows.values():
+    groups = []
+    seen_sets = set()
+    # First group by same parent, then sub-cluster aligned rows/columns across sibling cards
+    by_parent = defaultdict(list)
+    for row in candidates:
+        by_parent[row[0]["parent"]].append(row)
+    for group in by_parent.values():
+        key = frozenset(r[0]["id"] for r in group)
+        if key not in seen_sets:
+            seen_sets.add(key)
+            groups.append(group)
+    for coord_idx in (1, 0):
+        for cluster in _cluster_by_coord(candidates, coord_idx, tol=8.0):
+            if len(cluster) >= 2:
+                key = frozenset(r[0]["id"] for r in cluster)
+                if key not in seen_sets:
+                    seen_sets.add(key)
+                    groups.append(cluster)
+
+    for group in groups:
         count = len(group)
-        if not 1 <= count <= 6 or (count == 1 and not group[0][3]):
+        if not 1 <= count <= 6:
             continue
+        if count == 1:
+            vtext = str(group[0][0].get("text") or "").strip()
+            has_inline_unit = bool(_INLINE_UNIT_RE.search(vtext)) and _pt(group[0][0]) >= 28
+            if not group[0][3] and not has_inline_unit:
+                continue
         if len({(v["id"], label["id"]) for v, label, _, _ in group}) != count:
             continue
         if len({label is below for _, label, below, _ in group}) != 1:
@@ -192,15 +233,15 @@ def _metrics(nodes, edges):
         def spread(i):
             return max(b[i] for b in boxes) - min(b[i] for b in boxes)
 
-        if spread(1) <= 5:
+        if spread(1) <= 8:
             axis, i = "row", 0
-        elif spread(0) <= 5:
+        elif spread(0) <= 8:
             axis, i = "column", 1
         else:
             continue
         ordered = sorted(boxes, key=lambda b: b[i])
         gutters = [b[i] - a[i] - a[i + 2] for a, b in zip(ordered, ordered[1:])]
-        if gutters and (min(gutters) < -1 or max(gutters) - min(gutters) > 18):
+        if gutters and (min(gutters) < -1 or max(gutters) - min(gutters) > 24):
             continue
         sizes = [_pt(v) for v, *_ in group]
         if max(sizes) > 1.18 * min(sizes):
@@ -225,7 +266,7 @@ def _metrics(nodes, edges):
                 columns=count if axis == "row" else 1,
                 rows=1 if axis == "row" else count,
                 baseline_spread_px=round(spread(1), 2),
-                same_group=bool(group[0][0]["parent"]),
+                same_group=bool(len({r[0]["parent"] for r in group}) == 1 and group[0][0]["parent"]),
                 units=sum(bool(row[3]) for row in group),
             ),
         )

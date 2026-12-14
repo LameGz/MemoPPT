@@ -93,27 +93,50 @@ def active_patterns(conn):
     return found
 
 
-def _displacement(old, new):
-    return new["box"][1] - old["box"][1]
+def _edge_gap(prev, cur):
+    return cur["box"][1] - (prev["box"][1] + prev["box"][3])
 
 
 def _gaps(rules, pairs):
-    """Measure relative movements, ignoring the native exporter's font insets."""
+    """Measure bottom-to-top gap delta so resizing an image does not corrupt caption_gap."""
     for field, prev, cur in (
         ("caption_gap", "image", "caption_pt"),
         ("credit_gap", "caption_pt", "credit_pt"),
     ):
         if prev in pairs and cur in pairs:
-            shift = _displacement(*pairs[cur]) - _displacement(*pairs[prev])
+            old_prev, new_prev = pairs[prev]
+            old_cur, new_cur = pairs[cur]
+            shift = _edge_gap(new_prev, new_cur) - _edge_gap(old_prev, old_cur)
             if abs(shift) > 0.05:
                 yield dict(field=field, before=rules[field], after=round(rules[field] + shift, 2))
 
 
-def _evaluate(part, pattern, objects, by_name, by_id, resized):
+def _value_unit_pts(runs):
+    """Extract (numeric_pt, unit_pt) robustly even when PowerPoint splits numeric runs."""
+    items = [(str(r.get("text") or ""), r.get("pt")) for r in (runs or []) if str(r.get("text") or "").strip()]
+    if not items:
+        return None, None
+    val_pts = []
+    unit_pts = []
+    for txt, pt in items:
+        if any(ch.isdigit() for ch in txt):
+            if pt:
+                val_pts.append(pt)
+        elif pt:
+            unit_pts.append(pt)
+    if not val_pts and items[0][1]:
+        val_pts.append(items[0][1])
+    vpt = val_pts[0] if len(set(val_pts)) == 1 else None
+    upt = unit_pts[-1] if unit_pts and len(set(unit_pts)) == 1 else None
+    return vpt, upt
+
+
+def _evaluate(part, pattern, objects, by_name, by_id, resized, pt_scale=1.0):
     adjusted = False
     replaced = resized
     changes = []
     pairs = {}
+    scale = pt_scale if pt_scale and pt_scale > 0 else 1.0
     for name, role in part["objects"].items():
         old = objects[name]
         new = by_name.get(old["name"])
@@ -121,12 +144,33 @@ def _evaluate(part, pattern, objects, by_name, by_id, resized):
             # A renamed object with the same ID is not proof of deletion.
             if old["source_id"] in by_id:
                 return None
-            replaced = True
+            if role == "decoration":
+                adjusted = True
+            else:
+                replaced = True
             continue
         if old["source_id"] != new["source_id"] or not new.get("box") or not old.get("box"):
             return None
         pairs[role] = (old, new)
-        for d in compare_slides({"nodes": [old]}, {"nodes": [new]})["changes"]:
+        raw_changes = compare_slides({"nodes": [old]}, {"nodes": [new]})["changes"]
+        if role == "value_pt" and len(old.get("runs") or []) != len(new.get("runs") or []):
+            old_v, old_u = _value_unit_pts(old.get("runs"))
+            new_v, new_u = _value_unit_pts(new.get("runs"))
+            if old_v and new_v and abs(old_v - new_v) > 0.05:
+                changes.append(dict(field="value_pt", before=round(old_v / scale, 2), after=round(new_v / scale, 2)))
+                adjusted = True
+            if old_u and new_u and abs(old_u - new_u) > 0.05 and "unit_pt" in pattern["rules"]:
+                changes.append(dict(field="unit_pt", before=round(old_u / scale, 2), after=round(new_u / scale, 2)))
+                adjusted = True
+            for d in raw_changes:
+                if d["category"] == "content" or d["kind"] == "run_font_size_changed":
+                    continue
+                if d["kind"] in ("shape_type_changed", "transform_changed", "parent_changed"):
+                    replaced = True
+                else:
+                    adjusted = True
+            continue
+        for d in raw_changes:
             if d["category"] == "content":
                 continue
             if d["kind"] in ("shape_type_changed", "transform_changed", "parent_changed"):
@@ -135,12 +179,15 @@ def _evaluate(part, pattern, objects, by_name, by_id, resized):
                 field = "unit_pt" if role == "value_pt" and d["run_index"] == 1 else role
                 a, b = d["from_pt"], d["to_pt"]
                 if a and b and field in pattern["rules"]:
-                    changes.append(dict(field=field, before=a, after=b))
+                    changes.append(dict(field=field, before=round(a / scale, 2), after=round(b / scale, 2)))
                 adjusted = True
             else:
                 adjusted = True
     if part["kind"] == "figure" and not replaced:
-        changes.extend(_gaps(pattern["rules"], pairs))
+        gap_changes = list(_gaps(pattern["rules"], pairs))
+        changes.extend(gap_changes)
+        if gap_changes:
+            adjusted = True
     if replaced:
         return "replaced", []
     unique = []
@@ -150,7 +197,7 @@ def _evaluate(part, pattern, objects, by_name, by_id, resized):
     return ("adjusted" if adjusted else "adopted"), unique
 
 
-def evaluate(row, before, after, resized, patterns):
+def evaluate(row, before, after, resized, patterns, pt_scale=1.0):
     if before.get("hidden") != after.get("hidden") or any(
         w["code"] in {"duplicate_id", "incomplete_transform"}
         for slide in (before, after)
@@ -180,7 +227,7 @@ def evaluate(row, before, after, resized, patterns):
         pattern = patterns.get(part["pattern_id"])
         if not pattern or pattern["kind"] != part["kind"]:
             continue
-        status = _evaluate(part, pattern, objects, by_name, by_id, resized)
+        status = _evaluate(part, pattern, objects, by_name, by_id, resized, pt_scale=pt_scale)
         if status:
             results.append(
                 dict(

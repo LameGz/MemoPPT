@@ -162,6 +162,9 @@ def cmd_prepare(
 ) -> dict[str, Any]:
     pdir = Path(project_dir)
     pdir.mkdir(parents=True, exist_ok=True)
+    personal_lib = personal_library.library_path(library)
+    if db_path and personal_lib and Path(db_path).expanduser().resolve() == personal_lib.resolve():
+        raise ValueError("personal_library_and_archive_must_be_separate")
     canon_genre = normalize_genre(genre, strict=True)
     tax = load_taxonomy()
     theme, safe_area = derive_theme_and_safe_area(theme_id, base_pptx=base_pptx)
@@ -402,13 +405,20 @@ def cmd_resolve(
                 })
             continue
 
-        # Auto-bind ONLY when entity_id was hard-verified on a trusted source AND exactly 1 candidate exists!
+        # Auto-bind ONLY when entity_id was hard-verified on a trusted source AND exactly 1 candidate exists,
+        # AND if the caller explicitly specified an asset_id, it must match the candidate!
         # Soft FTS text-only matches ALWAYS go through a contact sheet (with #0 reject) even when len==1!
-        if len(cands) == 1 and entity_id and cands[0].get("entity_verified"):
+        req_aid = str(media.get("asset_id") or "").strip()
+        cand_ok = len(cands) == 1 and bool(entity_id) and bool(cands[0].get("entity_verified"))
+        if cand_ok and req_aid:
+            chosen = cands[0]
+            cand_ids = {f"lib_{chosen['sha256'][:10]}", Path(chosen["rel_path"]).stem, chosen["sha256"]}
+            cand_ok = req_aid in cand_ids
+        if cand_ok:
             chosen = cands[0]
             media["resolved_path"] = chosen["abs_path"]
             media["sha256"] = chosen["sha256"]
-            media["asset_id"] = media.get("asset_id") or f"lib_{chosen['sha256'][:10]}"
+            media["asset_id"] = req_aid or f"lib_{chosen['sha256'][:10]}"
             media["license"] = chosen.get("license", "unknown")
             media["_resolve_verified"] = True
             used_shas.add(chosen["sha256"])
@@ -598,6 +608,8 @@ def cmd_build(
 
     if eff_engine == "html":
         # Primary visual-first LLM HTML+SVG engine: inject data-fact & verified assets -> visual_critic -> ppt_gate
+        from plan_lock import ordered_html_files
+        ordered = ordered_html_files(pdir, html_dir)
         fills = personal_library.check_fills(pdir, html_dir, slot_asset_map, facts_path)
         tokens_p = pdir / "tokens.css"
         if not tokens_p.is_file():
@@ -610,9 +622,13 @@ def cmd_build(
             resolved_assets=slot_asset_map,
             tokens_css_path=tokens_p,
             keep_sources=True,
+            ordered_files=ordered,
         )
         if st_render["status"] != "passed":
             return make_report("hermes_ppt", "failed", problems=st_render["problems"], html_fact_inject=st_render)
+        smap = st_render["metrics"].get("source_map") or {}
+        if smap:
+            fills = {out_n: fills[orig_n] for out_n, orig_n in smap.items() if orig_n in fills}
         rendered_html_dir = st_render["metrics"]["html_dir"]
         fact_lock_p = st_render["metrics"].get("fact_lock")
         slides_count = st_render["metrics"]["slides_processed"]

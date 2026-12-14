@@ -10,10 +10,12 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from lxml import html as lxml_html
+from deck_lint import _extract_fact_numbers, _load_allowed_numbers
 from html_fact_inject import inject_html_dir
 from _ooxml import write_json
 from personal_library import check_fills
-from plan_lock import check
+from plan_lock import check, ordered_html_files
 
 
 _PAGE = """<!doctype html>
@@ -67,6 +69,27 @@ def _inline(asset):
     return dict(id=asset["id"], path=f"data:image/{mime};base64," + b64encode(raw).decode("ascii"))
 
 
+def _verify_preview_facts(doc: str, out_name: str, fact_lock: dict) -> None:
+    allowed, ignore_roles, ignore_years = _load_allowed_numbers(fact_lock)
+    by_source = fact_lock.get("numbers_by_source") or {}
+    page_allowed = set(by_source[out_name]) if out_name in by_source else allowed
+    dom = lxml_html.fromstring(doc)
+    for el in dom.xpath("//body//*"):
+        if el.tag in ("style", "script", "noscript"):
+            continue
+        role = (el.get("data-ppt-role") or "").strip().lower()
+        if role in ignore_roles:
+            continue
+        # Only check direct text of non-exempt nodes (skip descendants of exempt ancestors)
+        if any((anc.get("data-ppt-role") or "").strip().lower() in ignore_roles for anc in el.iterancestors()):
+            continue
+        chunks = [t for t in (el.text, el.tail) if t and t.strip()]
+        for chunk in chunks:
+            for tok in _extract_fact_numbers(chunk, ignore_years=ignore_years):
+                if tok not in page_allowed:
+                    raise ValueError(f"ungrounded_preview_number: {out_name} {tok}")
+
+
 def preview(project, facts, payload_path, output, force=False):
     pdir = Path(project)
     source = pdir / "html"
@@ -85,14 +108,20 @@ def preview(project, facts, payload_path, output, force=False):
         raise ValueError("preview_requires_unchanged_generated_pages")
     embedded = {r["page_id"]: _inline(assets[r["page_id"]]) for r in fills.values() if r["needs_image"]}
     frames, rows = [], []
+    ordered = ordered_html_files(pdir, source)
     with TemporaryDirectory(prefix="memoppt-preview-") as folder:
-        result = inject_html_dir(source, folder, facts_path=facts, resolved_assets=embedded)
+        result = inject_html_dir(source, folder, facts_path=facts, resolved_assets=embedded, ordered_files=ordered)
         if result["status"] != "passed":
             raise ValueError("preview_injection_failed")
         stats = result["metrics"]
-        for index, name in enumerate(sorted(fills), 1):
-            doc = (Path(stats["html_dir"]) / name).read_text(encoding="utf8")
-            receipt = fills[name]
+        fl_path = stats.get("fact_lock")
+        fact_lock = json.loads(Path(fl_path).read_text(encoding="utf-8")) if fl_path and Path(fl_path).is_file() else None
+        source_map = stats.get("source_map") or {f.name: f.name for f in ordered}
+        for index, (out_name, orig_name) in enumerate(source_map.items(), 1):
+            doc = (Path(stats["html_dir"]) / out_name).read_text(encoding="utf8")
+            if fact_lock is not None:
+                _verify_preview_facts(doc, out_name, fact_lock)
+            receipt = fills[orig_name]
             rows.append(
                 dict(
                     page_num=index,

@@ -50,6 +50,33 @@ def adaptive_refs(slide):
     return {str(v["fact"]) for v in values if isinstance(v, dict) and "fact" in v}
 
 
+def ordered_html_files(project, html_dir):
+    """Return HTML files in approved plan_lock order when files are named {page_id}.html."""
+    src = Path(html_dir)
+    if src.is_file():
+        return [src]
+    files = sorted(src.glob("*.html"))
+    lock_path = Path(project) / "plan_lock.json"
+    if not files or not lock_path.is_file():
+        return files
+    try:
+        lock = read(lock_path)
+        expected_ids = [p["page_id"] for p in lock.get("pages") or []]
+        if len(expected_ids) != len(files) or len(set(expected_ids)) != len(expected_ids):
+            return files
+        by_pid = {}
+        for f in files:
+            pid = html_page(f).get("page_id")
+            if not pid or pid != f.stem or pid in by_pid:
+                return files
+            by_pid[pid] = f
+        if set(by_pid) == set(expected_ids):
+            return [by_pid[pid] for pid in expected_ids]
+    except (ValueError, OSError, KeyError, TypeError, AttributeError):
+        return files
+    return files
+
+
 def check(project, payload, html_dir=None, strict=False, outline=None):
     path = Path(project)/"plan_lock.json"
     if (Path(project)/"plan_pending.json").is_file() or (outline and not path.exists()):
@@ -68,8 +95,7 @@ def check(project, payload, html_dir=None, strict=False, outline=None):
         if expected != pages:
             return ["plan_lock_stale: page inventory"], [], []
         if html_dir:
-            src = Path(html_dir)
-            files = [src] if src.is_file() else sorted(src.glob("*.html"))
+            files = ordered_html_files(project, html_dir)
             actual = [html_page(f) for f in files]
         else:
             actual = payload["slides"]

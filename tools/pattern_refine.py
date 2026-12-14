@@ -29,6 +29,12 @@ def _propose(parent, changes):
         # edited visible size when the original number needed enlarging.
         value_pt = rendered_sizes("metrics", rules)["value_pt"]
         rules["unit_pt"] = targets["unit_pt"] * rules["value_pt"] / value_pt
+    elif parent["kind"] == "metrics" and "value_pt" in targets and rules.get("unit_pt"):
+        # Preserve the previously rendered unit size when only value_pt changed.
+        prev_unit = rendered_sizes("metrics", parent["rules"])["unit_pt"]
+        new_value = rendered_sizes("metrics", rules)["value_pt"]
+        if prev_unit and new_value:
+            rules["unit_pt"] = prev_unit * rules["value_pt"] / new_value
     child = definition(parent["kind"], rules)
     if child["pattern_id"] == parent["pattern_id"]:
         raise ValueError("unchanged_pattern")

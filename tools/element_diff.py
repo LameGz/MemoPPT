@@ -92,6 +92,10 @@ def compare_slides(before: dict, after: dict) -> dict:
                      if a.get(field) != b.get(field)]
         if transform:
             changes.append(dict(id=obj_id, category="layout", kind="transform_changed", fields=transform))
+        old_algn = [p.get("attributes", {}).get("algn") for p in (a.get("paragraphs") or [])]
+        new_algn = [p.get("attributes", {}).get("algn") for p in (b.get("paragraphs") or [])]
+        if old_algn != new_algn:
+            changes.append(dict(id=obj_id, category="style", kind="paragraph_align_changed"))
         changes.extend(dict(id=obj_id, **detail) for detail in _run_changes(a, b))
 
     for key, node in new.items():

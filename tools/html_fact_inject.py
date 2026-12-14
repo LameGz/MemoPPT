@@ -501,16 +501,19 @@ def inject_html_dir(
     resolved_assets: dict[str, dict[str, str]] | None = None,
     tokens_css_path: str | Path | None = None,
     keep_sources: bool = False,
+    ordered_files: list[Path] | None = None,
 ) -> dict[str, Any]:
     src = Path(html_dir)
     if src.is_file():
         files = [src]
         src_root = src.parent
     elif src.is_dir():
-        files = sorted(p for p in src.glob("*.html") if p.is_file())
+        default_files = sorted(p for p in src.glob("*.html") if p.is_file())
+        files = list(ordered_files) if ordered_files else default_files
         src_root = src
     else:
         return make_report("html_fact_inject", "error", problems=[f"HTML input not found: {src}"])
+    reordered = bool(ordered_files and src.is_dir() and [p.name for p in files] != sorted(p.name for p in files))
 
     if not files:
         return make_report("html_fact_inject", "failed", problems=[f"no .html files found in {src}"])
@@ -542,12 +545,15 @@ def inject_html_dir(
     assets_bound = 0
     resolved_assets = resolved_assets or {}
 
-    for hf in files:
+    source_map: dict[str, str] = {}
+    for idx, hf in enumerate(files, 1):
+        out_name = f"{idx:03d}__{hf.name}" if reordered else hf.name
+        source_map[out_name] = hf.name
         used_fact_numbers: set[str] = set()
         original = hf.read_bytes()
         if keep_sources:
             # Keep the parameterized version that actually produced this slide.
-            (out / "source" / hf.name).write_bytes(original)
+            (out / "source" / out_name).write_bytes(original)
         text = original.decode("utf-8")
 
         slots = _SlotParser(text, hf.name, facts, resolved_assets, used_fact_numbers, errors)
@@ -639,8 +645,8 @@ def inject_html_dir(
 
             text = _CHART_SCRIPT_RE.sub(_repl_chart, text)
 
-        page_numbers[hf.name] = sorted(used_fact_numbers)
-        (out_html_dir / hf.name).write_text(text, encoding="utf-8")
+        page_numbers[out_name] = sorted(used_fact_numbers)
+        (out_html_dir / out_name).write_text(text, encoding="utf-8")
 
     # Always emit fact_lock.json when --facts is supplied (never silent bypass!)
     fact_lock_path = out / "fact_lock.json"
@@ -669,6 +675,7 @@ def inject_html_dir(
             "charts_resolved": charts_resolved,
             "assets_bound": assets_bound,
             "fact_lock": str(fact_lock_path) if emit_lock else None,
+            "source_map": source_map,
         },
     )
 

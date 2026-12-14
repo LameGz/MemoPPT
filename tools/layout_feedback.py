@@ -68,11 +68,12 @@ def _paired_slides(original, edited, eligible, identical):
     before = inventory_pptx(BytesIO(original), list(pairs))
     after = before if identical else inventory_pptx(BytesIO(edited), list(pairs.values()))
     targets = {slide["page"]: slide for slide in after["slides"]}
+    pt_scale = float((before.get("canvas") or {}).get("width_emu") or 12192000) / 12192000.0
     for slide in before["slides"]:
         page = slide["page"]
         final = targets[pairs[page]]
         changed = before["canvas"]["height"] != after["canvas"]["height"]
-        yield page, slide, final, changed
+        yield page, slide, final, changed, pt_scale
 
 
 def record_feedback(db: Path, generated, final, slot_map, sha256: str, confirmed: bool,
@@ -130,9 +131,9 @@ def record_feedback(db: Path, generated, final, slot_map, sha256: str, confirmed
             metrics["skipped"] -= used
         try:
             pairs = () if preview else _paired_slides(original, edited, eligible.keys() | composed.keys(), identical)
-            for page, slide, end, changed in pairs:
+            for page, slide, end, changed, pt_scale in pairs:
                 if page in composed:
-                    decisions = pattern_feedback.evaluate(composed[page],slide,end,changed,patterns)
+                    decisions = pattern_feedback.evaluate(composed[page],slide,end,changed,patterns,pt_scale=pt_scale)
                     if decisions:
                         modules.extend(decisions)
                         metrics["skipped"] -= 1
