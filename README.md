@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0F766E?style=flat-square" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/version-4.3.0-0F172A?style=flat-square" alt="Version 4.3.0">
+  <img src="https://img.shields.io/badge/version-4.3.1-0F172A?style=flat-square" alt="Version 4.3.1">
   <img src="https://img.shields.io/badge/Python-3.10%2B-2563EB?style=flat-square" alt="Python 3.10+">
   <a href="tests"><img src="https://img.shields.io/badge/tests-pytest-0F766E?style=flat-square" alt="pytest"></a>
 </p>

@@ -72,7 +72,11 @@ def _inline(asset):
 def _verify_preview_facts(doc: str, out_name: str, fact_lock: dict) -> None:
     allowed, ignore_roles, ignore_years = _load_allowed_numbers(fact_lock)
     by_source = fact_lock.get("numbers_by_source") or {}
-    page_allowed = set(by_source[out_name]) if out_name in by_source else allowed
+    page_allowed = (
+        _load_allowed_numbers({"allowed_numbers": by_source[out_name]})[0]
+        if out_name in by_source
+        else allowed
+    )
     dom = lxml_html.fromstring(doc)
     for el in dom.xpath("//body//*"):
         if el.tag in ("style", "script", "noscript"):

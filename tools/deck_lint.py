@@ -41,8 +41,15 @@ DEFAULT_DE_AI_CLICHES: tuple[str, ...] = (
 _VERSION_STRIP_RE = re.compile(r"\bv\d+(?:\.\d+)+\b", re.IGNORECASE)
 _MODEL_CODE_STRIP_RE = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]{1,8}-\d+(?:[A-Za-z][A-Za-z0-9]*)?(?![\d.%])")
 _PAGE_COUNTER_STRIP_RE = re.compile(r"第\s*\d+\s*(?:/\s*\d+\s*)?页")
+_ASCII_UNIT_LOOKAHEAD = (
+    r"(?:(?![A-Za-z0-9_.])|"
+    r"(?=(?:um|nm|mm|cm|km|ms|us|ns|ps|hz|khz|mhz|ghz|kb|mb|gb|tb|kw|mw|kwh|mv|kv|ma|fps|ppm|ppb|db|tops|px|pt)(?![A-Za-z0-9_.])))"
+)
 _NUMBER_TOKEN_RE = re.compile(
-    r"(?:(?<![A-Za-z0-9_.])([-−])?|(?<=[A-Za-z])([-−]))(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)(%|％)?(?![A-Za-z0-9_.])"
+    r"(?:(?<![A-Za-z0-9_.%％])([-−])?|(?<=[A-Za-z])([-−]))"
+    r"(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)(%|％)?"
+    + _ASCII_UNIT_LOOKAHEAD,
+    re.IGNORECASE,
 )
 
 DEFAULT_MIN_PT_BY_ROLE: dict[str, float] = {
@@ -131,10 +138,16 @@ def _load_allowed_numbers(fact_lock: dict[str, Any]) -> tuple[set[str], set[str]
         body = s[1:].strip() if sign else s
         is_pct = body.endswith("%") or body.endswith("％")
         core = body.rstrip("%％").replace(",", "")
-        n = normalize_chart_number(core)
-        if n:
-            tok = f"{sign}{n}%" if is_pct else f"{sign}{n}"
-            allowed.add(tok)
+        try:
+            f_val = float(core)
+            is_pure_num = f_val == f_val  # reject NaN
+        except ValueError:
+            is_pure_num = False
+        if is_pure_num:
+            n = normalize_chart_number(f_val)
+            if n:
+                tok = f"{sign}{n}%" if is_pct else f"{sign}{n}"
+                allowed.add(tok)
         else:
             for tok in _extract_fact_numbers(s, ignore_years=False):
                 allowed.add(tok)

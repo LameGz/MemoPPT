@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.3.1
+
+- **修复区间数字与带单位数字的 `fact_lock` 白名单误报（`0.4-2um` / `0.4-2μm` / `10%-20%`）**：
+  - 修复 `tools/deck_lint.py` 的 `_load_allowed_numbers()` 因 `normalize_chart_number` 字符串回退导致非纯浮点数（区间/带单位）无法走数字拆解分支的问题；
+  - 升级 `_NUMBER_TOKEN_RE` 识别紧贴数字的常见物理/工程 ASCII 单位（`um`/`nm`/`mm`/`ms`/`Hz`/`GB`/`kW` 等）与 `%` 后区间连字符，确保合法区间不误报，同时仍严厉拦截伪造区间端点（如 `0.4-9um`、`999um`）；
+  - 修复 `tools/portable_preview.py` 的 `_verify_preview_facts()` 直接读取 `numbers_by_source` 原始字符串未归一化的问题，与 `deck_lint.py` 保持一致。
+
 ## 4.3.0
 
 - **外部真实 PPTX 召回率升级（Gap 1）**：新增 4:3 与 16:10 源稿安全等比适配（`contain` 缩放并标记 `requires_visual_review=True`），`unsupported_aspect_ratio` 跳过清零；新增单文本框 2–3 段落 `metrics` / `comparison` 识别与数字序号防误报守卫；支持显式图注标记的 `above` / `right` 方向与双向独占绑定（`below` 兼容既有 `pattern_id`）。30 份公开外部 PPTX 盲测（12 仓库 / 317 页）：整页通过 `36 → 50`（+38.9%，原 36 页零回退），局部模块 `12 → 16`（100% 试填精确率，拦截 1 页误判编号目录），合计覆盖 `46 → 62`（14.5% → 19.6%）。
