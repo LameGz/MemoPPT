@@ -90,6 +90,10 @@
 
 ## 量化评测
 
+> [**自学习对比测评（脱敏版）**](docs/evaluations/self-learning-v4.3.1/) · [查看 PDF](docs/evaluations/self-learning-v4.3.1/report.pdf) · [一图看结果](docs/evaluations/self-learning-v4.3.1/summary.png)
+>
+> 同一份书市简报，直接设计和复用旧稿有什么区别？实测 8 页版式迁移、修改图表数据，以及确认过的字号能否沿用到下一份稿。
+
 为避免“只拿自家样稿自夸”，我们对 MemoPPT v4.3 做了两套独立实测：一套检验**学得咋样**（30 份外部开源真实 PPTX 盲测 + 5 轮端到端反馈收敛），另一套检验**自己做咋样**（桌面版 PowerPoint COM 真机还原度、原生可编辑度与硬门禁抗污染）。全部测试均在 Windows 11 默认 GBK 终端（未设置 `PYTHONUTF8`）下跑通。
 
 ### 1. 学得咋样：外部 30 份真稿盲测 & 5 轮自学习收敛
