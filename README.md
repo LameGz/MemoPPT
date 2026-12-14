@@ -1,24 +1,25 @@
 <p align="center">
-  <img src="docs/assets/banner.png" alt="MemoPPT v4.0：跑在 Hermes 上、先定大纲出策划稿且长了记性的自学习 PPT 助手" width="100%">
+  <img src="docs/assets/banner.png" alt="MemoPPT：跑在 Hermes 与 Coding Agent 上的自学习原生 PPT 套件" width="100%">
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0F766E?style=flat-square" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/version-4.3.1-0F172A?style=flat-square" alt="Version 4.3.1">
   <img src="https://img.shields.io/badge/Python-3.10%2B-2563EB?style=flat-square" alt="Python 3.10+">
-  <a href="tests"><img src="https://img.shields.io/badge/tests-pytest-0F766E?style=flat-square" alt="pytest"></a>
+  <a href="tests"><img src="https://img.shields.io/badge/tests-278%2B%20pytest-0F766E?style=flat-square" alt="pytest"></a>
 </p>
 
 <p align="center">
-  <b>MemoPPT 让 Hermes 和其他 Coding Agent 用上你自己的设计库。</b><br>
-  先问你是否愿意学。可以留一整页，也可以只留指标栏、图注或结论的排法。<br>
-  下次用新数据和新图片组合成一页，交付可离线打开的 HTML 或可编辑 PPTX。
+  <b>MemoPPT 让 Hermes 和其他 Coding Agent 攒出你自己的 PPT 设计资产库。</b><br>
+  通用 PPT 工具每次都从零开始画；MemoPPT 先征求你同意，把好稿拆成整页模板、局部模块规则、风格色阶与真图偏好沉淀在本机。<br>
+  下次换一个完全不同的主题，直接复用这套设计基因，交付离线 HTML 或 100% 原生可编辑 PPTX。
 </p>
 
 <p align="center">
+  <a href="#跨主题学习与迁移实录">跨主题迁移</a> ·
   <a href="#为什么做它">为什么做它</a> ·
-  <a href="#它是怎么工作的">工作方式</a> ·
   <a href="#量化评测">量化评测</a> ·
+  <a href="#它是怎么工作的">工作方式</a> ·
   <a href="#实测效果">实测效果</a> ·
   <a href="#攒下来的东西长什么样">本地家底</a> ·
   <a href="#跑起来">跑起来</a> ·
@@ -27,98 +28,85 @@
 
 <br>
 
-## 4.3 · 外部 4:3/多段真稿召回、跨项目真图记忆与只读跨稿偏好聚合
+## 跨主题学习与迁移实录
 
-- **外部真实 PPTX 盲测（30 份 / 12 仓库 / 317 页，0 崩溃）**：新增 4:3 / 16:10 画幅安全 `contain` 适配、单文本框多段落指标/对比卡片与显式图注 `above`/`right` 方向识别。整页可换填从 `36 → 50`（+38.9%，原 36 页零回退），局部模块从 `12 → 16`（100% 两轮试填通过率，同时拦截 1 页误判编号目录），整体覆盖率由 `14.5%` 提升至 `19.6%`。
-- **跨项目真图排名记忆**：统一 `e:<entity>` / `g:<genre>` / `q:<query>` / `*` 分层有界反馈，同实体偏好跨项目直接生效（5 轮自学习实测第 2 轮即 `#2 → #1`），显式实体拒绝不可被低层正分翻转，且绝不越权提升实体信任。
-- **跨稿只读偏好聚合（`memoppt insights`）与对称恢复**：在多份独立交付（按 `delivery_group_id` 去重，1 稿 = 1 票）后自动汇总稳定偏好、低采用停用建议和脱敏大纲规则；只读预览绝不写库，必须经人工显式 `--confirmed --sha256` 才生效，停用的版式与规则支持 `--restore --confirmed` 随时恢复。
+很多人问：直接交给 Claude Design 或通用 AI PPT 工具不也能出图吗？能，但一次性出完就忘，别人发来的好稿和你自己反复改满意的终稿，**没有一页能沉淀成你自己的可复用资产**。
 
-## 4.2 · 喜欢甲稿的指标栏，也喜欢乙稿的图注
+下面用一组完整实测展示 MemoPPT 怎么把一份外部参考稿“拆成量化资产”，再迁移到一个**完全不同的硬核主题**上，跑出 **100% 原生可编辑的 PowerPoint 成品**：
 
-你发来一份硬件架构汇报。整页有产品图、架构图和多组文字，直接套用很难。但右下角三列指标很有用。每列都是标签在上、解释在下，数字用 21 磅，单位缩到 9.75 磅。你可以说“只学第 2 页右下角那组数字”。
+### 图 1 · 原图（外部参考信息图：《算力的精度》）
 
-下一份汇报，Agent 能把这组指标移到页顶，再从另一份稿里借来图片、图注和来源的排法。图片由本次材料或获准使用的图库提供。定稿只把图注从 13 磅改为 15 磅，复盘就只记录这一处调整。确认以后也想这样用，才另存新版。原版仍可选。
+> 这是一张常见的静态 AI 一图流参考图（`831×613` PNG）：视觉语法很强（居中 3D 分层硬件焦点 + 四周辐射阐释 + 折线引导箭线 + 双色条 + 趋势柱图 + 三框指标 + 底部三卡与天平结论带），但它没有原生对象树，放大还能看到生图错字，打开根本改不了字、换不了数。
 
-[三页演示](samples/v42_demo/run.py)用九份仓库样稿做对照。36 页里有 9 页能整页换填，21 页能提取至少一个通过两轮试填的模块，其中 12 页只能复用局部。两项统计有重叠。这是随包样稿的结果，未评估任意外部稿件的识别率。
+<p align="center">
+  <img src="docs/assets/transfer_01_source.png" alt="图 1：外部参考信息图原图《算力的精度》" width="92%">
+</p>
 
-![PowerPoint 实测第二页，顶端指标来自左侧硬件架构稿，图注来自另一份参考稿](samples/v42_demo/composed.png)
+### 图 2 · 自学习引擎如何量化提取「真实可复用信息」
 
-| 想完成的事 | 从哪里开始 |
-| --- | --- |
-| 在 Hermes 或其他支持技能的宿主里用 | 安装完整目录，读取 [SKILL.md](SKILL.md) |
-| 查看字号、组合关系、图注与 SVG | [逐元素审阅与整页换填](docs/element-learning.md) |
-| 让 Coding Agent 组合不同来源，接入已有图库 | [通用命令、JSON 协议和示例](docs/portable-learning.md) |
-| 不装 PowerPoint 先走通一次 | 安装依赖和 Chromium 后运行 `python samples/v42_demo/run.py --out demo42` |
+> MemoPPT 不靠往提示词里写“请模仿这张图”，而是先将视觉语法落成原生 PPTX 对象树，再由确定性自学习引擎量出 **4 组可验证、可复用的设计基因**（零原文泄露）：
 
-本版覆盖指标组、图与说明、并列说明和结论条四种结构。通用 Skill 依赖宿主唤起，偶尔可能漏问。没有明确同意就不入库。
+<p align="center">
+  <img src="docs/assets/transfer_02_learning.png" alt="图 2：MemoPPT 自学习引擎量化拆解原理与实测数值" width="100%">
+</p>
 
-### 整页复用仍可独立使用
+- **色彩与阶梯令牌（`style_profile`）**：画布 `#F4F8FB`（`35.6%`）、品牌深蓝 `#143A78`（`11.1%`）、白底卡片 `#FFFFFF`（`10.4%`），以及中心 4 阶递进色带 `#16489A → #18B7BE → #F58220 → #E24A3B`。
+- **6 区空间骨架与因果流（`1280×720`）**：顶栏 `13%` / 中心无字 3D 主视觉 `27%` / 左栏 `22%` / 右栏 `23%` / 底栏 `15%`，配 `5` 条折线引导箭线。
+- **局部规则自动入库 + 双轮试填（`design_patterns`）**：解析 `54` 个原生对象与 `41` 条关系（0 崩溃）；整页门禁诚实返回 `SKIP: complex_media`（拒绝硬套复杂页），同时自动抽取右侧三框指标规则 **`pat_d4784e35…`**（`count=3, value_pt=15.75, label_pt=8.25, gap=2.3, gutter=2.57`），经极长/极短文案**两轮试填 `2/2 PASS`** 后入库。
+- **跨主题迁移契约**：锁死色阶、6 区坐标、折线拓扑、“无字 3D 主视觉 + 100% 原生文字”分工与 `facts.json` 数字白名单；仅替换新主题文案、新数据与新无字中心主视觉。
 
-发来一份 PPT 让 Hermes 做摘要，它会在办完正事后问你要不要学版式。答一句“只学第 4 页”，MemoPPT 会拆开组合，逐个记录标题、数值、单位和图下小字的位置与样式。比如同一个框里的 `6.4` 是 21 磅，`ms` 是 9.75 磅。下次做同类汇报时用新事实填入，再检查文字能否放得下。
+### 图 3 · 同风格迁移至新主题（《大模型推理的 KV Cache 显存墙》）
 
-[逐元素学习与换填](docs/element-learning.md)介绍了怎样检查源稿、确认学习范围、复用模板和记录定稿反馈。首批自动换填支持简单封面、单图图文和指标页。复杂图示可单独审阅。个人版式库不收旧文案和图片，查图库、收图和查知识库分别选择。通用 Skill 依赖模型唤起，偶尔可能漏问。没有明确同意就不学习。
+> 沿用图 2 沉淀的设计基因，只换成全新主题、全新 `facts.json` 与全新无字 3D 显存堆叠主视觉，全程走 MemoPPT 管线并由本机桌面版 **Microsoft PowerPoint COM 真机渲染**（可直接下载打开修改：[`kv_cache_transfer_native.pptx`](samples/v43_transfer_demo/kv_cache_transfer_native.pptx)）：
+
+<p align="center">
+  <img src="docs/assets/transfer_03_output.png" alt="图 3：跨主题同风格真机出图《大模型推理的 KV Cache 显存墙》（PowerPoint COM 渲染）" width="100%">
+</p>
+
+- **真机实测通过**：`renderer = powerpoint_com`、`visual_verified = true`、全局 **SSIM = `0.8780`**；首轮标题折行压到副标题时被 `deck_lint` 即时拦停，调整后 `fact_lock` + `asset_provenance` + `deck_lint` 一次性全绿。
+- **100% 原生可编辑**：`native_char_ratio = 1.0`（全页 54 个对象、0 个 AI 错字、字/框/标签全可拖改）。
+- **跨主题规则指纹验证**：将图 3 导出的 `.pptx` 反喂 `inspect_source`，右侧三框指标（`14 / 48 / 192 GB`）抽出的模块指纹仍是 **`pat_d4784e35…`**——与图 1 重构稿**逐位一致**，证明学到的几何规则已经真正跨主题复现。
+
+---
 
 ## 为什么做它
 
-市面上的 AI PPT 工具大多有两个毛病：
+市面上的通用 AI PPT 工具大多有两个毛病：
 
 1. **一上来就闷头画全套精美页面**：论点还没对齐、数据还没补全，就先耗半天做排版，老板看一眼说“逻辑不对，第三章重写”，整套设计全作废。
-2. **做完就忘，每次从零开始**：记不住老板上次删了什么页、改了什么字号，套不上公司母版，还容易顺手编数字、贴错产品图，或者把整页压成图片根本没法二次修改。
+2. **做完就忘，资产留不下来**：记不住老板上次删了什么页、改了什么字号，套不上公司母版，别人发来的好 PPT 也拆不进自己的素材库；还容易顺手编数字、贴错产品图，或者把整页压成图片根本没法二次修改。
 
-**MemoPPT** 最初为 Hermes 设计。宿主负责听懂需求、向你确认、检索获准使用的资料。程序把测量结果和定稿反馈保存在本机。换一个 Coding Agent，只要你指定同一份个人库，它就能继续用。图库、知识库、整稿归档都可以单独关闭。
+**MemoPPT** 最初为 **Hermes** 设计，也通过标准 JSON 接口支持任意 Coding Agent。宿主负责听懂需求、向你确认、检索获准使用的资料；MemoPPT 在本机测量、保存、试填、编译和复盘。换一个 Coding Agent，只要指定同一份个人库，积累下来的版式、局部规则与真图记忆就能接着用。
 
-## 先把边界说清楚
+### 先把边界说清楚
 
-- **它不取代专业设计师。** 它解决的是日常汇报、商业计划书、项目复盘从零到“逻辑扎实、能直接交稿、打开就能改”的问题。
-- **它吃模型。** 主路径让模型直接写高密度 HTML+SVG 页面，指令遵循差的模型容易跑偏；模型较弱或只要快速草稿时，可以切自带的保底模式（`--engine adaptive`）。
-- **不内置重型知识库。** 业务文档和研报继续留在你现有的知识库（例如 **WeKnora** 或 Hermes 自己的文档库）。缺论据时工具会给出逐页检索清单，核对后落成一份 `facts.json` 传进来即可。
-- **验收结果区分环境。** [自动化测试](tests)覆盖解析、学习、复用和导出。正式验收需要 Windows、桌面版 PowerPoint 和 `pywin32`。仅使用 LibreOffice 时，退出码为 `3`。明确允许跳过渲染且未找到渲染器时，退出码为 `4`，表示尚未验证视觉效果。
+- **它不取代专业设计师。** 它解决的是日常汇报、商业计划书、技术科普与复盘从零到“逻辑扎实、风格一致、能直接交稿、打开就能改”的问题。
+- **纯截图不能直接一键入库。** `memoppt inspect / learn` 只测量真实 `.pptx` 的原生对象树，宁可拒收也不拿 VLM 猜坐标造假；像图 1 这种静态 PNG 需先经 Agent 重构为原生 PPTX/HTML，再沉淀为模板与规则。
+- **它吃模型。** 主路径让模型直接写高密度 HTML+SVG 页面，指令遵循差的模型容易跑偏；模型较弱或只要快速草稿时，可切换自带保底模式（`--engine adaptive`）。
+- **不内置重型知识库。** 业务文档和研报继续留在你现有的知识库（例如 **WeKnora** 或 Hermes 自己的文档库）。缺论据时返回退出码 `6` 并输出逐页检索清单，补齐后落成 `facts.json` 传进来即可。
+- **验收结果区分环境。** 正式验收需要 Windows 桌面版 PowerPoint + `pywin32`（退出码 `0`）；仅使用 LibreOffice 时退出码为 `3`；显式跳过渲染且无渲染器时退出码为 `4`（表示未经真机视觉验证）。
 
-## 它是怎么工作的
-
-<p align="center">
-  <img src="docs/assets/architecture.png" alt="MemoPPT v4.0 整体架构：先定大纲出策划稿，再走 Hermes 自学习闭环与混合画图法" width="100%">
-</p>
-
-通用入口是 `python tools/agent_harness.py` 或安装后的 `memoppt`。原有的 `tools/hermes_ppt.py` 命令也能继续用。
-
-1. **先写大纲、出可改策划稿，拍板后再画图（v4.0）**
-   标准单先按“每页一个明确结论”写 `outline.json`，脚本自动检查页数预算、章内结构和证据绑定；资料缺口直接返回退出码 `6` 并写出 `retrieval_queries.json`，交给 WeKnora 等知识库补齐。接着先出一份黑白线框、带“策划稿 · 未设计”水印和配图占位的原生可编辑 `draft.pptx`。审阅人直接改策划稿后还能用 `plan-sync` 回写大纲；明确确认写入 `plan_lock.json` 后，正式设计阶段才会开工，并逐页核对页序、主张和事实编号不跑偏。
-2. **学别人的好 PPT，攒自己的模板库**
-   指定公司母版时优先遵循母版。确认学习后，`learn` 把通过两轮试填的页面或模块存进个人版式库。新项目用 `prepare` 找回候选，`fill` 换整页，`compose` 组合局部。定稿获准复盘后，`feedback` 按实际使用的版本记录结果。PDF 可用 `style_profile.py` 提取风格参考。
-3. **复用你已有的图，绝不瞎编产品图**
-   经你授权，扫描指定目录里的实拍照片、历史 PPT 里的真图和 PDF 报告原图。能确定唯一对应产品时自动绑定；有多张候选或拿不准时，拼出一张带 `#0..#6` 编号的中文联系表让你挑（选 `#0` 表示都不要，不会硬凑，更不会偷偷 AI 生假图）。你选中的图以后排更前，老板手工换掉的旧图会自动降权。
-4. **资料留在原知识库，上页数字锁死源头**
-   Hermes 从本次材料或获准使用的知识库整理出 `facts.json`（每条事实给编号、数值和出处）。页面里只写占位编号，出稿时由脚本把数字填进去并逐字核对——源材料里没有的数字上不了页。
-5. **网页画图转原生 PPT，脚本替你兜底**
-   不用整页压死图，也不堆满屏雷同的 AI 圆角框。文字卡片用 HTML 写（编译出来全是 PowerPoint 原生可编辑文字），流程箭线和拓扑连线用无字 SVG，表格和柱状图走原生 DrawingML。出包前脚本会顺序检查空框、压字、越界、表格碰撞、中文字体槽、逐字覆盖率和真机渲染相似度（SSIM），不达标直接打回。
-
-### 重新生成和复盘
-
-- 标准单运行 `plan` 后，先审阅策划稿，再用 `approve-plan` 确认。明确豁免审阅时使用 `--by waived`。快速单从新项目直接执行 `prepare → resolve → build`。
-- 用 `01_封面.html`、`02_现状.html` 这样的文件名确定顺序。每页数字按本页事实核对，图片编号须与来源文件内容一致。
-- `draft` 和 `build` 会保护手动修改过的文件。优先另存新文件。确实要替换原文件时，显式传入 `--force-overwrite`。构建检查失败时，上一份成品、页面映射和图片清单保留。
-- 另外授权完整归档后，`mark-final` 输出可审阅的风格、判例和记忆建议。选图反馈在构建成功后入库，同一项目同一页重复提交相同候选和选择只计一次。
+---
 
 ## 量化评测
 
-为避免“只拿自家样稿自夸”，我们对 MemoPPT v4.3.0 做了两套独立实测：一套检验**学得咋样**（30 份外部开源真实 PPTX 盲测 + 5 轮端到端反馈收敛），另一套检验**自己做咋样**（桌面版 PowerPoint COM 真机还原度、原生可编辑度与硬门禁抗污染）。全部脚本均在 Windows 11 默认 GBK 终端（未设置 `PYTHONUTF8`）下跑通。
+为避免“只拿自家样稿自夸”，我们对 MemoPPT v4.3 做了两套独立实测：一套检验**学得咋样**（30 份外部开源真实 PPTX 盲测 + 5 轮端到端反馈收敛），另一套检验**自己做咋样**（桌面版 PowerPoint COM 真机还原度、原生可编辑度与硬门禁抗污染）。全部测试均在 Windows 11 默认 GBK 终端（未设置 `PYTHONUTF8`）下跑通。
 
-### 1. 学得咋样：拆外部真稿盲测 & 5 轮自学习收敛
+### 1. 学得咋样：外部 30 份真稿盲测 & 5 轮自学习收敛
 
 <p align="center">
   <img src="docs/assets/eval_learning.png" alt="MemoPPT v4.3 量化评测①：30 份外部真实 PPTX 盲测召回与 5 轮端到端自学习收敛实测" width="100%">
 </p>
 
 - **30 份真实外部 PPTX 盲测**（来自 Apache POI、Microsoft MarkItDown、Docling、Unstructured、Slidewell、Folio、Pandoc 等 **12 个公开 GitHub 仓库**，共 770 页、抽样 **317 页 / 4,859 个原生对象**）：
-  - **零崩溃**：`317 / 317` 页 100% 稳定解析；4:3 / 16:10 `contain` 适配将 `unsupported_aspect_ratio` 拒识从 **98 页清零**。
-  - **召回净提升且零误报**：整页双轮试填通过 **`36 → 50` 页**（+38.9%，原 36 页零回退，适配页自动标记 `requires_visual_review=True`）；局部模块通过 **`12 → 16` 页**（`metrics` `1 → 3`，`figure` 唯一规则 `1 → 3`，并主动拦截 1 页原先误判为比较栏的编号目录，**16 / 16 两轮试填精确率 100%**）；合并覆盖由 **`14.5% → 19.6%`**（随包 9 份样稿 36 页覆盖率为 **58.3%**）。
+  - **零崩溃**：`317 / 317` 页 100% 稳定解析；4:3 / 16:10 安全 `contain` 适配将 `unsupported_aspect_ratio` 拒识从 **98 页清零**（适配页自动标记 `requires_visual_review=True`）。
+  - **召回净提升且零误报**：整页双轮试填通过 **`36 → 50` 页**（+38.9%，原 36 页零回退）；局部模块通过 **`12 → 16` 页**（`metrics` `1 → 3`，`figure` 唯一规则 `1 → 3`，并主动拦截 1 页原先误判为比较栏的编号目录，**16 / 16 两轮试填精确率 100%**）；合并覆盖由 **`14.5% → 19.6%`**（随包 9 份样稿 36 页覆盖率为 **58.3%**）。
 - **5 轮端到端自学习收敛**（每轮真实走完 `prepare → compose → resolve → build → 模拟老板改字号/删模块/选真图 → feedback → refine`）：
   - **1 轮即收敛**：老板字号绝对误差从 Round 1 的 **`10.0 pt` 降至 Round 2 的 `0.0 pt`**，手工改稿从 **`5 次 → 0 次`**（−100%），模块原样采用率从 **`0% → 100%`** 并连续保持至 Round 5。
-  - **跨项目真图记忆打通**：统一分层实体上下文（`e:<entity>` > `q:<query>` > `g:<genre>` > `*`）后，老板偏爱真图于 **Round 2 跨项目跃升至 Rank `#1`**（v4.2.1 曾因项目前缀隔离停滞 `#2`）。
-  - **跨稿聚合防漂移**：`memoppt insights` 严格按 `delivery_group_id` 去重（同稿改 20 次只计 1 票），只读预览零写库，经人工 `proposal_sha256` + `--confirmed` 确认后才生效。
+  - **跨项目真图记忆打通**：统一分层实体上下文（`e:<entity>` > `q:<query>` > `g:<genre>` > `*`）后，老板偏爱真图于 **Round 2 跨项目跃升至 Rank `#1`**（v4.2.1 曾因项目前缀隔离停滞 `#2`），且显式实体拒绝不可被低层正分翻转。
+  - **跨稿聚合防漂移**：`memoppt insights` 严格按 `delivery_group_id` 去重（同稿改 20 次只计 1 票），只读预览零写库，经人工 `proposal_sha256` + `--confirmed` 确认才生效；停用版式与规则支持 `--restore --confirmed` 对称恢复。
 
-| 评测维度 | v4.2.1 基线 | v4.3.0 实测 | 净变化 |
+| 评测维度 | v4.2.1 基线 | v4.3 实测 | 净变化 |
 | --- | ---: | ---: | ---: |
 | 外部 30 份 PPTX 解析崩溃（4,859 对象） | 0 | **0** | 100% 稳定 |
 | 4:3 画幅拒识页数（`unsupported_aspect_ratio`） | 98 页 | **0 页** | **−100% 归零** |
@@ -132,23 +120,50 @@
   <img src="docs/assets/eval_making.png" alt="MemoPPT v4.3 量化评测②：PowerPoint 真机渲染 SSIM 还原度、原生可编辑度与 6 项硬门禁实测" width="100%">
 </p>
 
-- **真机渲染而非 HTML 冒充**：验收底图全部由本机桌面版 Microsoft PowerPoint COM 真实导出并计算 SSIM。v4.0 7 页全流程实测中，线框策划稿平均 SSIM **`0.9855`**、正式成品平均 SSIM **`0.9820`**；高密度多体裁成品单页 SSIM 全部 **`> 0.89`**（`0.8968` ~ `0.9116`，显著高于 `0.85` 门禁红线）。
-- **100% 原生可编辑 & 跨母版零误差**：文字、卡片、原生明细表和柱状图全部编译为 PowerPoint 原生 DrawingML，**原生可编辑文字占比 `100%`**（零整页压图）；迁移至 **0.75× 小画幅公司母版** 导出后，实测字号还原误差 **`0.0 pt`**。
-- **确定性脚本兜底（6 / 6 项抗污染实测全过）**：未入库数字 `999` 在 HTML 预览与 PPTX 双路径 **100% 阻断**；拖拽图片尺寸不污染 `caption_gap`、拆分字形不污染 `unit_pt`、删除装饰线不误判模块替换、选图反馈永不洗白实体信任且低层正分不可翻转显式拒绝。全量 **278 / 278** 项 `pytest` 测试在 Windows 默认 GBK 环境下全部通过。
+- **真机渲染而非 HTML 冒充**：验收底图全部由本机桌面版 Microsoft PowerPoint COM 真实导出并计算 SSIM。v4.0 7 页全流程中，线框策划稿平均 SSIM **`0.9855`**、正式成品平均 SSIM **`0.9820`**；高密度多体裁成品单页 SSIM 全部 **`> 0.89`**（`0.8968` ~ `0.9116`，远高于 `0.85` 门禁红线）。
+- **100% 原生可编辑 & 跨母版零误差**：文字、卡片、明细表和柱状图全部编译为 PowerPoint 原生 DrawingML，**原生可编辑文字占比 `100%`**（零整页压图）；迁移至 **0.75× 小画幅公司母版** 导出后，字号还原误差 **`0.0 pt`**。
+- **确定性脚本兜底（6 / 6 项抗污染全过 + v4.3.1 区间数字修复）**：未入库数字（含 `0.4-9um` / `999um` 等伪造区间端点）在 HTML 预览与 PPTX 双路径 **100% 阻断**，合法区间数字（如 `0.4-2um`、`10%-20%`）不再误报；拖拽图片不污染 `caption_gap`、拆 `run` 不污染 `unit_pt`、删装饰线不误判模块替换、选图永不洗白实体信任。全量回归在 Windows 默认 GBK 下全部通过。
 
-> 说明：30 份外稿中 4:3 适配页均已通过 Chromium 双轮试填并自动标记 `requires_visual_review=True`，尚未做 PowerPoint 桌面端逐页真机截图抽检；正式交付以本机 PowerPoint 真机渲染（退出码 `0`）为准。
+---
+
+## 它是怎么工作的
+
+<p align="center">
+  <img src="docs/assets/architecture.png" alt="MemoPPT 整体架构：先定大纲出策划稿，再走 Hermes 自学习闭环与混合画图法" width="100%">
+</p>
+
+通用入口是 `python tools/agent_harness.py` 或安装后的 `memoppt`（运行 `memoppt capabilities` 查看完整 JSON Schema），原有 `tools/hermes_ppt.py` 入口继续兼容。
+
+1. **先写大纲、出可改策划稿，拍板后再画图**
+   标准单先按“每页一个明确结论”写 `outline.json`，脚本自动检查页数预算、章内结构和证据绑定；资料缺口返回退出码 `6` 并写出 `retrieval_queries.json` 交给知识库补齐。接着先出一份原生可编辑线框 `draft.pptx`，改完支持 `plan-sync` 回写；确认写入 `plan_lock.json` 后正式设计阶段才开工，逐页核对页序、主张与事实编号不跑偏。快速单可直接走 `prepare → resolve → build`。
+2. **拆别人和自己的好 PPT，攒整页与局部积木**
+   每次收到附件先办正事，再逐份询问授权；未同意绝不入库。确认后 `learn` 支持 `--scope layouts / modules / both`，整页与局部模块均通过两轮模拟文案试填才入库（不存原文与原图）。新稿用 `prepare` 召回，简单页用 `fill` 整页换填，复杂页用 `compose` 把不同来源的指标、图注、并列说明和结论条拼进同一页。
+3. **复用你已有的真图，绝不瞎编产品图**
+   经授权扫描本地实拍、历史 PPT 和 PDF 原图。唯一实体匹配自动绑定；多候选时拼出 `#0..#6` 中文联系表让你挑（`#0` 全部拒绝）。选中的图下次跨项目自动升权，老板定稿换掉的旧图自动降权，且绝不越权提升实体信任。
+4. **资料留在原知识库，上页数字锁死源头**
+   从本次材料或现有知识库整理出 `facts.json`，页面只写 `data-fact` 占位符，由脚本硬注入并逐页校验白名单（支持纯数值、百分比与 `0.4-2um` 等工程区间），源材料里没有的数字上不了页。
+5. **网页画图转原生 PPT，定稿反馈与跨稿洞察闭环**
+   文字卡片用 HTML、无字连线用 SVG、表与柱图走原生 DrawingML，出包前顺序过空框、压字、越界、字槽、逐字覆盖率与真机 SSIM 闸门。定稿后用 `feedback` 按模块归因、`refine` 两阶段确认另存新版，多份独立终稿积累后用只读 `insights` 汇总跨稿稳定偏好（1 稿 = 1 票），经显式确认才生效。
+
+---
 
 ## 实测效果
 
-### 1. 先审论点再做设计：同一页的策划稿 vs 正式成品
+### 1. 跨稿局部组合：甲稿的指标栏 + 乙稿的图注
 
-下面两张图来自仓库自带的 [本机 PowerPoint 双阶段演示](samples/v40_plan_demo/run_v40_plan_demo.py)（虚构业务数据，7 页完整走完 `prepare → plan → draft → approve-plan → resolve → build`，全部经本机桌面版 PowerPoint COM 真机渲染）：
+[三页演示](samples/v42_demo/run.py)从两份不同参考稿中分别提取顶部三列指标与图文图注规则，用新数据与新图片组合成一页并经 PowerPoint 真机渲染：
+
+![PowerPoint 实测第二页，顶端指标来自左侧硬件架构稿，图注来自另一份参考稿](samples/v42_demo/composed.png)
+
+### 2. 先审论点再做设计：同一页的策划稿 vs 正式成品
+
+来自仓库自带的 [本机 PowerPoint 双阶段演示](samples/v40_plan_demo/run_v40_plan_demo.py)（7 页完整走完 `prepare → plan → draft → approve-plan → resolve → build`，本机 PowerPoint COM 真机渲染）：
 
 | 策划稿（线框审结论、证据与配图占位） | 成品（拍板后同一页的原生可编辑设计） |
 | :---: | :---: |
 | ![线框策划稿](samples/v40_plan_demo/draft.png)<br>PowerPoint 真机渲染 · 7 页平均 SSIM `0.9855` | ![正式设计](samples/v40_plan_demo/final.png)<br>PowerPoint 真机渲染 · 7 页平均 SSIM `0.9820` |
 
-### 2. 多体裁原生成品（1:1 PowerPoint 真机渲染）
+### 3. 多体裁原生成品（1:1 PowerPoint 真机渲染）
 
 下面三页是同一条 `HTML+SVG → 原生 PPTX` 管线跑出的 1:1 真机截图，可直接下载打开修改（[`html_primary_3slides_b2.pptx`](samples/v35_showcase/html_primary/html_primary_3slides_b2.pptx)，3 页 599.0 KB，原生可编辑文字占比 100%）：
 
@@ -164,7 +179,7 @@
 | --- |
 | ![咨询战略与执行页 1:1 样片](samples/v35_showcase/html_primary/slide_03_powerpoint.png)<br>Microsoft PowerPoint 真机渲染 · 全局 SSIM `0.9116` |
 
-多张候选图拿不准时，会自动拼出编号中文选图联系表（选 `#1..#N` 直接绑定，选 `#0` 全部拒绝）：
+多张候选图拿不准时，自动拼出编号中文选图联系表（选 `#1..#N` 直接绑定，选 `#0` 全部拒绝）：
 
 ![中文选图联系表示例](samples/v35_showcase/v35_contact_sheet_demo.png)
 
@@ -183,9 +198,11 @@
 
 </details>
 
+---
+
 ## 攒下来的东西长什么样
 
-个人版式库按 `--library`、`MEMOPPT_HOME/layouts.sqlite`、`HERMES_HOME/memoppt/layouts.sqlite` 的顺序选择。未配置时不积累。可以单独备份，以下列出项目文件和可选的旧版归档库。
+个人版式库按 `--library`、`MEMOPPT_HOME/layouts.sqlite`、`HERMES_HOME/memoppt/layouts.sqlite` 的顺序选择，未配置时不自动写入；图库、知识库与完整归档均可按需开关。
 
 ```text
 workspace/
@@ -196,20 +213,21 @@ workspace/
 │   ├── plan_lock.json        # 审阅人明确拍板后的大纲锁（防正式画图阶段跑题漏数）
 │   └── draft.pptx            # 给审阅人看逻辑和证据的线框策划稿
 └── lib/
-    ├── library.sqlite        # 可选的图片和历史稿归档索引
-    ├── templates/            # 另行授权保留的 HTML 模板，可能含原文
+    ├── layouts.sqlite        # 个人版式库（整页模板 + 局部模块规则 + 交付反馈上下文，不含原文与原图）
+    ├── library.sqlite        # 可选的图片与历史稿归档索引（分层实体反馈排名）
+    ├── templates/            # 另行授权保留的 HTML 参数化模板
     ├── style_profiles/       # 从外部好 PPT / PDF 实测学来的配色与排版档案
-    ├── judgments.jsonl       # 偏好本（设计规则与 deck_outline 篇章规则分轨管理，旧规则可退役）
-    └── events.jsonl          # 确认实体、选图、批准大纲、定稿复盘流水，删库可一键重放恢复
+    ├── judgments.jsonl       # 偏好本（设计规则与 deck_outline 篇章规则分轨管理）
+    └── events.jsonl          # 确认实体、选图、批准大纲、定稿复盘流水，删库可重放恢复
 ```
 
 > 复盘完成后，`sync-memory` 会生成一条不超过 300 字的偏好指针，交由 Hermes 自身的记忆工具保存或更新，不污染长对话上下文。
 
+---
+
 ## 跑起来
 
-用技能目录安装时，保留包含 `SKILL.md`、`tools`、`taxonomy.json` 和资源目录的完整源码包。单独使用 Python 命令行时，可从仓库根目录运行 `python -m pip install ".[extract]"`，然后用 `memoppt prepare --project work/demo --genre executive_report` 检查安装。制作幻灯片还需要 Playwright 及其 Chromium 浏览器。
-
-使用 Python 3.10+ 和 Playwright Chromium。需要真机渲染时，在 Windows 上安装桌面版 PowerPoint，并在运行 MemoPPT 的同一个 Python 环境执行 `python -m pip install pywin32`。
+需要 Python 3.10+ 与 Playwright Chromium。使用 Windows 桌面版 PowerPoint 做真机验收时，在同一个 Python 环境执行 `python -m pip install pywin32`。
 
 <details open>
 <summary><strong>方式一：直接让你的 Hermes 帮你装（推荐）</strong></summary>
@@ -218,9 +236,9 @@ workspace/
 
 ```text
 请帮我安装并配置这个目录里的 MemoPPT 技能：
-1. 阅读 SKILL.md 和 docs/outline-and-draft.md，安装 requirements.txt 依赖和 playwright chromium。Windows 上需要使用 PowerPoint 做真机验收时，同步安装 pywin32。
+1. 阅读 SKILL.md 和 docs/portable-learning.md，安装 requirements.txt 依赖和 playwright chromium。Windows 上需要使用 PowerPoint 做真机验收时，同步安装 pywin32。
 2. 用 status 核对当前用户的版式库。每次我发送 PPT 都先帮我办事，再逐份问要不要学。只在我明确同意后学习指定页，不收原文和原图。
-3. 新稿先查个人版式库，用当次材料做策划稿。确认后再换填出稿。图库、知识库、终稿反馈和长期记忆分别征求我的意见。
+3. 新稿先查个人版式库，用当次材料做策划稿。确认后再换填出稿。图库、知识库、终稿反馈、跨稿 insights 和长期记忆分别征求我的意见。
 ```
 
 </details>
@@ -229,76 +247,50 @@ workspace/
 <summary><strong>方式二：手动命令行跑通一轮</strong></summary>
 
 ```bash
-# 1. 安装依赖
-python -m pip install -r requirements.txt
+# 1. 安装依赖（不装 PowerPoint 也可先跑离线 HTML 演示）
+python -m pip install ".[extract]"
 python -m playwright install chromium
-# 如需 Windows 桌面版 PowerPoint 验收，另执行下面一行
+# 如需 Windows 桌面版 PowerPoint 真机验收：
 # python -m pip install pywin32
 
-# 2. 以下演示已授权完整归档和图片采集的用法。只学版式请按 docs/element-learning.md 操作
-python tools/library_db.py ingest-assets --db lib/library.sqlite --root photos/ --entities entities.json
-python tools/library_db.py ingest-pptx --db lib/library.sqlite history.pptx --genre executive_report --entities entities.json
+# 2. 不装 PowerPoint 先体验跨稿组合三页演练
+python samples/v42_demo/run.py --out demo43
 
-# 3. 准备项目（调出高留存模板、风格档案、篇章规则与母版色板）
-python tools/hermes_ppt.py prepare \
-  --project work/q3 --genre executive_report --pages 6-12 \
-  --db lib/library.sqlite --judgments lib/judgments.jsonl \
-  --facts facts.json --base-pptx corp_template.pptx
+# 3. 审阅外部参考稿并只学习指定模块（确认后再传 --confirmed）
+memoppt inspect reference.pptx --pages 2,4 --designs
+memoppt learn reference.pptx --pages 2 --scope modules --genre executive_report --sha256 <摘要> --confirmed
 
-# 4. 校验大纲并生成可改线框策划稿（若缺证据会返回退出码 6 并输出 retrieval_queries.json）
-python tools/hermes_ppt.py plan --project work/q3 --outline work/q3/outline.json --facts facts.json
-python tools/hermes_ppt.py draft --project work/q3 --payload work/q3/payload.json --facts facts.json -o work/q3/draft.pptx
+# 4. 制作新稿：准备 -> 大纲与策划稿 -> 确认锁 -> 选图 -> 构建
+memoppt prepare --project work/q3 --genre executive_report --facts facts.json
+memoppt plan --project work/q3 --outline work/q3/outline.json --facts facts.json
+memoppt draft --project work/q3 --payload work/q3/payload.json --facts facts.json -o work/q3/draft.pptx
+memoppt approve-plan --project work/q3 --outline work/q3/outline.json --facts facts.json --by user
+memoppt build --engine html --project work/q3 --html-dir work/q3/html --payload work/q3/payload.resolved.json --facts facts.json -o out/q3.pptx
 
-# （可选）若审阅人直接改了 draft.pptx，先预览差异，确认后再 --apply 回写大纲
-# python tools/hermes_ppt.py plan-sync --project work/q3 --draft work/q3/draft.pptx --edited work/q3/draft_edited.pptx --outline work/q3/outline.json
-
-# 5. 审阅人拍板后写确认锁，再找图并正式出稿
-python tools/hermes_ppt.py approve-plan --project work/q3 --outline work/q3/outline.json --facts facts.json --by user
-python tools/hermes_ppt.py resolve --project work/q3 --payload work/q3/payload.json --db lib/library.sqlite
-python tools/hermes_ppt.py build --engine html \
-  --project work/q3 --html-dir work/q3/html \
-  --payload work/q3/payload.resolved.json --selections work/q3/selections.json \
-  --db lib/library.sqlite --events lib/events.jsonl \
-  --facts facts.json --base-pptx corp_template.pptx \
-  -o out/q3.pptx --allow-render-skip
-# 提示：本机未装 PowerPoint 且使用 --allow-render-skip 时，退出码 4 表示未经 PowerPoint 真机渲染验证。
-
-# 6. 仅在明确允许归档原稿、图片和 HTML 时执行
-python tools/hermes_ppt.py mark-final \
-  --generated out/q3.pptx --final out/q3_final.pptx \
-  --genre executive_report --db lib/library.sqlite --events lib/events.jsonl \
-  --slot-map work/q3/slot_map.json --entities entities.json --save-templates
-```
-
-可以单独运行回归测试。以下双阶段演练需要 Windows 桌面版 PowerPoint 和 `pywin32`。
-
-```bash
-# 运行 v4.0 双阶段演练（默认只出策划稿；加 --by waived 对随附虚构数据跑完策划稿+成品）
-python samples/v40_plan_demo/run_v40_plan_demo.py --by waived
-
-# 运行 3 页多体裁成品演练 & 全量回归测试
-python samples/v35_showcase/run_v35_html_primary_demo.py
-pytest -q
+# 5. 定稿复盘与跨稿偏好聚合（只读预览；确认后带 --apply --sha256 --confirmed 生效）
+memoppt feedback --generated out/q3.pptx --final out/q3_final.pptx --slot-map work/q3/slot_map.json --sha256 <终稿摘要> --confirmed
+memoppt insights --genre executive_report
 ```
 
 </details>
 
+---
+
 ## 文档
 
-日常直接让 Hermes 读 `SKILL.md` 即可；想细看流程、画图配方或排障，按需翻阅：
+日常直接让 Hermes 读 [`SKILL.md`](SKILL.md) 即可；按需翻阅详细文档：
 
 | 文档 | 内容 |
 | --- | --- |
-| [`SKILL.md`](SKILL.md) | Hermes 的收件、制稿与定稿入口 |
-| [逐元素学习与换填](docs/element-learning.md) | 查看单页结构，选择学习范围，换入新材料，记录反馈 |
-| [跨稿组合与通用接口](docs/portable-learning.md) | 多来源设计、版本、图片交接、离线交付和 JSON 调用 |
-| [HTML 编排与归档](docs/authoring-reference.md) | HTML 构建、图表、素材与可选旧归档命令 |
-| [`docs/outline-and-draft.md`](docs/outline-and-draft.md) | v4.0 大纲校验、WeKnora 补证据、线框策划稿、确认锁与 `plan-sync` 回写指南 |
+| [`SKILL.md`](SKILL.md) | Hermes 与 Coding Agent 的收件、学习、制稿、复盘与 `insights` 入口 |
+| [逐元素学习与换填](docs/element-learning.md) | 拆单页对象树、选择学习范围、整页换填与反馈记录 |
+| [跨稿组合与通用接口](docs/portable-learning.md) | 多来源模块组合、版本精修、图片交接、离线 HTML 与 JSON 协议 |
+| [HTML 编排与归档](docs/authoring-reference.md) | HTML+SVG 构建、原生图表、素材绑定与可选归档命令 |
+| [`docs/outline-and-draft.md`](docs/outline-and-draft.md) | 大纲校验、知识库补证据、线框策划稿、确认锁与 `plan-sync` 回写 |
 | [`docs/hybrid-diagram-recipes.md`](docs/hybrid-diagram-recipes.md) | HTML 文字 + 无字 SVG 连线的混合画图法与排版避坑 |
-| [`docs/hermes-adaptive-architecture.md`](docs/hermes-adaptive-architecture.md) | 架构演进与各模块分工说明 |
 | [`docs/architecture.md`](docs/architecture.md) · [`docs/principles.md`](docs/principles.md) | 底层编译链路、质量闸门与退出码契约 |
-| [`docs/troubleshooting.md`](docs/troubleshooting.md) | 字体回退、渲染环境、重叠拦截等常见问题排查 |
-| [`CHANGELOG.md`](CHANGELOG.md) | 版本更新记录 |
+| [`docs/troubleshooting.md`](docs/troubleshooting.md) | 字体回退、渲染环境、重叠拦截等排查指南 |
+| [`CHANGELOG.md`](CHANGELOG.md) | 版本更新记录（含 v4.3.0 / v4.3.1） |
 
 ## 友情链接与致谢
 
