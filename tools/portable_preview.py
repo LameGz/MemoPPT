@@ -140,9 +140,27 @@ def preview(project, facts, payload_path, output, force=False):
     with target.open("wb" if force else "xb") as out:
         out.write(data)
     digest = sha256(data).hexdigest()
+    prep_meta = {}
+    prep_file = pdir / "prepare.json"
+    if prep_file.is_file():
+        try:
+            loaded = json.loads(prep_file.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                prep_meta = loaded
+        except Exception:
+            prep_meta = {}
+    delivery_group_id = str(prep_meta.get("delivery_group_id") or "")
+    if not delivery_group_id:
+        delivery_group_id = sha256(str(pdir.resolve()).encode("utf-8")).hexdigest()[:16]
     manifest = write_json(
         pdir / "preview_maps" / (digest + ".json"),
-        dict(output_sha256=digest, engine="html-preview", slides=rows),
+        dict(
+            output_sha256=digest,
+            engine="html-preview",
+            genre=payload.get("genre") or prep_meta.get("genre"),
+            delivery_group_id=delivery_group_id,
+            slides=rows,
+        ),
     )
     return dict(
         html=str(target.resolve()),

@@ -11,7 +11,13 @@ import json
 import math
 import re
 from collections import defaultdict
+from dataclasses import dataclass
 from statistics import median
+
+if __package__:
+    from .layout_relations import _INLINE_UNIT_RE, _UNIT, _VALUE, _is_list
+else:
+    from layout_relations import _INLINE_UNIT_RE, _UNIT, _VALUE, _is_list
 
 VERSION = 1
 _PT = (4, 180)
@@ -31,7 +37,7 @@ FIELDS = {
     },
     "figure": {
         "aspect": (0.2, 6),
-        "caption_gap": (0, 54),
+        "caption_gap": (0, 68),
         "credit_gap": (0, 45),
         "caption_pt": _PT,
         "credit_pt": (0, 72),
@@ -58,9 +64,16 @@ def definition(kind, rules):
     """Whitelist even locally authored definitions. Never accept HTML or arbitrary CSS."""
     if not isinstance(kind, str) or kind not in FIELDS or not isinstance(rules, dict):
         raise ValueError("invalid_pattern_kind")
+    clean = {}
+    if kind == "figure" and "caption_position" in rules:
+        rules = rules.copy()
+        position = rules.pop("caption_position")
+        if position not in ("below", "above", "right"):
+            raise ValueError("invalid_pattern_enum")
+        if position != "below":
+            clean["caption_position"] = position
     if rules.keys() != FIELDS[kind].keys():
         raise ValueError("invalid_pattern_fields")
-    clean = {}
     for field, domain in FIELDS[kind].items():
         value = rules[field]
         if isinstance(domain, set):
@@ -147,9 +160,140 @@ def _gap(above, below):
     return round(b[1] - a[1] - a[3], 2)
 
 
-_INLINE_UNIT_RE = re.compile(
-    r"(?:^[$£¥€]\s*\d)|(?:\d\s*(?:%|％|[xX×]|ms|s|万|亿|M|B|K|GB|TB|TOPS|W|°C|天|页|分|年|月)(?:$|\s|[^A-Za-z0-9]))"
-)
+_STEP = re.compile(r"^(?:step\s*#?\s*\d|步骤\s*\d|第\s*\d+\s*步|\d+(?:[.)、:：]|\s|$)|(?:19|20)\d{2}年)", re.I)
+_YEAR = re.compile(r"(?:19|20)\d{2}年?")
+
+
+def _plain_text(node):
+    return node["kind"] == "text" and not any(_is_list(p) for p in node.get("paragraphs", []))
+
+
+def _heading(text):
+    text = text.strip()
+    return bool(text and not _VALUE.fullmatch(text) and not _STEP.match(text) and not re.match(r"^[£¥￥$€±+−–-]?\d", text))
+
+
+def _sequence(values):
+    if any(_YEAR.fullmatch(v) for v in values):
+        return True
+    if len(values) < 2 or not all(re.fullmatch(r"\d{1,4}", v) for v in values):
+        return False
+    numbers = list(map(int, values))
+    return all(b == a + 1 for a, b in zip(numbers, numbers[1:]))
+
+
+def _column_match(heading, body):
+    """Match the text anchors, not the outer left edges of inset text boxes."""
+    if not (_plain_text(heading) and _plain_text(body) and _heading(heading["text"])):
+        return False
+    align = _align(heading)
+    if align != _align(body) or not body["text"].strip() or _VALUE.fullmatch(body["text"].strip()):
+        return False
+    x, _, w, _ = heading["box"]
+    left, _, width, _ = body["box"]
+    anchor = {"left": 0, "center": .5, "right": 1}[align]
+    return .85 * w <= width <= 1.15 * w and abs(left - x + anchor * (width - w)) <= 5
+
+
+@dataclass(frozen=True)
+class _Paragraph:
+    text: str
+    pt: float
+    align: str
+    unit_pt: float
+
+
+def _paragraph_views(node):
+    """Read resolved runs transiently. Paragraphs have no independent shape geometry or IDs."""
+    paragraphs = node.get("paragraphs", [])
+    if not 2 <= len(paragraphs) <= 3 or not _plain_text(node):
+        return ()
+    views = []
+    for i, para in enumerate(paragraphs):
+        runs = [r for r in node["runs"] if r.get("paragraph") == i and r.get("text", "").strip()]
+        if not runs or any(not r.get("pt") for r in runs):
+            return ()
+        text = "".join(r["text"] for r in runs).strip()
+        align = {"ctr": "center", "r": "right"}.get(para.get("attributes", {}).get("algn"), "left")
+        digits = [r["pt"] for r in runs if re.search(r"\d", r["text"])]
+        numeric = _VALUE.fullmatch(text)
+        pt = max(digits) if numeric else max(r["pt"] for r in runs)
+        unit_pt = 0
+        if numeric and len(runs) > 1 and _UNIT.fullmatch(runs[-1]["text"].strip()):
+            unit_pt = runs[-1]["pt"]
+        views.append(_Paragraph(text, pt, align, unit_pt))
+    if len({p.align for p in views}) != 1:
+        return ()
+    return tuple(views)
+
+
+def _card_rows(cards, limit, axis=0):
+    for row in _cluster_by_coord(cards, 1 - axis, tol=6):
+        if not 2 <= len(row) <= limit:
+            continue
+        row.sort(key=lambda item: item[0]["box"][axis])
+        boxes = [n["box"] for n, _ in row]
+        if max(b[2] for b in boxes) > 1.12 * min(b[2] for b in boxes):
+            continue
+        gaps = [b[axis] - a[axis] - a[axis + 2] for a, b in zip(boxes, boxes[1:])]
+        if min(gaps) < 0 or max(gaps) - min(gaps) > 10:
+            continue
+        yield row, median(gaps)
+
+
+def _single_box_patterns(nodes):
+    metrics, comparisons = [], []
+    for node in nodes.values():
+        views = _paragraph_views(node)
+        if not views:
+            continue
+        numbers = [i for i, p in enumerate(views) if _VALUE.fullmatch(p.text)]
+        if numbers:
+            if len(numbers) != 1 or numbers[0] > 1:
+                continue
+            i = numbers[0]
+            value, label = views[i], views[1 - i]
+            if value.pt < 20 or value.pt < 1.35 * label.pt or _YEAR.fullmatch(value.text):
+                continue
+            if any(re.search(r"\d", p.text) for p in views if p is not value):
+                continue
+            note_pt = views[2].pt if len(views) == 3 else 0
+            if note_pt > label.pt:
+                continue
+            rules = dict(align=value.align, label_position="above" if i else "below",
+                         label_pt=label.pt, value_pt=value.pt, unit_pt=value.unit_pt, note_pt=note_pt)
+            metrics.append((node, (rules, value.text)))
+        elif len(views) == 2:
+            h, b = views
+            if _heading(h.text) and h.pt >= 1.15 * b.pt and not _STEP.match(b.text):
+                comparisons.append((node, (h, b)))
+
+    # Within one text box PowerPoint exposes no rendered line boxes. Record
+    # zero additional gap rather than treating the unused height as spacing.
+    grouped = set()
+    for axis, name in enumerate(("row", "column")):
+        for row, gutter in _card_rows(metrics, 6, axis):
+            rules, values = zip(*(data for _, data in row))
+            if any(r != rules[0] for r in rules) or _sequence(values):
+                continue
+            if len(row) < 3 and not all(_INLINE_UNIT_RE.fullmatch(v) for v in values):
+                continue
+            grouped.update(n["id"] for n, _ in row)
+            yield _propose("metrics", dict(rules[0], axis=name, count=len(row), gap=0, gutter=gutter),
+                           dict(single_box=True, rows=len(row) if axis else 1, columns=1 if axis else len(row)))
+    for node, (rules, value) in metrics:
+        if node["id"] not in grouped and _INLINE_UNIT_RE.fullmatch(value):
+            yield _propose("metrics", dict(rules, axis="row", count=1, gap=0, gutter=0),
+                           dict(single_box=True, rows=1, columns=1))
+    for row, gutter in _card_rows(comparisons, 4):
+        headings, bodies = zip(*(views for _, views in row))
+        if len({p.align for p in headings}) != 1:
+            continue
+        if any(max(p.pt for p in level) > 1.15 * min(p.pt for p in level) for level in (headings, bodies)):
+            continue
+        yield _propose("comparison", dict(count=len(row), heading_pt=median(p.pt for p in headings),
+                                          body_pt=median(p.pt for p in bodies), align=headings[0].align,
+                                          gap=0, gutter=gutter), dict(single_box=True, equal_columns=True))
 
 
 def _cluster_by_coord(items, coord_idx, tol=8.0):
@@ -173,13 +317,16 @@ def _metrics(nodes, edges):
         if e["kind"] != "metric_note":
             continue
         value, below = nodes[e["to"]], nodes[e["from"]]
+        if not _plain_text(value) or not _plain_text(below) or not _VALUE.fullmatch(value["text"].strip()):
+            continue
         x, y, w, h = value["box"]
         if _pt(value) < 14 or not 0 < _pt(below) < _pt(value) or _gap(value, below) < -1:
             continue
         above = [
             t
             for t in nodes.values()
-            if t["kind"] == "text"
+            if _plain_text(t)
+            and not _VALUE.fullmatch(t["text"].strip())
             and t["parent"] == value["parent"]
             and -1 <= _gap(t, value) <= 22
             and 0 < _pt(t) < _pt(value)
@@ -239,7 +386,10 @@ def _metrics(nodes, edges):
             axis, i = "column", 1
         else:
             continue
-        ordered = sorted(boxes, key=lambda b: b[i])
+        ordered_values = sorted((v for v, *_ in group), key=lambda v: v["box"][i])
+        if _sequence([v["text"].strip() for v in ordered_values]):
+            continue
+        ordered = [v["box"] for v in ordered_values]
         gutters = [b[i] - a[i] - a[i + 2] for a, b in zip(ordered, ordered[1:])]
         if gutters and (min(gutters) < -1 or max(gutters) - min(gutters) > 24):
             continue
@@ -288,11 +438,22 @@ def _figures(nodes, edges):
         ]
         if len(credits) > 1:
             continue
+        position = rel.get("caption_position", "below")
+        if position == "above":
+            gap = _gap(caption, image)
+        elif position == "right":
+            gap = round(caption["box"][0] - image["box"][0] - image["box"][2], 2)
+        else:
+            gap = _gap(image, caption)
+        credit_gap = 0
+        if credits:
+            credit_gap = _gap(credits[0], caption) if position == "above" else _gap(caption, credits[0])
         r = dict(
             aspect=image["box"][2] / image["box"][3],
-            caption_gap=_gap(image, caption),
+            caption_gap=gap,
+            caption_position=position,
             caption_pt=_pt(caption),
-            credit_gap=_gap(caption, credits[0]) if credits else 0,
+            credit_gap=credit_gap,
             credit_pt=_pt(credits[0]) if credits else 0,
             align=_align(caption),
         )
@@ -340,11 +501,6 @@ def _peer_rows(nodes, edges):
         yield row, median(gutter)
 
 
-_VALUE = re.compile(
-    r"^[+±−–-]?[¥￥$€]?\s*\d[\d,.，]*\s*(?:-?[A-Za-z%％‰/]+|[万亿千]?(?:人|家|倍|元|天|万元|月|个月|年|秒|台|件|套)?)?$"
-)
-
-
 def _sibling_metrics(columns, gutter):
     if any(len(c) != 3 for c in columns):
         return
@@ -352,6 +508,10 @@ def _sibling_metrics(columns, gutter):
     sizes = [median(_pt(t) for t in level) for level in levels]
     value = 0 if sizes[0] > sizes[1] else 1
     if sizes[value] < 14 or any(not _VALUE.fullmatch(t["text"].strip()) for t in levels[value]):
+        return
+    if _sequence([n["text"].strip() for n in levels[value]]) or any(
+        not _plain_text(n) for col in columns for n in col
+    ):
         return
     for level in levels:
         pts = [_pt(n) for n in level]
@@ -396,7 +556,6 @@ def _sibling_metrics(columns, gutter):
 
 def _repeated(nodes, edges):
     children = defaultdict(list)
-    below = {e["to"]: nodes[e["from"]] for e in edges if e["kind"] == "column_peer"}
     for n in nodes.values():
         if n["kind"] != "shape":
             children[n["parent"]].append(n)
@@ -406,21 +565,19 @@ def _repeated(nodes, edges):
             if all(t["kind"] == "text" for c in columns for t in c):
                 yield from _sibling_metrics(columns, gutter)
         elif len(row) <= 4 and all(
-            n["kind"] == "text" and n["parent"] is None and n["id"] in below for n in row
+            n["kind"] == "text" and n["parent"] is None for n in row
         ):
-            bodies = [below[n["id"]] for n in row]
-            if any(
-                b["kind"] != "text"
-                or _VALUE.fullmatch(a["text"].strip())
-                or _pt(a) < 12
-                or not _pt(a) >= 1.15 * _pt(b) > 0
-                or not 0 <= _gap(a, b) <= 36
-                or abs(b["box"][0] - a["box"][0]) > 5
-                or abs(b["box"][2] - a["box"][2]) > 10
-                for a, b in zip(row, bodies)
-            ):
-                continue
-            if len({_align(n) for n in row + bodies}) > 1:
+            bodies = []
+            for heading in row:
+                matches = [
+                    b for b in children[None]
+                    if 0 <= _gap(heading, b) <= 36 and _column_match(heading, b)
+                    and _pt(heading) >= 12 and _pt(heading) >= 1.15 * _pt(b) > 0
+                ]
+                if len(matches) != 1:
+                    break
+                bodies.append(matches[0])
+            if len(bodies) != len(row) or len({_align(n) for n in row + bodies}) > 1:
                 continue
             yield _propose(
                 "comparison",
@@ -494,11 +651,13 @@ def _groups(nodes, canvas):
             len(texts) == 2
             and _pt(texts[0]) >= 1.15 * _pt(texts[1]) > 0
             and _gap(*texts) >= 0
-            and abs(texts[0]["box"][0] - texts[1]["box"][0]) <= 5
+            and _column_match(*texts)
         ):
             columns.append((x, y, w, texts))
     columns.sort(key=lambda col: col[0])
     if not 2 <= len(columns) <= 4:
+        return
+    if len({_align(c[3][0]) for c in columns}) != 1:
         return
     if max(c[1] for c in columns) - min(c[1] for c in columns) > 6:
         return
@@ -545,6 +704,7 @@ def discover(slide, canvas):
     ]
     found = [
         *_metrics(nodes, edges),
+        *_single_box_patterns(nodes),
         *_figures(nodes, edges),
         *_groups(nodes, canvas),
         *_repeated(nodes, edges),

@@ -36,6 +36,7 @@ ACTIONS = (
     "build",
     "feedback",
     "refine",
+    "insights",
 )
 _TYPES = {"integer": int, "string": str, "boolean": bool}
 
@@ -64,13 +65,18 @@ def _spec(parser, action):
     if action in ("learn", "feedback", "import-patterns"):
         required.append("confirmed")
         fields["confirmed"] = {"type": "boolean", "const": True}
-    if action in ("patterns", "layout", "refine"):
-        flag = "confirmed" if action == "refine" else "retire"
+    if action in ("patterns", "layout", "refine", "insights"):
+        flag = "confirmed" if action == "refine" else ("apply" if action == "insights" else "retire")
         schema["if"] = {"required": [flag]}
         if fields[flag]["type"] == "boolean":
             schema["if"]["properties"] = {flag: {"const": True}}
         if action == "refine":
             schema["then"] = {"required": ["sha256"]}
+        elif action == "insights":
+            schema["then"] = {
+                "required": ["confirmed", "sha256"],
+                "properties": {"confirmed": {"const": True}},
+            }
         else:
             schema["then"] = {"required": ["confirmed"], "properties": {"confirmed": {"const": True}}}
     return schema

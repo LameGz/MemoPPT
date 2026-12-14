@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.3.0
+
+- **外部真实 PPTX 召回率升级（Gap 1）**：新增 4:3 与 16:10 源稿安全等比适配（`contain` 缩放并标记 `requires_visual_review=True`），`unsupported_aspect_ratio` 跳过清零；新增单文本框 2–3 段落 `metrics` / `comparison` 识别与数字序号防误报守卫；支持显式图注标记的 `above` / `right` 方向与双向独占绑定（`below` 兼容既有 `pattern_id`）。30 份公开外部 PPTX 盲测（12 仓库 / 317 页）：整页通过 `36 → 50`（+38.9%，原 36 页零回退），局部模块 `12 → 16`（100% 试填精确率，拦截 1 页误判编号目录），合计覆盖 `46 → 62`（14.5% → 19.6%）。
+- **统一分层素材反馈上下文（Gap 2）**：`library_db.asset_feedback_context` 统一 `resolve` / `build` / `mark-final` 的单层写入与分层有界召回（`e:<entity>` > `q:<query>` > `g:<genre>` > `*`，显式实体拒绝不可被低层正分翻转，严禁静默截断或提升实体信任）。5 轮自学习量化基准中，老板偏爱真图跨项目排名于第 2 轮即从 `#2 → #1`。
+- **只读跨稿偏好聚合器与对称恢复（Gap 3）**：新增 `tools/preference_insights.py` 与 `memoppt insights` 命令（含 `agent_harness` 授权 Schema），严格执行“1 份独立交付（`delivery_group_id`）= 1 票”、零 LLM 调用、零原文泄露与两阶段 `proposal_sha256` 确认，覆盖跨稿参数精修（≥3 独立交付且 ≥80% 同向）、低采用停用（≥5 交付且 ≥4/≥80% 替换、0 采用）与脱敏大纲裁决；为 `patterns` / `layout` 补齐对称 `--restore --confirmed` 恢复能力。
+- **审计与稳定度修复**：修复计划锁 `ordered_html_files`、预览数字白名单 `metrics.note`、4 项反馈逆向数学误差、显式 `asset_id` 越权校验、图注侧栏安全高、对齐/装饰归因、`--db`/`--library` 同库隔离及 Windows GBK 编码问题。
+
 ## 4.2.0
 
 - 个人库可分别学习整页和局部。识别指标组、图注与来源、并列说明和结论条。复杂页仍可贡献有独立证据的模块。检查页面时可查看测量结果、设计理由和不适合的场景。

@@ -92,13 +92,15 @@ def recall(genre, path=None):
     return result
 
 
-def layout_info(path, key, retire=False, confirmed=False):
-    """Show the sanitized layout with source page numbers, or stop suggesting it."""
+def layout_info(path, key, retire=False, confirmed=False, restore=False):
+    """Show the sanitized layout with source page numbers, stop suggesting it, or restore it."""
     if not path or not path.is_file():
         raise ValueError("missing_layout_library")
-    if retire and not confirmed:
-        raise ValueError("retirement_confirmation_required")
-    mode = "rw" if retire else "ro"
+    if retire and restore:
+        raise ValueError("cannot_retire_and_restore_together")
+    if (retire or restore) and not confirmed:
+        raise ValueError("retirement_confirmation_required" if retire else "restore_confirmation_required")
+    mode = "rw" if (retire or restore) else "ro"
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=" + mode, uri=True)) as con, con:
         row = con.execute("SELECT genre,layout,active FROM personal_layouts WHERE layout_id=?", (key,)).fetchone()
         if row is None:
@@ -106,6 +108,9 @@ def layout_info(path, key, retire=False, confirmed=False):
         if retire:
             con.execute("UPDATE personal_layouts SET active=0 WHERE layout_id=?", (key,))
             return {"layout_id": key, "active": False}
+        if restore:
+            con.execute("UPDATE personal_layouts SET active=1 WHERE layout_id=?", (key,))
+            return {"layout_id": key, "active": True}
         sources = con.execute("SELECT source_sha256,page FROM personal_sources WHERE layout_id=? ORDER BY page", (key,))
         return {"layout_id": key, "genre": row[0], "layout": json.loads(row[1]), "active": bool(row[2]),
                 "sources": [{"sha256": digest, "page": page} for digest, page in sources]}
@@ -250,7 +255,7 @@ def check_fills(project, html_dir, assets, facts_path):
 
 def register(sub):
     for name in ("status", "inspect", "learn", "layout", "patterns", "import-patterns", "fill",
-                 "compose", "feedback", "refine", "preview"):
+                 "compose", "feedback", "refine", "preview", "insights"):
         cmd = sub.add_parser(name)
         cmd.set_defaults(personal=True)
         if name not in ("inspect","preview"):
@@ -274,11 +279,13 @@ def register(sub):
         if name == "patterns":
             cmd.add_argument("--kind", choices=("metrics","figure","comparison","takeaway"))
             cmd.add_argument("--retire")
+            cmd.add_argument("--restore")
             cmd.add_argument("--confirmed",action="store_true")
             cmd.add_argument("--export")
         if name == "layout":
             cmd.add_argument("--id", required=True)
             cmd.add_argument("--retire", action="store_true")
+            cmd.add_argument("--restore", action="store_true")
             cmd.add_argument("--confirmed", action="store_true")
         if name in ("fill","compose"):
             cmd.add_argument("--project", required=True)
@@ -301,6 +308,14 @@ def register(sub):
             cmd.add_argument("--module", type=int, required=True, help="Zero-based index from feedback")
             cmd.add_argument("--confirmed", action="store_true")
             cmd.add_argument("--sha256", help="Approved proposal_sha256 from the preview")
+        if name == "insights":
+            cmd.add_argument("--genre")
+            cmd.add_argument("--kind", choices=("metrics", "figure", "comparison", "takeaway"))
+            cmd.add_argument("--db", help="Optional separate archive library.sqlite for sanitized outline outcomes")
+            cmd.add_argument("--judgments", help="Optional judgments.jsonl when confirming an outline ruling")
+            cmd.add_argument("--apply", help="Proposal ID to apply after reviewing read-only insights")
+            cmd.add_argument("--sha256", help="Approved proposal_sha256 when using --apply")
+            cmd.add_argument("--confirmed", action="store_true")
 
 
 def dispatch(args):
@@ -318,12 +333,12 @@ def dispatch(args):
                        "chromium": browser_ready(),
                        "photos": "opt_in", "knowledge": "opt_in", "learning": "confirm_each"}
         elif args.cmd == "layout":
-            metrics = layout_info(path, args.id, args.retire, args.confirmed)
+            metrics = layout_info(path, args.id, args.retire, args.confirmed, args.restore)
         elif args.cmd == "learn":
             metrics = learn(path, args.source, args.genre, _pages(args.pages), args.sha256, args.confirmed,
                             args.scope, args.patterns)
         elif args.cmd == "patterns":
-            metrics = pattern_store.catalog(path, args.kind, args.export, args.retire, args.confirmed)
+            metrics = pattern_store.catalog(path, args.kind, args.export, args.retire, args.confirmed, args.restore)
         elif args.cmd == "import-patterns":
             metrics = pattern_store.import_patterns(path, args.source, args.genre, args.sha256, args.confirmed)
         elif args.cmd == "fill":
@@ -334,6 +349,15 @@ def dispatch(args):
         elif args.cmd == "refine":
             from pattern_refine import refine
             metrics = refine(path,args.delivery,args.page,args.module,args.confirmed,args.sha256)
+        elif args.cmd == "insights":
+            import preference_insights
+            if args.apply:
+                metrics = preference_insights.apply_insight(
+                    path, args.apply, sha256_digest=args.sha256, confirmed=args.confirmed,
+                    genre=args.genre, kind=args.kind, archive_db=args.db, judgments_path=args.judgments,
+                )
+            else:
+                metrics = preference_insights.analyze(path, genre=args.genre, kind=args.kind, archive_db=args.db)
         else:
             from layout_feedback import record_feedback
             if not path or not path.is_file():

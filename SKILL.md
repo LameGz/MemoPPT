@@ -4,10 +4,10 @@ description: 收到用户发来的 PPT 或 PPTX、制作新幻灯片、学习好
 license: MIT
 compatibility: Python 3.10+. Trial fills require Playwright Chromium. Native visual verification uses Windows PowerPoint.
 metadata:
-  version: "4.2.0"
+  version: "4.3.0"
 ---
 
-# MemoPPT 4.2
+# MemoPPT 4.3
 
 Hermes 或其他 Coding Agent 负责和用户商量学习范围、选择设计与核对材料。MemoPPT 在本机测量、保存、试填和编译。无需连接模型供应商或新建知识库。
 
@@ -40,4 +40,4 @@ Hermes 或其他 Coding Agent 负责和用户商量学习范围、选择设计�
 
 先问是否允许对照本次交付，记录哪些设计被保留或调整。用户同意后用 `feedback` 核对原交付、对应的页面映射和终稿摘要。用户明确原样采用才传 `--accepted-as-is`。HTML 仅支持明确原样采用。没有回复、对应不上、只看到模板标签时不推断偏好。
 
-如果只改图注，告诉用户具体改法。用 `refine` 预览可复用的字号或间距变化，另行确认后才带预览摘要和 `--confirmed` 另存版本。保留原版，停用任何版本前都要确认。长期偏好由用户单独确认后再交给宿主记忆工具。
+如果只改图注，告诉用户具体改法。用 `refine` 预览可复用的字号或间距变化，另行确认后才带预览摘要和 `--confirmed` 另存版本。保留原版，停用或恢复（`--restore`）任何版本前都要确认。多份独立终稿积累后，可用只读 `insights` 汇总跨稿稳定偏好（同稿多次修改只计 1 票），经用户明确确认并核对 `proposal_sha256` 后再通过 `--apply` 生效。长期偏好由用户单独确认后再交给宿主记忆工具。

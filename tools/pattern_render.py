@@ -249,14 +249,37 @@ def _figure(p, r, data, box):
     sizes = rendered_sizes("figure", r)
     cap, credit = sizes["caption_pt"], sizes["credit_pt"]
     # Reserve space for one extra caption line and keep credit attached.
-    stack = r["caption_gap"] + 2 * _line(cap) + (r["credit_gap"] + _line(credit) if credit else 0)
-    width = min(w * (0.57 if aside else 1), (h - stack) * r["aspect"])
-    height = width / r["aspect"]
+    position = r.get("caption_position", "below")
+    gap = r["caption_gap"]
+    text_h = 2 * _line(cap) + (r["credit_gap"] + _line(credit) if credit else 0)
+    if position == "right":
+        # The caption belongs to the image. A requested aside gets a third region.
+        region = w * (.68 if aside else 1)
+        cap_w = min(420, max(220, region * .36))
+        width = min(region - cap_w - gap, h * r["aspect"])
+        height = width / r["aspect"]
+        if text_h > h:
+            raise ValueError("insufficient_space")
+        if not aside:
+            x += (w - width - gap - cap_w) / 2
+        top = y + (h - height) / 2
+        cap_x, cap_top = x + width + gap, y + (h - text_h) / 2
+        used = width + gap + cap_w
+    else:
+        stack = gap + text_h
+        width = min(w * (0.57 if aside else 1), (h - stack) * r["aspect"])
+        height = width / r["aspect"]
+        if not aside:
+            x += (w - width) / 2
+        top = y + max(0, (h - stack - height) / 2)
+        if position == "above":
+            top += stack
+            cap_top = top - gap - _line(cap)
+        else:
+            cap_top = top + height + gap
+        cap_x, cap_w, used = x, width, width
     if width < 165 or height < 85:
         raise ValueError("image_region_too_small")
-    if not aside:
-        x += (w - width) / 2
-    top = y + max(0, (h - stack - height) / 2)
     img = p.node(
         "picture",
         (x, top, width, height),
@@ -267,21 +290,23 @@ def _figure(p, r, data, box):
         align=r["align"],
     )
     p.fields["image"] = p.request["page_id"]
-    cap_top = top + height + r["caption_gap"]
     caption = p.text(
         "caption",
-        (x, cap_top, width, _line(cap)),
+        (cap_x, cap_top, cap_w, _line(cap)),
         data.get("caption"),
         cap,
         "caption",
         align=r["align"],
         field="caption_pt",
     )
-    p.relations.append({"kind": "caption_of", "from": caption, "to": img, "follow": img})
+    p.relations.append({"kind": "caption_of", "from": caption, "to": img, "follow": img,
+                        "caption_position": position})
     if credit:
+        credit_top = (cap_top - _line(credit) - r["credit_gap"] if position == "above"
+                      else cap_top + _line(cap) + r["credit_gap"])
         line = p.text(
             "credit",
-            (x, cap_top + _line(cap) + r["credit_gap"], width, _line(credit)),
+            (cap_x, credit_top, cap_w, _line(credit)),
             data["credit"],
             credit,
             "footer",
@@ -292,7 +317,7 @@ def _figure(p, r, data, box):
         p.relations.append({"kind": "source_of", "from": line, "to": img, "follow": caption})
     if aside:
         inset = 44
-        ax, aw = x + width + inset, w - width - inset
+        ax, aw = x + used + inset, w - used - inset
         aside_top = top if (y + h) - (top + 64) >= 60 else y
         body_h = (y + h) - (aside_top + 64) - 4
         if body_h < 36:

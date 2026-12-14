@@ -143,6 +143,17 @@ def record_feedback(db: Path, generated, final, slot_map, sha256: str, confirmed
         except (ValueError, BadZipFile, KeyError, OSError):
             raise ValueError("invalid feedback presentation") from None
         with conn:
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS delivery_context("
+                "delivery TEXT PRIMARY KEY, delivery_group_id TEXT NOT NULL, "
+                "genre TEXT, confirmed INTEGER NOT NULL DEFAULT 1)"
+            )
+            group_id = str(slots.get("delivery_group_id") or delivery)
+            slot_genre = str(slots.get("genre") or "").strip() or None
+            conn.execute(
+                "INSERT OR IGNORE INTO delivery_context(delivery,delivery_group_id,genre,confirmed) VALUES(?,?,?,1)",
+                (delivery, group_id, slot_genre),
+            )
             pattern_feedback.record(conn,delivery,modules,metrics)
             for page, outcome in outcomes:
                 added = conn.execute(

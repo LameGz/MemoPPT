@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from copy import deepcopy
 
 from html_fact_inject import _format_fact
+from layout_relations import _VALUE, _is_list
 
 _FONTS = {"Arial", "Calibri", "Aptos", "Aptos Display", "Cambria", "Georgia", "Verdana",
           "Times New Roman", "Microsoft YaHei", "Microsoft YaHei UI", "微软雅黑", "黑体",
@@ -39,21 +40,61 @@ def _relations(slide, keys):
     for r in slide["relations"]:
         if r.get("ambiguous") or r["from"] not in keys or r["to"] not in keys:
             continue
-        edge = {k: r[k] for k in ("kind", "gap_px", "confidence", "from_run", "to_run", "align", "on_replace") if k in r}
+        edge = {k: r[k] for k in ("kind", "gap_px", "caption_position", "confidence", "from_run", "to_run", "align", "on_replace") if k in r}
         edge.update({k: keys.get(r.get(k)) for k in ("from", "to", "follow")})
         edges.append(edge)
     return edges
 
 
+def _insets(item, px_per_emu):
+    attrs = item["body"]["attributes"]
+    return [round(int(attrs.get(a, 0)) * px_per_emu, 2) for a in ("lIns", "rIns", "tIns", "bIns")]
+
+
+def _fit_canvas(slide, canvas, target=(1280, 720)):
+    """Return a read-only view or a fitted inventory copy, plus content-free diagnostics."""
+    sw, sh = canvas["width"], canvas["height"]
+    tw, th = target
+    if sw == tw and abs(sh - th) <= 1:
+        return slide, {}
+    aspect = next((name for name, ratio in (("4:3", 4/3), ("16:10", 1.6))
+                   if sh > 0 and abs(sw / sh - ratio) <= .01 * ratio), None)
+    if not aspect or canvas["width_emu"] <= 0:
+        raise ValueError("unsupported_aspect_ratio")
+    scale = min(tw / sw, th / sh)
+    dx, dy = (tw - scale * sw) / 2, (th - scale * sh) / 2
+    px_per_emu = scale * sw / canvas["width_emu"]
+    pt_factor = scale * sw * 9525 / canvas["width_emu"]
+    nodes = []
+    for item in slide["nodes"]:
+        node = item.copy()
+        nodes.append(node)
+        if item.get("box"):
+            x, y, w, h = item["box"]
+            if not item["hidden"] and (min(x, y) < -1 or x+w > sw+1 or y+h > sh+1):
+                raise ValueError("outside_slide")
+            node["box"] = [x * scale + dx, y * scale + dy, w * scale, h * scale]
+        if item["kind"] != "text" or item["hidden"]:
+            continue
+        if len(item["paragraphs"]) != 1 or _is_list(item["paragraphs"][0]):
+            raise ValueError("complex_text")
+        node["insets_px"] = _insets(item, px_per_emu)
+        node["runs"] = [dict(r, pt=(r.get("pt") or 16) * pt_factor) for r in item["runs"]]
+    edges = [dict(e, gap_px=e["gap_px"] * scale) if "gap_px" in e else e.copy()
+             for e in slide["relations"]]
+    metadata = dict(adaptation="contain", source_aspect=aspect, scale=scale, pt_factor=pt_factor,
+                    content_box=[dx, dy, sw * scale, sh * scale], requires_visual_review=True)
+    return dict(slide, nodes=nodes, relations=edges), metadata
+
+
 def compile_layout(slide, canvas):
     """Return a new allowlisted representation, or reject unsupported structure."""
+    slide, adaptation = _fit_canvas(slide, canvas)
     raw = [n for n in slide["nodes"] if not n["hidden"]]
     texts = [n for n in raw if n["kind"] == "text" and n["text"].strip()]
     pictures = [n for n in raw if n["kind"] == "picture"]
     if not texts:
         raise ValueError("no_editable_text")
-    if abs(canvas["height"] - 720) > 1:
-        raise ValueError("unsupported_aspect_ratio")
     if len(pictures) > 1 or any(p.get("svg_part") for p in pictures):
         raise ValueError("complex_media")
     if any(n["kind"] not in {"shape", "text", "group", "picture"} or n.get("rotation")
@@ -70,7 +111,7 @@ def compile_layout(slide, canvas):
     separate_units = {e["to"]:e["from"] for e in edges if e["kind"] == "unit_of" and e["to"] != e["from"]}
     roles = {r["from"]: _ROLES[r["kind"]] for r in edges
              if r["kind"] in _ROLES and r["from"] != r["to"]}
-    metrics = {keys[n["id"]] for n in texts if _METRIC.fullmatch(n["text"].strip())
+    metrics = {keys[n["id"]] for n in texts if (_METRIC.fullmatch(n["text"].strip()) or _VALUE.fullmatch(n["text"].strip()))
                and roles.get(keys[n["id"]]) != "page_number"}
     metrics.update(r["to"] for r in edges if r["kind"] in ("unit_of", "metric_note"))
     title_pool = [n for n in texts if keys[n["id"]] not in metrics | set(roles)]
@@ -129,9 +170,7 @@ def compile_layout(slide, canvas):
                 node["fact_mode"] = "unit"
             if role == "value" and len(runs) > 1 and key in separate_units:
                 raise ValueError("complex_value")
-            attrs = item["body"]["attributes"]
-            node["insets"] = [round(int(attrs.get(a, 0)) * 1280 / canvas["width_emu"], 2)
-                              for a in ("lIns","rIns","tIns","bIns")]
+            node["insets"] = item.get("insets_px") if adaptation else _insets(item, 1280 / canvas["width_emu"])
             left, right, top_pad, bottom_pad = node["insets"]
             if min(node["insets"]) < 0 or left+right >= w or top_pad+bottom_pad >= h:
                 raise ValueError("invalid_text_insets")
@@ -139,7 +178,7 @@ def compile_layout(slide, canvas):
             node["capacity"] = max(1, int((w-left-right) / size) * max(1, int((h-top_pad-bottom_pad) / (size*1.15))))
     bg = _color(((slide.get("background") or {}).get("fill") or {}).get("rgb"))
     return {"schema": 1, "intent": intent, "nodes": nodes, "relations": edges,
-            "background": bg or "#FFFFFF"}
+            "background": bg or "#FFFFFF", **adaptation}
 
 
 def slots(layout):
@@ -276,9 +315,13 @@ def fit_contents(page, layout, key, pid, fields, facts, shift, *, measurements=N
                 delta = growth.get(n.get("slot"))
                 if delta:
                     n["box"][3] += delta
+                    above = any(e.get("caption_position") == "above" and e["from"] == n["id"]
+                                for e in layout["relations"])
+                    if above:
+                        n["box"][1] -= delta
                     for edge in layout["relations"]:
                         if edge["kind"] == "source_of" and edge["follow"] == n["id"]:
-                            nodes[edge["from"]]["box"][1] += delta
+                            nodes[edge["from"]]["box"][1] += -delta if above else delta
             preview = render(layout, key, pid, fields, facts, preview=True, image_shift=shift)
     validate(page, preview)
     # Native export centers one-line boxes. Measure short paragraphs after

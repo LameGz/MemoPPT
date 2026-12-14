@@ -83,6 +83,27 @@ def _preview(conn, delivery, page, module):
     return {**proposal, "proposal_sha256": digest}, child
 
 
+def commit_derived_pattern(path, child, parent_id, genres, digest, origin="refinement", verify_fn=None):
+    """Shared two-pass trial-fill + transactional commit for single-delivery refine & cross-deck insights."""
+    if not genres:
+        raise ValueError("missing_pattern_origin")
+    with measurement_page() as browser:
+        trial(child, browser)
+    with closing(sqlite3.connect(path.as_uri() + "?mode=rw", uri=True)) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if verify_fn is not None:
+            verify_fn(conn)
+        initialize(conn)
+        statuses = [put(conn, child, digest, 0, g, origin) for g in genres]
+        if "retired" in statuses:
+            raise ValueError("proposed_version_retired")
+        conn.execute(
+            "INSERT OR IGNORE INTO design_versions VALUES(?,?,?)",
+            (child["pattern_id"], parent_id, digest),
+        )
+    return "added" if "added" in statuses else "duplicate"
+
+
 def refine(path, delivery, page, module, confirmed=False, digest=None):
     if not path or not path.is_file():
         raise ValueError("missing_pattern_library")
@@ -92,18 +113,12 @@ def refine(path, delivery, page, module, confirmed=False, digest=None):
         return {**proposal, "status": "preview"}
     if digest != proposal["proposal_sha256"]:
         raise ValueError("proposal_confirmation_mismatch")
-    with measurement_page() as browser:
-        trial(child, browser)
-    with closing(sqlite3.connect(path.as_uri() + "?mode=rw", uri=True)) as conn, conn:
-        conn.execute("BEGIN IMMEDIATE")
+
+    def _recheck(conn):
         if _preview(conn, delivery, page, module)[0] != proposal:
             raise ValueError("proposal_changed")
-        initialize(conn)
-        statuses = [put(conn, child, digest, 0, g, "refinement") for g in proposal["genres"]]
-        if "retired" in statuses:
-            raise ValueError("proposed_version_retired")
-        conn.execute(
-            "INSERT OR IGNORE INTO design_versions VALUES(?,?,?)",
-            (child["pattern_id"], proposal["parent_id"], digest),
-        )
-    return {**proposal, "status": "added" if "added" in statuses else "duplicate", "trial_fills": 2}
+
+    status = commit_derived_pattern(
+        path, child, proposal["parent_id"], proposal["genres"], digest, origin="refinement", verify_fn=_recheck
+    )
+    return {**proposal, "status": status, "trial_fills": 2}

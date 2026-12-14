@@ -57,6 +57,9 @@ def initialize(con):
         "CREATE INDEX IF NOT EXISTS design_history ON design_outcomes(id)",
         """CREATE TABLE IF NOT EXISTS design_versions(
            id TEXT, parent TEXT, proposal TEXT PRIMARY KEY)""",
+        """CREATE TABLE IF NOT EXISTS delivery_context(
+           delivery TEXT PRIMARY KEY, delivery_group_id TEXT NOT NULL,
+           genre TEXT, confirmed INTEGER NOT NULL DEFAULT 1)""",
     ):
         con.execute(sql)
 
@@ -230,7 +233,9 @@ def import_patterns(path, source, genre, digest, confirmed):
     return summary(tested)
 
 
-def catalog(path, kind=None, export=None, retire=None, confirmed=False):
+def catalog(path, kind=None, export=None, retire=None, confirmed=False, restore=None):
+    if retire and restore:
+        raise ValueError("cannot_retire_and_restore_together")
     if retire:
         if confirmed is not True or not path or not path.is_file() or export or kind:
             raise ValueError("retirement_requires_confirmation_and_library")
@@ -241,6 +246,16 @@ def catalog(path, kind=None, export=None, retire=None, confirmed=False):
             ):
                 raise ValueError("unknown_pattern")
         return {"pattern_id": retire, "active": False}
+    if restore:
+        if confirmed is not True or not path or not path.is_file() or export or kind:
+            raise ValueError("restore_requires_confirmation_and_library")
+        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=rw", uri=True)) as con, con:
+            if (
+                not has_patterns(con)
+                or not con.execute("UPDATE design_patterns SET active=1 WHERE id=?", (restore,)).rowcount
+            ):
+                raise ValueError("unknown_pattern")
+        return {"pattern_id": restore, "active": True}
     cards = read_patterns(path, kind=kind)
     if export:
         if not cards:

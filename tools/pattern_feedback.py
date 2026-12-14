@@ -93,12 +93,17 @@ def active_patterns(conn):
     return found
 
 
-def _edge_gap(prev, cur):
+def _edge_gap(prev, cur, position="below"):
+    if position == "right":
+        return cur["box"][0] - (prev["box"][0] + prev["box"][2])
+    if position == "above":
+        prev, cur = cur, prev
     return cur["box"][1] - (prev["box"][1] + prev["box"][3])
 
 
 def _gaps(rules, pairs):
-    """Measure bottom-to-top gap delta so resizing an image does not corrupt caption_gap."""
+    """Measure facing edges for the caption and its vertically stacked credit."""
+    position = rules.get("caption_position", "below")
     for field, prev, cur in (
         ("caption_gap", "image", "caption_pt"),
         ("credit_gap", "caption_pt", "credit_pt"),
@@ -106,7 +111,8 @@ def _gaps(rules, pairs):
         if prev in pairs and cur in pairs:
             old_prev, new_prev = pairs[prev]
             old_cur, new_cur = pairs[cur]
-            shift = _edge_gap(new_prev, new_cur) - _edge_gap(old_prev, old_cur)
+            direction = "below" if field == "credit_gap" and position == "right" else position
+            shift = _edge_gap(new_prev, new_cur, direction) - _edge_gap(old_prev, old_cur, direction)
             if abs(shift) > 0.05:
                 yield dict(field=field, before=rules[field], after=round(rules[field] + shift, 2))
 

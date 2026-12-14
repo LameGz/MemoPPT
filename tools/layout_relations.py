@@ -12,14 +12,38 @@ import re
 
 
 _VISUAL = {"picture", "image", "diagram", "chart", "table", "svg"}
-_CAPTION = re.compile(r"^(?:(?:图表?|附图|表)\s*[一二三四五六七八九十\d.:：-]|图注|fig(?:ure)?\.?\s*\d|table\s*\d|caption\b)", re.I)
+_FIGURE_MARKER = re.compile(
+    r"^(?:(?:图表?|附图)\s*[一二三四五六七八九十\d.:：-]|图注|fig(?:ure)?\.?\s*\d|fig\.(?:\s|$)|figure(?:\s*[:./-]|\s+[A-Z]\b|$))",
+    re.I,
+)
+_CAPTION = re.compile(rf"{_FIGURE_MARKER.pattern}|^(?:表\s*[\d一二三四五六七八九十.:：-]|table\s*\d|caption\b)", re.I)
 _SOURCE = re.compile(r"^(?:(?:资料|数据|图片|图表|信息)?来源|出处|图源|sources?\b|credits?\b)", re.I)
 _FOOTNOTE = re.compile(r"^(?:注(?:释)?\s*[:：]|备注\s*[:：]|notes?\s*:|[＊*†])", re.I)
 _PAGE = re.compile(r"(?:(?:page|p\.)\s*)?\d{1,4}(?:\s*(?:/|of)\s*\d{1,4})?|第\s*\d+\s*页", re.I)
-_NUMBER = re.compile(r"[¥￥$€±+−–-]?\s*\d+(?:[,，]\d{3})*(?:[.．]\d+)?")
+_CURRENCY = r"[£¥￥$€]"
+_AMOUNT = r"(?:\d{1,3}(?:,\d{3})+|\d{1,3}(?:，\d{3})+|\d+)(?:[.．]\d+)?"
+_SIGN = r"[±+−–-]?\s*"
+_NUMBER = re.compile(rf"{_SIGN}{_CURRENCY}?\s*{_AMOUNT}")
 _UNIT = re.compile(
     r"[%％‰倍分个件项次家人页份套台只吨年月周天日秒度]|[百千万亿兆]?元|[万亿]|[万亿]人|小时|分钟|毫秒|"
-    r"°[CF]|℃|[kmg]?w|[kmg]?wh|[kmg]?hz|[kmgt]?b(?:/s|ps)?|[μumn]?s|[cmk]?m|kg|fps|tops|pts?|pp", re.I)
+    r"[x×k]|-?bits?|个月|千人|°[CF]|℃|[kmg]?w|[kmg]?wh|[kmg]?hz|[kmgt]?b(?:/s|ps)?|[μumn]?s|[cmk]?m|kg|fps|tops|pts?|pp", re.I)
+
+_VALUE = re.compile(rf"{_NUMBER.pattern}\s*(?:{_UNIT.pattern})?\+?", re.I)
+_INLINE_UNIT_RE = re.compile(
+    rf"^(?:{_SIGN}{_CURRENCY}\s*{_AMOUNT}\s*(?:{_UNIT.pattern})?|{_NUMBER.pattern}\s*(?:{_UNIT.pattern}))\+?$",
+    re.I,
+)
+
+
+def _is_list(paragraph):
+    """Inventory resolves inherited bullet choices, including explicit buNone."""
+    attrs = paragraph.get("attributes", {})
+    formatting = paragraph.get("formatting", {})
+    bullet = formatting.get("bullet") or {}
+    kind = bullet.get("kind") if isinstance(bullet, dict) else bullet
+    markers = {"buChar", "buAutoNum", "buBlip"}
+    return (attrs.get("lvl", 0) not in (0, "0", None) or kind in markers
+            or bool(markers.intersection(formatting)))
 
 
 @dataclass
@@ -46,8 +70,7 @@ class _Node:
 
     @property
     def numeric(self):
-        m = _NUMBER.match(self.text)
-        return m and (m.end() == len(self.text) or _UNIT.fullmatch(self.text[m.end():].strip()))
+        return _VALUE.fullmatch(self.text)
 
 
 def _nodes(slide):
@@ -77,7 +100,7 @@ def _edge(kind, node, target, confidence, evidence, **details):
 def _choose(kind, node, candidates):
     ranked = sorted(candidates, key=lambda c: (-c["confidence"], c["target"]))
     top = ranked[0]
-    ambiguous = top["confidence"] < .72 or (
+    ambiguous = (kind == "caption_of" and len(ranked) > 1) or top["confidence"] < .72 or (
         len(ranked) > 1 and top["confidence"] - ranked[1]["confidence"] < .10
     )
     top["candidates"] = [dict(id=c["target"], confidence=round(c["confidence"], 3)) for c in ranked[:3]]
@@ -89,24 +112,38 @@ def _choose(kind, node, candidates):
     return _edge(kind, node, **top)
 
 
-def _stack(text, anchor, limit, blockers):
+def _stack(text, anchor, limit, blockers, position="below"):
     """Measure the next line, without jumping over intervening content."""
-    gap = text.y - anchor.bottom
+    def bounds(n):
+        if position == "right":
+            return n.x, n.right, n.y, n.bottom
+        if position == "above":
+            return -n.bottom, -n.y, n.x, n.right
+        return n.y, n.bottom, n.x, n.right
+
+    start, _, a, b = bounds(text)
+    _, end, c, d = bounds(anchor)
+    gap = start - end
     if gap < -1 or gap > limit:
         return None
-    left, right = max(text.x, anchor.x), min(text.right, anchor.right)
-    overlap = (right - left) / min(text.w, anchor.w)
+    left, right = max(a, c), min(b, d)
+    overlap = (right - left) / min(b - a, d - c)
     if overlap < .5:
         return None
-    if any(o.id not in (anchor.id, text.id) and anchor.bottom - 1 <= o.y and
-           o.bottom <= text.y + 1 and min(o.right, right) - max(o.x, left) > .25 * (right - left)
-           for o in blockers):
-        return None
-    offsets = {"center": abs(text.x + text.right - anchor.x - anchor.right) / 2,
-               "left": abs(text.x - anchor.x), "right": abs(text.right - anchor.right)}
+    for o in blockers:
+        if o.id in (anchor.id, text.id):
+            continue
+        near, far, low, high = bounds(o)
+        in_corridor = end - 1 <= near and far <= start + 1
+        if gap > 0 and (end <= near < start or end < far <= start):
+            in_corridor = True
+        if in_corridor and min(high, right) - max(low, left) > .25 * (right - left):
+            return None
+    first, last = ("top", "bottom") if position == "right" else ("left", "right")
+    offsets = {"center": abs(a + b - c - d) / 2, first: abs(a - c), last: abs(b - d)}
     align = min(offsets, key=offsets.get)
-    aligned = offsets[align] <= max(4, .05 * anchor.w)
-    evidence = ["below", "horizontal_overlap"]
+    aligned = offsets[align] <= max(4, .05 * (d - c))
+    evidence = [position, "vertical_overlap" if position == "right" else "horizontal_overlap"]
     score = .34 + .18 * overlap + .10 * (1 - max(gap, 0) / limit)
     if aligned:
         evidence.append("align_" + align)
@@ -201,12 +238,15 @@ def infer_relations(slide: dict, canvas: dict) -> list[dict]:
         elif not _FOOTNOTE.match(t.text):
             texts.append(t)
 
+    lists = {n["id"] for n in slide.get("nodes", ()) if any(_is_list(p) for p in n.get("paragraphs", []))}
+    texts = [t for t in texts if t.id not in lists]
     values = [t for t in texts if t.numeric]
     result.extend(_units(texts, values, scale))
     captions = defaultdict(list)
     for t in texts:
         if t.numeric or _UNIT.fullmatch(t.text) or t.h > 60 * scale:
             continue
+        marked = bool(_FIGURE_MARKER.match(t.text))
         explicit = bool(_CAPTION.match(t.text) or t.hint == "caption")
         options = []
         if not explicit:
@@ -226,13 +266,19 @@ def infer_relations(slide: dict, canvas: dict) -> list[dict]:
             continue
         if not explicit and t.pt and t.pt > 16:
             continue
+        positions = ("below", "above", "right") if marked else ("below",)
         for figure in visuals:
             if figure.parent and t.parent and figure.parent != t.parent:
                 continue
-            c = _stack(t, figure, 36 * scale, blockers)
-            if c:
+            for position in positions:
+                c = _stack(t, figure, (64 if marked else 36) * scale, blockers, position)
+                if not c:
+                    continue
+                c["caption_position"] = position
                 if explicit:
-                    c["confidence"] = min(.99, c["confidence"] + .18)
+                    # An explicit, wholly adjacent side label need not touch the top edge.
+                    bonus = .25 if position == "right" and figure.y <= t.y and t.bottom <= figure.bottom else .18
+                    c["confidence"] = min(.99, c["confidence"] + bonus)
                     c["evidence"].append("caption_marker")
                 elif not (t.parent and t.parent == figure.parent):
                     c["confidence"] = min(.69, c["confidence"])
@@ -241,20 +287,32 @@ def infer_relations(slide: dict, canvas: dict) -> list[dict]:
             link = _choose("caption_of", t, options)
             result.append(link)
             if not link["ambiguous"]:
-                captions[link["to"]].append(t)
+                captions[link["to"]].append((t, link))
+
+    # Exclusive ownership in both directions. Multiple plausible captions
+    # must not all follow one image when the template is moved.
+    for links in captions.values():
+        if len(links) > 1:
+            for _, link in links:
+                link.update(ambiguous=True, confidence=.49, follow=None)
+                link["evidence"].append("review_required")
 
     for source in sources:
         options = []
         for figure in visuals:
             if figure.parent and source.parent and figure.parent != source.parent:
                 continue
-            for anchor in captions.get(figure.id) or [figure]:
-                c = _stack(source, anchor, 28 * scale, blockers)
-                if c:
-                    c["target"] = figure.id
-                    c["evidence"].append("source_marker")
-                    c["confidence"] = min(.98, c["confidence"] + .14)
-                    options.append(c)
+            links = captions.get(figure.id)
+            if links and len(links) > 1:
+                continue
+            anchor, link = links[0] if links else (figure, {})
+            direction = "above" if link.get("caption_position") == "above" else "below"
+            c = _stack(source, anchor, 28 * scale, blockers, direction)
+            if c:
+                c["target"] = figure.id
+                c["evidence"].append("source_marker")
+                c["confidence"] = min(.98, c["confidence"] + .14)
+                options.append(c)
         if options:
             result.append(dict(_choose("source_of", source, options), on_replace="reverify"))
         else:

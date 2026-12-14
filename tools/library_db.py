@@ -657,6 +657,70 @@ def ingest_pptx_archive(
     )
 
 
+def asset_feedback_context(
+    *,
+    entity_id: str | None = None,
+    genre: str | None = None,
+    query: str | None = None,
+    raw_context_key: str | None = None,
+) -> dict[str, Any]:
+    """Build deterministic single-scope write_key and hierarchical read_keys for asset feedback."""
+    ent = str(entity_id or "").strip()
+    if len(ent) > 128:
+        raise ValueError("entity_id exceeds 128 characters")
+    canon_genre = normalize_genre(str(genre), strict=True) if (genre or "").strip() else ""
+    norm_q = _cjk_bigram_text(str(query or "")).strip()
+    if len(norm_q) > 128:
+        norm_q = norm_q[:128].strip()
+    raw_ck = str(raw_context_key or "").strip()
+    if len(raw_ck) > 128:
+        raise ValueError("context_key exceeds 128 characters")
+
+    if raw_ck:
+        write_key = raw_ck
+        write_scope = (
+            "entity" if raw_ck.startswith("e:") else
+            "genre" if raw_ck.startswith("g:") else
+            "query" if raw_ck.startswith("q:") else
+            "global" if raw_ck == "*" else "legacy"
+        )
+    elif ent:
+        write_key = f"e:{ent}"
+        write_scope = "entity"
+    elif norm_q:
+        write_key = f"q:{norm_q}"
+        write_scope = "query"
+    elif canon_genre:
+        write_key = f"g:{canon_genre}"
+        write_scope = "genre"
+    else:
+        write_key = "*"
+        write_scope = "global"
+
+    scopes: dict[str, list[str]] = {}
+    if ent:
+        scopes["entity"] = [f"e:{ent}", ent]
+    if canon_genre:
+        scopes["genre"] = [f"g:{canon_genre}"]
+    if norm_q:
+        q_keys = [f"q:{norm_q}"]
+        legacy_q = norm_q[:60]
+        if legacy_q and legacy_q not in q_keys:
+            q_keys.append(legacy_q)
+        scopes["query"] = q_keys
+    scopes["global"] = ["*"]
+
+    read_keys = list(dict.fromkeys(k for ks in scopes.values() for k in ks))
+    return {
+        "entity_id": ent or None,
+        "genre": canon_genre or None,
+        "write_key": write_key,
+        "write_scope": write_scope,
+        "read_keys": read_keys,
+        "scope_keys": scopes,
+    }
+
+
 def query_assets_db(
     db_path: str | Path,
     query: str = "",
@@ -667,6 +731,7 @@ def query_assets_db(
     min_blur_score: float = 0.0,
     used_shas: set[str] | None = None,
     top_k: int = 6,
+    genre: str | None = None,
 ) -> dict[str, Any]:
     """Trusted-source hard entity filter + CJK bigram FTS5 soft recall + sharpness/aspect ranking."""
     if not (query or "").strip() and not (require_entity or "").strip():
@@ -725,18 +790,56 @@ def query_assets_db(
         else:
             rows = []
 
-        # Load bounded feedback ranking signals (ONLY adjusts score, NEVER upgrades entity trust!)
-        fb_ctx_keys = [k for k in (require_entity, _cjk_bigram_text(query)[:60] if query.strip() else None, "*") if k]
+        # Load hierarchical bounded feedback ranking signals (ONLY adjusts score, NEVER upgrades entity trust!)
+        fb_ctx = asset_feedback_context(entity_id=require_entity, genre=genre, query=query)
+        fb_ctx_keys = fb_ctx["read_keys"]
         fb_deltas: dict[str, float] = {}
+        fb_scopes_map: dict[str, list[str]] = {}
         if fb_ctx_keys:
             fph = ",".join("?" for _ in fb_ctx_keys)
             fb_rows = conn.execute(
-                f"SELECT sha256, SUM(picked_count) AS pc, SUM(rejected_count) AS rc FROM asset_feedback WHERE context_key IN ({fph}) GROUP BY sha256",
+                f"SELECT sha256, context_key, picked_count, rejected_count FROM asset_feedback WHERE context_key IN ({fph})",
                 fb_ctx_keys,
             ).fetchall()
+            key_to_scope: dict[str, str] = {}
+            for sc_name in ("entity", "genre", "query", "global"):
+                for k in fb_ctx["scope_keys"].get(sc_name, []):
+                    key_to_scope.setdefault(k, sc_name)
+            per_sha_scope: dict[str, dict[str, list[float]]] = {}
             for fr in fb_rows:
-                raw_delta = float(fr["pc"] or 0) * 4.0 - float(fr["rc"] or 0) * 12.0
-                fb_deltas[fr["sha256"]] = max(-24.0, min(12.0, raw_delta))
+                sc_name = key_to_scope.get(fr["context_key"])
+                if not sc_name:
+                    continue
+                bucket = per_sha_scope.setdefault(fr["sha256"], {}).setdefault(sc_name, [0.0, 0.0])
+                bucket[0] += float(fr["picked_count"] or 0)
+                bucket[1] += float(fr["rejected_count"] or 0)
+            scope_cfg = {
+                "entity": (1.0, -24.0, 12.0),
+                "genre": (0.5, -12.0, 6.0),
+                "query": (0.5, -12.0, 6.0),
+                "global": (0.25, -6.0, 3.0),
+            }
+            for sha_k, sc_dict in per_sha_scope.items():
+                total_d = 0.0
+                ent_d = 0.0
+                active_scopes: list[str] = []
+                for sc_name in ("entity", "genre", "query", "global"):
+                    if sc_name not in sc_dict:
+                        continue
+                    pc, rc = sc_dict[sc_name]
+                    weight, lo, hi = scope_cfg[sc_name]
+                    raw_d = (pc * 4.0 - rc * 12.0) * weight
+                    clamped = max(lo, min(hi, raw_d))
+                    if abs(clamped) > 1e-6:
+                        active_scopes.append(sc_name)
+                    if sc_name == "entity":
+                        ent_d = clamped
+                    total_d += clamped
+                # An explicit negative signal on the requested entity cannot be flipped positive by lower scopes
+                if ent_d < 0.0 and total_d > 0.0:
+                    total_d = 0.0
+                fb_deltas[sha_k] = max(-24.0, min(12.0, total_d))
+                fb_scopes_map[sha_k] = active_scopes
 
         scored: list[tuple[float, dict[str, Any]]] = []
         seen_burst: set[str] = set()
@@ -765,6 +868,7 @@ def query_assets_db(
             item_d = dict(r)
             item_d["entity_verified"] = allowed_shas is not None
             item_d["feedback_delta"] = round(fb_d, 2)
+            item_d["feedback_scopes"] = fb_scopes_map.get(r["sha256"], [])
             scored.append((score, item_d))
 
         scored.sort(key=lambda pair: pair[0], reverse=True)
@@ -961,9 +1065,12 @@ def record_asset_feedback(
     db_path: str | Path,
     events_path: str | Path | None,
     sha256: str,
-    context_key: str,
+    context_key: str | None = None,
     outcome: str = "picked",
     *,
+    entity_id: str | None = None,
+    genre: str | None = None,
+    query: str | None = None,
     log_event: bool = True,
     decision_id: str | None = None,
 ) -> dict[str, Any]:
@@ -971,7 +1078,13 @@ def record_asset_feedback(
     NEVER upgrades entity trust or auto-binding."""
     if outcome not in ("picked", "rejected"):
         return make_report("library_db", "failed", problems=[f"outcome must be picked|rejected, got {outcome!r}"])
-    ck = (context_key or "*").strip()[:60] or "*"
+    ctx = asset_feedback_context(
+        entity_id=entity_id,
+        genre=genre,
+        query=query,
+        raw_context_key=context_key if not (entity_id or genre or query) else None,
+    )
+    ck = ctx["write_key"]
     conn = _open_db(Path(db_path))
     try:
         recorded = _apply_asset_feedback(conn, sha256, ck, outcome, decision_id)
@@ -982,7 +1095,7 @@ def record_asset_feedback(
         ev_type = "asset_picked" if outcome == "picked" else "asset_rejected"
         _append_event(Path(events_path), ev_type, {"sha256": sha256, "context_key": ck, "decision_id": decision_id})
     return make_report("library_db", "passed", metrics={"action": "record-feedback", "sha256": sha256,
-                       "context_key": ck, "outcome": outcome, "recorded": recorded})
+                       "context_key": ck, "scope": ctx["write_scope"], "outcome": outcome, "recorded": recorded})
 
 
 def query_archive_exemplars(

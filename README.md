@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0F766E?style=flat-square" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/version-4.2.0-0F172A?style=flat-square" alt="Version 4.2.0">
+  <img src="https://img.shields.io/badge/version-4.3.0-0F172A?style=flat-square" alt="Version 4.3.0">
   <img src="https://img.shields.io/badge/Python-3.10%2B-2563EB?style=flat-square" alt="Python 3.10+">
   <a href="tests"><img src="https://img.shields.io/badge/tests-pytest-0F766E?style=flat-square" alt="pytest"></a>
 </p>
@@ -25,6 +25,12 @@
 </p>
 
 <br>
+
+## 4.3 · 外部 4:3/多段真稿召回、跨项目真图记忆与只读跨稿偏好聚合
+
+- **外部真实 PPTX 盲测（30 份 / 12 仓库 / 317 页，0 崩溃）**：新增 4:3 / 16:10 画幅安全 `contain` 适配、单文本框多段落指标/对比卡片与显式图注 `above`/`right` 方向识别。整页可换填从 `36 → 50`（+38.9%，原 36 页零回退），局部模块从 `12 → 16`（100% 两轮试填通过率，同时拦截 1 页误判编号目录），整体覆盖率由 `14.5%` 提升至 `19.6%`。
+- **跨项目真图排名记忆**：统一 `e:<entity>` / `g:<genre>` / `q:<query>` / `*` 分层有界反馈，同实体偏好跨项目直接生效（5 轮自学习实测第 2 轮即 `#2 → #1`），显式实体拒绝不可被低层正分翻转，且绝不越权提升实体信任。
+- **跨稿只读偏好聚合（`memoppt insights`）与对称恢复**：在多份独立交付（按 `delivery_group_id` 去重，1 稿 = 1 票）后自动汇总稳定偏好、低采用停用建议和脱敏大纲规则；只读预览绝不写库，必须经人工显式 `--confirmed --sha256` 才生效，停用的版式与规则支持 `--restore --confirmed` 随时恢复。
 
 ## 4.2 · 喜欢甲稿的指标栏，也喜欢乙稿的图注
 

@@ -20,6 +20,7 @@ import argparse
 import hashlib
 import json
 import re
+import secrets
 import shutil
 import sys
 import tempfile
@@ -54,6 +55,7 @@ from judgment_store import recall_judgments  # noqa: E402
 from library_db import (  # noqa: E402
     _append_event,
     _cjk_bigram_text,
+    asset_feedback_context,
     build_contact_sheet,
     ingest_pptx_archive,
     query_archive_exemplars,
@@ -216,7 +218,19 @@ def cmd_prepare(
     wanted_genre = None if mix_genres else canon_genre
     layouts = personal_library.recall(wanted_genre, library)
     patterns = pattern_store.read_patterns(personal_library.library_path(library), wanted_genre)
+    existing_prep_path = pdir / "prepare.json"
+    delivery_group_id = None
+    if existing_prep_path.is_file():
+        try:
+            old_prep = json.loads(existing_prep_path.read_text(encoding="utf-8"))
+            if isinstance(old_prep, dict) and old_prep.get("delivery_group_id"):
+                delivery_group_id = str(old_prep["delivery_group_id"])
+        except Exception:
+            delivery_group_id = None
+    if not delivery_group_id:
+        delivery_group_id = secrets.token_hex(8)
     prep = {
+        "delivery_group_id": delivery_group_id,
         "personal_profile": pattern_store.identity(personal_library.library_path(library)),
         "personal_layouts": layouts,
         "mix_genres": mix_genres,
@@ -346,7 +360,7 @@ def cmd_resolve(
     pdir = Path(project_dir)
     pdir.mkdir(parents=True, exist_ok=True)
     payload = json.loads(Path(payload_path).read_text(encoding="utf-8"))
-    normalize_genre(str(payload.get("genre") or "executive_report"), strict=True)
+    canon_genre = normalize_genre(str(payload.get("genre") or "executive_report"), strict=True)
 
     used_shas: set[str] = set()
     auto_bound: list[dict[str, Any]] = []
@@ -391,6 +405,7 @@ def cmd_resolve(
                 aspect=aspect,
                 used_shas=used_shas,
                 top_k=6,
+                genre=canon_genre,
             )
             cands = qrep.get("candidates", [])
 
@@ -531,11 +546,12 @@ def cmd_build(
             except (TypeError, ValueError):
                 build_problems.append(f"{pid}: invalid selection pick {raw_pick!r} (expected integer)")
                 continue
-            ctx_key = (
-                str(media.get("entity_id") or "").strip()
-                or _cjk_bigram_text(str(media.get("subject") or media.get("query") or ""))[:60]
-                or "*"
+            fb_ctx = asset_feedback_context(
+                entity_id=media.get("entity_id"),
+                genre=payload.get("genre"),
+                query=media.get("subject") or media.get("query"),
             )
+            ctx_key = fb_ctx["write_key"]
             candidates_key = [c.get("sha256") for c in media.get("candidates") or []]
             if pick == 0:
                 if fb_db is not None:
@@ -775,13 +791,39 @@ def cmd_build(
         if locked_pages:
             meta.update({k:page[k] for k in ("page_id","intent","claim")})
     all_gen_shas = sorted(set(generated_asset_shas) | _pptx_media_shas(output_pptx))
+    prep_meta: dict[str, Any] = {}
+    prep_file = pdir / "prepare.json"
+    if prep_file.is_file():
+        try:
+            loaded_prep = json.loads(prep_file.read_text(encoding="utf-8"))
+            if isinstance(loaded_prep, dict):
+                prep_meta = loaded_prep
+        except Exception:
+            prep_meta = {}
+    slot_genre = payload.get("genre") or prep_meta.get("genre")
+    if slot_genre:
+        try:
+            slot_genre = normalize_genre(str(slot_genre), strict=False)
+        except Exception:
+            pass
+    delivery_group_id = str(prep_meta.get("delivery_group_id") or "")
+    if not delivery_group_id:
+        delivery_group_id = hashlib.sha256(str(pdir.resolve()).encode("utf-8")).hexdigest()[:16]
+    asset_entities = {
+        v["sha256"]: v["entity_id"]
+        for v in slot_asset_map.values()
+        if v.get("sha256") and v.get("entity_id")
+    }
     slot_map_path = write_json(
         pdir / "slot_map.json",
         {
             "engine": eff_engine,
+            "genre": slot_genre,
+            "delivery_group_id": delivery_group_id,
             "output_pptx": str(Path(output_pptx).resolve()),
-            "output_sha256": gate_rep["stages"]["export_manifest"]["metrics"]["pptx_sha256"],
+            "output_sha256": gate_rep["metrics"]["pptx_sha256"] if "pptx_sha256" in gate_rep.get("metrics", {}) else gate_rep["stages"]["export_manifest"]["metrics"]["pptx_sha256"],
             "generated_asset_shas": all_gen_shas,
+            "asset_entities": asset_entities,
             "slides": slides_meta,
         },
     )
@@ -861,15 +903,25 @@ def cmd_mark_final(
     if arch_rep["status"] != "passed":
         return make_report("hermes_ppt", "failed", problems=arch_rep["problems"], diff=d_rep, archive=arch_rep)
 
-    # Demote any image that boss explicitly replaced in finalized_pptx (ranking-only negative signal)
+    # Demote any image that boss explicitly replaced in finalized_pptx (scoped ranking-only negative signal)
     boss_image_demotions = 0
+    canon_genre = normalize_genre(genre, strict=True)
+    slot_asset_entities = smap.get("asset_entities") or {}
     for ch in d_rep.get("changes") or []:
         if ch.get("kind") == "image_replaced" and ch.get("from_sha"):
             pref = str(ch["from_sha"])
             full_matches = [s for s in gen_media_shas if s.startswith(pref)]
             for fsha in full_matches:
-                res = record_asset_feedback(db_path, events_path, fsha, "*", outcome="rejected",
-                                            decision_id=f"swap:{gen_sha}:{fin_sha}:{fsha}")
+                ent_id = slot_asset_entities.get(fsha)
+                res = record_asset_feedback(
+                    db_path,
+                    events_path,
+                    fsha,
+                    entity_id=ent_id,
+                    genre=canon_genre,
+                    outcome="rejected",
+                    decision_id=f"swap:{gen_sha}:{fin_sha}:{fsha}",
+                )
                 boss_image_demotions += int(res["metrics"]["recorded"])
 
     # Update template retention outcomes & optionally admit boss-retained HTML slides into self-built template store
@@ -928,7 +980,41 @@ def cmd_mark_final(
     signals = outline_signals(d_rep,smap.get("slides",[]))
     actions = []
     if smap.get("slides") and not unconfirmed:
-        record_outline_outcome(db_path,events_path,dict(generated_sha256=gen_sha,finalized_sha256=fin_sha,signals=signals))
+        n_slides = max(1, len(smap.get("slides") or []))
+        def _band(pnum):
+            ratio = float(pnum) / n_slides
+            return "early" if ratio <= 0.34 else ("mid" if ratio <= 0.67 else "late")
+        sanitized_signals = []
+        d_group = smap.get("delivery_group_id") or gen_sha
+        for sig in signals:
+            kind = sig.get("kind")
+            entry = {
+                "genre": canon_genre,
+                "delivery_group_id": d_group,
+                "kind": kind,
+                "intent": sig.get("intent"),
+                "part_id": sig.get("part_id"),
+            }
+            if kind == "slide_moved":
+                fp_n, tp_n = int(sig.get("from_page") or 0), int(sig.get("to_page") or 0)
+                entry.update(
+                    direction="earlier" if tp_n < fp_n else "later",
+                    move_scope="within_part" if sig.get("move_scope") == "章内" else "cross_part",
+                    from_band=_band(fp_n),
+                    to_band=_band(tp_n),
+                )
+            sanitized_signals.append(entry)
+        record_outline_outcome(
+            db_path,
+            events_path,
+            dict(
+                generated_sha256=gen_sha,
+                finalized_sha256=fin_sha,
+                genre=canon_genre,
+                delivery_group_id=smap.get("delivery_group_id") or gen_sha,
+                signals=sanitized_signals,
+            ),
+        )
     proposed_outline = []
     for signal in signals:
         page_id = signal["page_id"]
