@@ -135,7 +135,8 @@ def _verify_blueprint_trials(blueprint: dict[str, Any]) -> dict[str, Any]:
 
     return {
         "all_passed": all_passed,
-        "reference_fidelity": all_passed,
+        "blueprint_trial_passed": all_passed,
+        "reference_fidelity": False,  # Reference image geometry is not pixel-compared against compiled output
         "transfer_verified": bool(all_passed and cross_domain_passed),
         "visual_verified": False,
         "trial_cases_passed": sum(1 for r in case_results if r["passed"]),

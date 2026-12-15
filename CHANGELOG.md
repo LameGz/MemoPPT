@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.4.1
+
+- **修复 v4.4.0 图像测量与验证字段两处细节问题**：
+  - 修复 [tools/image_inspect.py](tools/image_inspect.py) 右边缘采样的切片笔误（`pixels[:, -sx]` → `pixels[:, -sx:]`），与左边缘采样宽度保持对称一致；
+  - 修正 [tools/image_learn.py](tools/image_learn.py) 与 [tools/image_store.py](tools/image_store.py) 的验证字段口径：新增 `blueprint_trial_passed` 表达 3 组试填通过，并将 `reference_fidelity` 显式置为 `false`（编译产物未与参考图做像素比对），同时在读写路径兼容迁移旧版 v4.4.0 摘要；
+  - 在 `pyproject.toml` 的 `dev` 可选依赖中补齐 `PyMuPDF>=1.24.0`，避免全新环境安装 `.[dev]` 后运行 `pytest` 时在 `tests/test_kit_v3.py` 触发 `ModuleNotFoundError`。
+- **全面核验并重写 `README.md` 与随包架构/量化配图**：
+  - 结合代码逐行审阅重写 [README.md](README.md)，移除夸大表述，如实披露平台支持范围、默认门禁阈值（`0.88`）、8×8 分块近似 SSIM 口径、数字白名单边界、`learn` / `learn-image` / `insights` 确认契约、KV Cache 样例对象组成与可独立复核范围；
+  - 重绘 `docs/assets/architecture.png`、`docs/assets/eval_learning.png` 与 `docs/assets/eval_making.png`，消除与源码及 README 之间的口径矛盾。
+
 ## 4.4.0
 
 - **发图学版式（Image-to-Layout Learning）正式闭环（宿主识图 + 本地确定性测量/编译/试填，零内置 VLM API）**：

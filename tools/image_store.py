@@ -143,6 +143,37 @@ def save_style(
     }
 
 
+def _normalize_verification_summary(
+    raw: dict[str, Any],
+    *,
+    compiler_version: str | None = None,
+) -> dict[str, Any]:
+    """Normalize persisted or incoming verification summary.
+
+    Legacy v4.4.0 rows recorded ``reference_fidelity=True`` to mean the blueprint
+    passed trial fills without pixel-comparing against the reference image.
+    Migrate those rows on read/write to ``blueprint_trial_passed`` + ``reference_fidelity=False``.
+    """
+    has_explicit_trial = "blueprint_trial_passed" in raw
+    if has_explicit_trial:
+        blueprint_trial_passed = bool(raw.get("blueprint_trial_passed"))
+        reference_fidelity = bool(raw.get("reference_fidelity", False))
+    else:
+        blueprint_trial_passed = bool(raw.get("transfer_verified") or raw.get("reference_fidelity"))
+        reference_fidelity = False
+    return {
+        "blueprint_trial_passed": blueprint_trial_passed,
+        "reference_fidelity": reference_fidelity,
+        "transfer_verified": bool(raw.get("transfer_verified")),
+        "visual_verified": bool(raw.get("visual_verified", False)),
+        "trial_cases_passed": int(raw.get("trial_cases_passed", 0)),
+        "trial_cases_total": int(raw.get("trial_cases_total", 0)),
+        "compiler_version": str(
+            compiler_version if compiler_version is not None else raw.get("compiler_version", "")
+        ),
+    }
+
+
 def save_archetype(
     path: Path | str,
     *,
@@ -164,14 +195,7 @@ def save_archetype(
     bp_sha = sha256(spec_str.encode("utf-8")).hexdigest()
     archetype_id = "arc_" + sha256(f"{canon_genre}:{bp_sha}".encode("utf-8")).hexdigest()[:12]
 
-    ver_summary = {
-        "reference_fidelity": bool(verification.get("reference_fidelity")),
-        "transfer_verified": bool(verification.get("transfer_verified")),
-        "visual_verified": bool(verification.get("visual_verified", False)),
-        "trial_cases_passed": int(verification.get("trial_cases_passed", 0)),
-        "trial_cases_total": int(verification.get("trial_cases_total", 0)),
-        "compiler_version": str(compiler_version),
-    }
+    ver_summary = _normalize_verification_summary(verification, compiler_version=str(compiler_version))
     ver_id = "ver_" + sha256(
         f"{archetype_id}:{bp_sha}:{source_digest}:{_canonical_json(ver_summary)}".encode("utf-8")
     ).hexdigest()[:12]
@@ -181,10 +205,16 @@ def save_archetype(
     with closing(sqlite3.connect(lib)) as con, con:
         initialize(con)
         existing = con.execute(
-            "SELECT active FROM image_archetypes WHERE archetype_id=?", (archetype_id,)
+            "SELECT active, verification_json FROM image_archetypes WHERE archetype_id=?",
+            (archetype_id,),
         ).fetchone()
         if existing is not None:
             status = "retired" if not existing[0] else "duplicate"
+            if existing[0]:
+                con.execute(
+                    "UPDATE image_archetypes SET verification_json=?, compiler_version=? WHERE archetype_id=?",
+                    (_canonical_json(ver_summary), str(compiler_version), archetype_id),
+                )
         else:
             con.execute(
                 """INSERT INTO image_archetypes
@@ -311,7 +341,7 @@ def read_archetypes(
                 "geometry_basis": gbasis,
                 "slots": spec.get("slots", {}),
                 "style": spec.get("style", {}),
-                "verification": json.loads(ver_s),
+                "verification": _normalize_verification_summary(json.loads(ver_s), compiler_version=cver),
                 "compiler_version": cver,
                 "adopted": adopted,
                 "replaced": replaced,
@@ -356,7 +386,7 @@ def get_archetype(
         "origin": row[3],
         "geometry_basis": row[4],
         "blueprint": json.loads(row[5]),
-        "verification": json.loads(row[6]),
+        "verification": _normalize_verification_summary(json.loads(row[6]), compiler_version=row[7]),
         "compiler_version": row[7],
         "active": bool(row[8]),
     }

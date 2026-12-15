@@ -107,6 +107,8 @@ def test_image_store_strict_isolation_and_retire_restore(tmp_path: Path) -> None
         source_digest="a" * 64,
     )
     assert saved_arc["status"] == "added"
+    assert saved_arc["verification"]["blueprint_trial_passed"] is True
+    assert saved_arc["verification"]["reference_fidelity"] is False
     aid = saved_arc["archetype_id"]
 
     # OOXML personal_layouts MUST stay completely empty / unpolluted
@@ -118,6 +120,8 @@ def test_image_store_strict_isolation_and_retire_restore(tmp_path: Path) -> None
     assert len(recalled) == 1
     assert recalled[0]["origin"] == "image_host_inferred"
     assert recalled[0]["geometry_basis"] == "host_estimated"
+    assert recalled[0]["verification"]["blueprint_trial_passed"] is True
+    assert recalled[0]["verification"]["reference_fidelity"] is False
     assert recalled[0]["adopted"] == 1
 
     # Retire & symmetric restore both require confirmation
@@ -185,6 +189,8 @@ def test_compute_precision_to_kv_cache_and_nev_thermal_e2e_transfer(tmp_path: Pa
     )
     assert prev["status"] == "preview"
     assert prev["verification"]["all_passed"] is True
+    assert prev["verification"]["blueprint_trial_passed"] is True
+    assert prev["verification"]["reference_fidelity"] is False
     assert prev["verification"]["transfer_verified"] is True
     assert prev["verification"]["trial_cases_passed"] == 3
     assert not lib.exists()
@@ -200,7 +206,12 @@ def test_compute_precision_to_kv_cache_and_nev_thermal_e2e_transfer(tmp_path: Pa
         sha256_digest=prev["proposal_sha256"],
     )
     assert saved["status"] == "saved"
+    assert saved["archetype"]["verification"]["blueprint_trial_passed"] is True
+    assert saved["archetype"]["verification"]["reference_fidelity"] is False
     aid = saved["archetype"]["archetype_id"]
+    fetched = image_store.get_archetype(lib, aid)
+    assert fetched["verification"]["blueprint_trial_passed"] is True
+    assert fetched["verification"]["reference_fidelity"] is False
 
     # Verify prepare recalls personal_image_archetypes and personal_image_styles
     proj_kv = tmp_path / "proj_kv"

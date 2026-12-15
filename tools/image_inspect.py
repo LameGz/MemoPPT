@@ -160,7 +160,7 @@ def inspect_image(source_path: str | Path, *, grid_out: str | Path | None = None
     pixels = np.asarray(sample, dtype=np.int16)
     sy, sx = (max(1, n // 40) for n in pixels.shape[:2])
     border = np.concatenate([part.reshape(-1, 3) for part in (
-        pixels[:sy], pixels[-sy:], pixels[:, :sx], pixels[:, -sx],
+        pixels[:sy], pixels[-sy:], pixels[:, :sx], pixels[:, -sx:],
     )])
     bg = np.median(border, axis=0).astype(np.int16)
     dark = bg @ [0.299, 0.587, 0.114] < 110

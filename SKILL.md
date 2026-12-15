@@ -4,7 +4,7 @@ description: 收到用户发来的 PPT 或 PPTX、制作新幻灯片、学习好
 license: MIT
 compatibility: Python 3.10+. Trial fills require Playwright Chromium. Native visual verification uses Windows PowerPoint.
 metadata:
-  version: "4.4.0"
+  version: "4.4.1"
 ---
 
 # MemoPPT 4.4
