@@ -25,11 +25,15 @@ from typing import Any
 from _ooxml import write_json
 from _taxonomy import normalize_genre
 import archetype_compiler
+import block_compiler
+import block_graph
 import deck_lint
 import html_fact_inject
 import html_to_scene
 import image_inspect
 import image_store
+import pptx_to_block_graph
+import topology_lint
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -56,15 +60,25 @@ def inspect_image_cmd(
     }
 
 
+def _is_v2_blueprint(bp: dict[str, Any]) -> bool:
+    return isinstance(bp, dict) and bp.get("schema") == block_graph.SCHEMA_V2
+
+
 def _verify_blueprint_trials(blueprint: dict[str, Any]) -> dict[str, Any]:
     """Run real deterministic verification across short, long-stress, and cross-domain cases."""
-    cases = archetype_compiler.synthetic_trial_cases(blueprint)
+    is_v2 = _is_v2_blueprint(blueprint)
+    cases = (
+        block_compiler.synthetic_block_trial_cases(blueprint)
+        if is_v2
+        else archetype_compiler.synthetic_trial_cases(blueprint)
+    )
     if len(cases) < 3:
         raise ValueError("insufficient_synthetic_trial_cases")
 
     case_results: list[dict[str, Any]] = []
     all_passed = True
     cross_domain_passed = False
+    topo_scores: list[float] = []
 
     with TemporaryDirectory(prefix="memoppt-img-trial-") as tmp:
         root = Path(tmp)
@@ -79,14 +93,24 @@ def _verify_blueprint_trials(blueprint: dict[str, Any]) -> dict[str, Any]:
             facts_p.write_text(json.dumps(case["facts"], ensure_ascii=False), encoding="utf-8")
 
             trial_facts = html_fact_inject._normalize_facts(case["facts"])
-            compiled = archetype_compiler.compile_archetype_html(
-                blueprint,
-                case["bindings"],
-                page_id="p01",
-                archetype_id="arc_trial",
-                trial_mode=True,
-                fact_values=trial_facts,
-            )
+            if is_v2:
+                compiled = block_compiler.compile_block_graph_html(
+                    blueprint,
+                    case["bindings"],
+                    page_id="p01",
+                    graph_id="arc_trial",
+                    trial_mode=True,
+                    fact_values=trial_facts,
+                )
+            else:
+                compiled = archetype_compiler.compile_archetype_html(
+                    blueprint,
+                    case["bindings"],
+                    page_id="p01",
+                    archetype_id="arc_trial",
+                    trial_mode=True,
+                    fact_values=trial_facts,
+                )
             (hdir / "01_trial.html").write_text(compiled["html"], encoding="utf-8")
 
             inj = html_fact_inject.inject_html_dir(hdir, rdir, facts_path=facts_p)
@@ -119,23 +143,35 @@ def _verify_blueprint_trials(blueprint: dict[str, Any]) -> dict[str, Any]:
             if not scene_file.is_absolute():
                 scene_file = sdir / scene_file
             lint_rep = deck_lint.lint_scene(scene_file, fact_lock=fact_lock)
-            problems = lint_rep.get("problems", [])
+            problems = list(lint_rep.get("problems", []))
+            stage = "deck_lint"
+            topo_score = None
+            if is_v2:
+                topo_rep = topology_lint.lint_topology(scene_file, blueprint, strict=True)
+                topo_score = float(topo_rep.get("structural_score", 0.0))
+                topo_scores.append(topo_score)
+                if topo_rep["status"] != "passed" or topo_score < 0.99:
+                    stage = "topology_lint"
+                    problems.extend(topo_rep.get("problems", []))
             ok = lint_rep["status"] == "passed" and not problems
             if not ok:
                 all_passed = False
             elif cname == "cross_domain_transfer":
                 cross_domain_passed = True
 
-            case_results.append({
+            entry: dict[str, Any] = {
                 "name": cname,
                 "passed": ok,
-                "stage": "deck_lint",
+                "stage": stage,
                 "problems": problems[:5],
                 "elements": scene_rep["metrics"].get("total_elements", 0),
                 "facts_injected": inj["metrics"].get("facts_injected", 0),
-            })
+            }
+            if topo_score is not None:
+                entry["topology_score"] = topo_score
+            case_results.append(entry)
 
-    return {
+    out: dict[str, Any] = {
         "all_passed": all_passed,
         "blueprint_trial_passed": all_passed,
         "reference_fidelity": False,  # Reference image geometry is not pixel-compared against compiled output
@@ -144,8 +180,11 @@ def _verify_blueprint_trials(blueprint: dict[str, Any]) -> dict[str, Any]:
         "trial_cases_passed": sum(1 for r in case_results if r["passed"]),
         "trial_cases_total": len(case_results),
         "cases": case_results,
-        "compiler_version": archetype_compiler.COMPILER_VERSION,
+        "compiler_version": block_compiler.BLOCK_COMPILER_VERSION if is_v2 else archetype_compiler.COMPILER_VERSION,
     }
+    if topo_scores:
+        out["topology_score"] = round(min(topo_scores), 4)
+    return out
 
 
 def learn_image_cmd(
@@ -218,7 +257,19 @@ def learn_image_cmd(
     if not bp_file.is_file():
         raise ValueError(f"blueprint_not_found: {blueprint_path}")
     raw_bp = json.loads(bp_file.read_text(encoding="utf-8"))
-    clean_bp = archetype_compiler.validate_blueprint(raw_bp)
+    is_v2 = _is_v2_blueprint(raw_bp)
+    if is_v2:
+        raw_bp = dict(raw_bp)
+        raw_bp["origin"] = "image_host_inferred"
+        raw_bp["geometry_basis"] = "host_estimated"
+        raw_bp["source_content"] = "excluded"
+        clean_bp = block_graph.validate_block_graph(raw_bp)
+        arch_label = str(clean_bp.get("archetype_hint") or "block_graph")
+        cver = block_compiler.BLOCK_COMPILER_VERSION
+    else:
+        clean_bp = archetype_compiler.validate_blueprint(raw_bp)
+        arch_label = clean_bp["archetype"]
+        cver = archetype_compiler.COMPILER_VERSION
 
     support = image_inspect.check_blueprint_pixel_support(clean_bp, obs)
     if scope in ("archetype", "all") and not support["supported"]:
@@ -235,26 +286,31 @@ def learn_image_cmd(
         "scope": scope,
         "source_sha256": source_sha,
         "blueprint": clean_bp,
-        "compiler_version": archetype_compiler.COMPILER_VERSION,
+        "compiler_version": cver,
         "trial_cases_passed": verification["trial_cases_passed"],
         "transfer_verified": verification["transfer_verified"],
     }
     proposal_sha = _sha256_bytes(_canonical_json(proposal_body).encode("utf-8"))
 
     if confirmed is not True:
-        return {
+        prev_out: dict[str, Any] = {
             "status": "preview",
             "requires_confirmation": True,
             "proposal_sha256": proposal_sha,
             "source_sha256": source_sha,
+            "schema": clean_bp.get("schema", "memoppt.blueprint/1"),
             "genre": canon_genre,
             "scope": scope,
-            "archetype": clean_bp["archetype"],
+            "archetype": arch_label,
             "origin": clean_bp["origin"],
             "geometry_basis": clean_bp["geometry_basis"],
             "pixel_support": support,
             "verification": verification,
         }
+        if is_v2:
+            prev_out["block_count"] = len(clean_bp["blocks"])
+            prev_out["relation_count"] = len(clean_bp["relations"])
+        return prev_out
 
     if not sha256_digest or sha256_digest != proposal_sha:
         raise ValueError("image_learn_confirmation_mismatch")
@@ -264,6 +320,7 @@ def learn_image_cmd(
         "confirmed": True,
         "proposal_sha256": proposal_sha,
         "source_sha256": source_sha,
+        "schema": clean_bp.get("schema", "memoppt.blueprint/1"),
         "genre": canon_genre,
         "scope": scope,
         "pixel_support": support,
@@ -286,7 +343,9 @@ def learn_image_cmd(
             blueprint=clean_bp,
             verification=verification,
             source_digest=source_sha,
-            compiler_version=archetype_compiler.COMPILER_VERSION,
+            compiler_version=cver,
+            origin="image_host_inferred",
+            geometry_basis="host_estimated",
         )
     return result
 
@@ -323,15 +382,28 @@ def apply_archetype_cmd(
         facts_sha = _sha256_bytes(f_bytes)
         facts_map = html_fact_inject._normalize_facts(json.loads(f_bytes.decode("utf-8")))
 
-    compiled = archetype_compiler.compile_archetype_html(
-        bp,
-        bindings,
-        page_id=page_id,
-        archetype_id=archetype_id,
-        trial_mode=False,
-        profile=profile,
-        fact_values=facts_map,
-    )
+    is_v2 = _is_v2_blueprint(bp)
+    if is_v2:
+        compiled = block_compiler.compile_block_graph_html(
+            bp,
+            bindings,
+            page_id=page_id,
+            graph_id=archetype_id,
+            trial_mode=False,
+            fact_values=facts_map,
+        )
+        expected_cver = block_compiler.BLOCK_COMPILER_VERSION
+    else:
+        compiled = archetype_compiler.compile_archetype_html(
+            bp,
+            bindings,
+            page_id=page_id,
+            archetype_id=archetype_id,
+            trial_mode=False,
+            profile=profile,
+            fact_values=facts_map,
+        )
+        expected_cver = archetype_compiler.COMPILER_VERSION
 
     if compiled["fact_ids"]:
         if facts_map is None:
@@ -349,21 +421,36 @@ def apply_archetype_cmd(
     html_bytes = compiled["html"].encode("utf-8")
     out_html.write_bytes(html_bytes)
 
-    hero_slot = bp.get("slots", {}).get("hero_visual_slot")
     comp_req = compiled.get("image_request") if isinstance(compiled.get("image_request"), dict) else {}
     image_request = None
-    if compiled["needs_image"] and isinstance(hero_slot, dict):
-        image_request = {
-            **comp_req,
-            "page_id": page_id,
-            "archetype_id": archetype_id,
-            "asset_policy": hero_slot.get("asset_policy", "new_text_free_asset"),
-            "framing": hero_slot.get("framing", "center"),
-            "slot_box": hero_slot.get("box"),
-            "asset_id": bindings.get("asset_id") or f"{page_id}_hero",
-            "entity_id": bindings.get("entity_id"),
-            "subject": bindings.get("hero_subject") or bindings.get("title"),
-        }
+    image_requests: list[dict[str, Any]] = []
+    if is_v2:
+        image_requests = list(compiled.get("image_requests") or [])
+        needs_image = bool(image_requests)
+        if image_requests:
+            first_req = image_requests[0]
+            image_request = {
+                **first_req,
+                "page_id": page_id,
+                "archetype_id": archetype_id,
+                "asset_id": bindings.get("asset_id") or first_req.get("asset_id") or f"{page_id}_hero",
+                "entity_id": bindings.get("entity_id"),
+            }
+    else:
+        needs_image = bool(compiled.get("needs_image"))
+        hero_slot = bp.get("slots", {}).get("hero_visual_slot")
+        if needs_image and isinstance(hero_slot, dict):
+            image_request = {
+                **comp_req,
+                "page_id": page_id,
+                "archetype_id": archetype_id,
+                "asset_policy": hero_slot.get("asset_policy", "new_text_free_asset"),
+                "framing": hero_slot.get("framing", "center"),
+                "slot_box": hero_slot.get("box"),
+                "asset_id": bindings.get("asset_id") or f"{page_id}_hero",
+                "entity_id": bindings.get("entity_id"),
+                "subject": bindings.get("hero_subject") or bindings.get("title"),
+            }
 
     recipe_file = None
     if emit_recipe:
@@ -380,21 +467,33 @@ def apply_archetype_cmd(
         )
         recipe_file = rec_out["recipe_file"]
 
+    slot_summary = (
+        {
+            "rendered_blocks": compiled.get("rendered_blocks", []),
+            "structural_blocks": compiled.get("structural_blocks", []),
+            "rendered_relations": compiled.get("rendered_relations", []),
+            "graph_block_count": compiled.get("graph_block_count", len(bp.get("blocks", []))),
+        }
+        if is_v2
+        else compiled["slot_summary"]
+    )
     receipt = {
         "page_id": page_id,
         "archetype_id": archetype_id,
+        "schema": bp.get("schema", "memoppt.blueprint/1"),
         "archetype": rec["archetype"],
         "origin": rec["origin"],
         "geometry_basis": rec["geometry_basis"],
-        "intent": compiled["intent"],
-        "profile": compiled.get("profile", profile),
-        "compiler_version": compiled.get("compiler_version", archetype_compiler.COMPILER_VERSION),
+        "intent": compiled.get("intent", "overview"),
+        "profile": "block_graph" if is_v2 else compiled.get("profile", profile),
+        "compiler_version": compiled.get("compiler_version", expected_cver),
         "html_file": out_html.name,
         "html_sha256": _sha256_bytes(html_bytes),
         "facts_sha256": facts_sha,
-        "needs_image": compiled["needs_image"],
+        "needs_image": needs_image,
         "image_request": image_request,
-        "slot_summary": compiled["slot_summary"],
+        **({"image_requests": image_requests} if is_v2 else {}),
+        "slot_summary": slot_summary,
         "quality_metrics": compiled.get("quality_metrics"),
         "recipe_file": recipe_file,
     }
@@ -402,21 +501,152 @@ def apply_archetype_cmd(
     out = {
         "page_id": page_id,
         "archetype_id": archetype_id,
+        "schema": bp.get("schema", "memoppt.blueprint/1"),
         "archetype": rec["archetype"],
         "origin": rec["origin"],
-        "profile": compiled.get("profile", profile),
-        "compiler_version": compiled.get("compiler_version", archetype_compiler.COMPILER_VERSION),
+        "profile": "block_graph" if is_v2 else compiled.get("profile", profile),
+        "compiler_version": compiled.get("compiler_version", expected_cver),
         "html": str(out_html.resolve()),
         "receipt": str(receipt_path.resolve()),
-        "needs_image": compiled["needs_image"],
+        "needs_image": needs_image,
         "image_request": image_request,
-        "slot_summary": compiled["slot_summary"],
+        **({"image_requests": image_requests} if is_v2 else {}),
+        "slot_summary": slot_summary,
         "fact_ids": compiled["fact_ids"],
         "quality_metrics": compiled.get("quality_metrics"),
         "fit_warnings": compiled.get("fit_warnings", []),
     }
     if recipe_file:
         out["recipe_file"] = recipe_file
-    if rec.get("compiler_version") and str(rec["compiler_version"]) != str(archetype_compiler.COMPILER_VERSION):
+    if rec.get("compiler_version") and str(rec["compiler_version"]) != str(expected_cver):
         out["warnings"] = ["verified_with_older_compiler"]
     return out
+
+
+def inspect_blocks_cmd(
+    source_path: str | Path,
+    *,
+    pages: list[int] | None = None,
+) -> dict[str, Any]:
+    """Read-only PPTX -> memoppt.blueprint/2 block-graph inspection (zero source text stored)."""
+    src = Path(source_path)
+    if src.suffix.lower() != ".pptx":
+        raise ValueError("block_inspection_requires_pptx")
+    if not src.is_file():
+        raise ValueError(f"pptx_not_found: {source_path}")
+    source_sha = _sha256_bytes(src.read_bytes())
+
+    import element_inventory
+    import style_dna
+
+    deck = element_inventory.inventory_pptx(src, pages)
+    dna = style_dna.resolve_style_dna(style_dna.extract_deck_style_dna(src, pages))
+    slides_out: list[dict[str, Any]] = []
+    for slide in deck["slides"]:
+        pnum = int(slide["page"])
+        try:
+            graph = pptx_to_block_graph._extract(slide, deck["canvas"], dna)
+            slides_out.append({
+                "page": pnum,
+                "status": "extracted",
+                "schema": graph["schema"],
+                "block_count": len(graph["blocks"]),
+                "relation_count": len(graph["relations"]),
+                "density": graph["style"]["density"],
+                "graph": graph,
+            })
+        except ValueError as exc:
+            slides_out.append({
+                "page": pnum,
+                "status": "skipped",
+                "reason": str(exc),
+            })
+    return {
+        "schema": block_graph.SCHEMA_V2,
+        "source_sha256": source_sha,
+        "origin": "ooxml_measured",
+        "geometry_basis": "ooxml_measured",
+        "extracted_pages": sum(1 for s in slides_out if s["status"] == "extracted"),
+        "skipped_pages": sum(1 for s in slides_out if s["status"] == "skipped"),
+        "slides": slides_out,
+    }
+
+
+def learn_blocks_cmd(
+    library: Path | str | None,
+    source_path: str | Path,
+    genre: str,
+    *,
+    page: int = 1,
+    confirmed: bool = False,
+    sha256_digest: str | None = None,
+) -> dict[str, Any]:
+    """Two-phase verified PPTX slide -> memoppt.blueprint/2 learning (isolated from personal_layouts)."""
+    canon_genre = normalize_genre(genre, strict=True)
+    src = Path(source_path)
+    if src.suffix.lower() != ".pptx":
+        raise ValueError("block_learning_requires_pptx")
+    if not src.is_file():
+        raise ValueError(f"pptx_not_found: {source_path}")
+    if page < 1:
+        raise ValueError("invalid_page_number")
+    source_sha = _sha256_bytes(src.read_bytes())
+    graph = pptx_to_block_graph.extract_slide_block_graph(src, page=page)
+
+    verification = _verify_blueprint_trials(graph)
+    if not verification["all_passed"]:
+        failed = [f"{c['name']}({c['stage']})" for c in verification["cases"] if not c["passed"]]
+        raise ValueError("block_graph_trial_failed: " + ", ".join(failed))
+
+    proposal_body = {
+        "genre": canon_genre,
+        "page": int(page),
+        "source_sha256": source_sha,
+        "graph": graph,
+        "compiler_version": block_compiler.BLOCK_COMPILER_VERSION,
+        "trial_cases_passed": verification["trial_cases_passed"],
+        "transfer_verified": verification["transfer_verified"],
+    }
+    proposal_sha = _sha256_bytes(_canonical_json(proposal_body).encode("utf-8"))
+
+    if confirmed is not True:
+        return {
+            "status": "preview",
+            "requires_confirmation": True,
+            "proposal_sha256": proposal_sha,
+            "source_sha256": source_sha,
+            "schema": block_graph.SCHEMA_V2,
+            "genre": canon_genre,
+            "page": int(page),
+            "origin": "ooxml_measured",
+            "geometry_basis": "ooxml_measured",
+            "block_count": len(graph["blocks"]),
+            "relation_count": len(graph["relations"]),
+            "density": graph["style"]["density"],
+            "verification": verification,
+        }
+
+    if not sha256_digest or sha256_digest != proposal_sha:
+        raise ValueError("block_learn_confirmation_mismatch")
+
+    saved = image_store.save_archetype(
+        library,
+        genre=canon_genre,
+        blueprint=graph,
+        verification=verification,
+        source_digest=source_sha,
+        compiler_version=block_compiler.BLOCK_COMPILER_VERSION,
+        origin="ooxml_measured",
+        geometry_basis="ooxml_measured",
+    )
+    return {
+        "status": "saved",
+        "confirmed": True,
+        "proposal_sha256": proposal_sha,
+        "source_sha256": source_sha,
+        "schema": block_graph.SCHEMA_V2,
+        "genre": canon_genre,
+        "page": int(page),
+        "verification": verification,
+        "archetype": saved,
+    }

@@ -7,9 +7,9 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0F766E?style=flat-square" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/version-4.5.0-0F172A?style=flat-square" alt="Version 4.5.0">
+  <img src="https://img.shields.io/badge/version-5.0.0-0F172A?style=flat-square" alt="Version 5.0.0">
   <img src="https://img.shields.io/badge/Python-3.10%2B-2563EB?style=flat-square" alt="Python 3.10+">
-  <a href="tests"><img src="https://img.shields.io/badge/tests-500%20cases-0F766E?style=flat-square" alt="500 test cases"></a>
+  <a href="tests"><img src="https://img.shields.io/badge/tests-549%20cases-0F766E?style=flat-square" alt="549 test cases"></a>
 </p>
 
 <p align="center">
@@ -44,7 +44,7 @@ HTML + SVG（宿主 Agent 编写，数字只写 data-fact 占位符）
 | --- | :---: | :---: |
 | 离线 HTML 预览（`preview`） | ✓ | ✓ |
 | PPTX 对象树解析、学习、跨稿组合（`inspect` / `learn` / `compose`） | ✓ | ✓ |
-| `pytest` 单元测试套件（500 项用例，需 Playwright Chromium 与 PyMuPDF） | 待实测（无 Windows COM 硬依赖，但 `library_db.py` 字体候选不含 macOS 路径） | ✓（Windows 实测通过） |
+| `pytest` 单元测试套件（549 项用例，需 Playwright Chromium 与 PyMuPDF） | 待实测（无 Windows COM 硬依赖，但 `library_db.py` 字体候选不含 macOS 路径） | ✓（Windows 实测通过） |
 | 生成 PPTX 文件 | ✓（未经视觉验收，见下） | ✓ |
 | 正式视觉验收（构建门禁退出码 `0`） | ✗ | ✓ |
 
@@ -83,7 +83,7 @@ Windows 上装好 PowerPoint 和 `pywin32` 后加 `--native`，会继续走完 `
 
 ## 它做什么，不做什么
 
-- **做**：HTML→PPTX 编译；出包前的确定性检查；在你明确同意后，把版式、局部模块、配色和定稿反馈记成本地规则；接收参考截图，按 4 种内置原型重新编排。
+- **做**：HTML→PPTX 编译；出包前的确定性检查；在你明确同意后，把版式、局部模块、风格 DNA、可组合多面板块图谱（`memoppt.blueprint/2`）和定稿反馈记成本地规则；支持从参考截图或复杂旧 PPTX 提取多面板拓扑，在新主题上编译出全原生可编辑 PPTX。
 - **不训练、不微调任何模型。** “学习”指的是解析 OOXML、在 Chromium 里用模拟文案试填、经你确认后写入 SQLite。
 - **不存原文和原图。** 个人库只存坐标、字号、间距、颜色等结构信息和来源文件摘要。
 - **不内置知识库。** 业务资料留在你现有的知识库（如 WeKnora 或 Hermes 自带文档库），整理成 `facts.json` 传入。
@@ -197,7 +197,8 @@ HTML 先在 Chromium 里按 1280×720 渲染，`html_to_scene.py` 读取每个�
 | 反馈 | `feedback` | 对照交付稿和终稿，按模块记录保留 / 调整 / 替换 |
 | 精修 | `refine` | 预览可复用的字号或间距变化，确认后另存新版本，原版保留 |
 | 风格抽取 | `learn-style` / `styles` | 两阶段确认：先只读预览从旧 PPTX（含复杂被拒页）抽取的无原文 `memoppt.style-dna/1`（配色、字号阶梯、母版装饰与 5 种面板语言，含无卡片 `flat` / 细线 `divider`），经 `--confirmed --sha256` 后存入隔离的 `pptx_style_dna` 表；新稿可用 `compose --style-id` 透传 |
-| 配方包 | `recipe` | 只读：把已确认的发图原型与/或旧稿风格 DNA 编译成 `memoppt.design-recipe/1`（实测色板、1280×720 像素空间预算、无字 SVG 母题、反 AI 卡片禁令与自检阈值，可选 `--with-scaffold`），供宿主 Agent 做高质感自由编排 |
+| 块图谱 | `inspect-blocks` / `learn-blocks` | 针对复杂多面板旧 PPTX：先用 `inspect-blocks` 只读抽取无原文/无原图的 `memoppt.blueprint/2`（实测对象聚类与有向箭头）；`learn-blocks` 跑完 3 组跨主题试填与 `topology_lint(strict=True)` 后经 `--confirmed --sha256` 以 `origin="ooxml_measured"` 存入隔离表，不污染 `personal_layouts` |
+| 配方包 | `recipe` | 只读：把已确认的发图原型（v1 / v2 Block-Graph）与/或旧稿风格 DNA 编译成 `memoppt.design-recipe/1`（实测色板、1280×720 像素空间预算、按学到的密度动态参数化的防呆规则与自检阈值，可选 `--with-scaffold`） |
 | 聚合 | `insights` | 只读汇总跨稿稳定偏好：同一份交付改多少次都只算 1 票；至少 3 份有效修改交付支持同一目标值簇、占全部已修改交付 ≥ 80%（未改动交付不计入分母）且无反向调整时才建议精修；`--apply` 时须核对 `proposal_sha256` 并确认 |
 
 停用的版式和规则可以 `--restore --confirmed` 恢复。复盘后可运行独立脚本 `python tools/judgment_store.py sync-memory --store <账本路径>` 生成一条不超过 300 字的偏好指针，交给宿主自己的记忆工具保存。
@@ -228,22 +229,38 @@ HTML 先在 Chromium 里按 1280×720 渲染，`html_to_scene.py` 读取每个�
 - 原生文字覆盖率 100%（`native_char_ratio = 1.0`）。实际拆包核对为 54 个对象：27 个文本框、21 个形状、6 张图片。6 张图片分别是 3D 主视觉、全画布引导线层、右上角趋势柱、Prefill/Decode 图标行、天平图标和底部箭头条带，其中趋势柱是 SVG 截图，不是原生图表。
 - 左侧 H100 显存条（8K：18 GB，128K：124 GB）和右侧三框（8K / 32K / 128K：14 / 48 / 192 GB）均为独立示意值，未提供统一计算条件，不来自同一张基准表。用于正式分享时请换成你自己的实测或引用。
 
-### C. v4.5 发图学版式（Editorial 2.0）与旧稿风格 DNA 透传
+### C. v5.0 可组合多面板块图谱（`memoppt.blueprint/2`）与三套异构风格泛化实测
 
-v4.5 在保持零原文原图、两阶段确认与 100% 原生可编辑文字的前提下，把自学习输出层从“规整卡片”升级为 **Editorial 2.0 信息图原型 + 旧稿风格 DNA + 统一设计配方包**：
+v4.4 / v4.5 的发图学版式把复杂参考图压缩进 4 个固定宽屏原型；**v5.0 正式升级为统一无原文/无原图的可组合多面板块图谱 `memoppt.blueprint/2`**（参考截图与复杂旧 PPTX 共享同一份结构 IR，向下完全兼容 v4.4/v4.5）：
 
-1. **测量**：`memoppt inspect-image ref.png --grid-out grid.png` 用 Pillow + NumPy 在本地按宽高比分档测画幅分类、色板与 4 阶色带、明暗、留白率、边缘密度网格和候选区域，可输出带 `0..1` 坐标的网格辅助图。只有 16:9 / 16:10 / 4:3 分档能作为整页原型，竖版长图等只允许学配色（`--scope style`）。
-2. **选型与区域求解**：宿主结合网格图填写受限蓝图 `memoppt.blueprint/1`，从 **4 个内置原型编译器**（`central_hero_infographic` / `split_hero_cards` / `kpi_dashboard_grid` / `process_comparison`，固定 16:9）里选 1 个并标注 `regions` 与 `relations`。v4.5 编译器（`COMPILER_VERSION = "2.0"`，默认 `editorial` 档，保留 `--profile classic` 回退）会真正按 `regions` 求解像素区域（`solve_zones`）、去掉主图硬灰底改为无字 SVG 柔光底座与轨道环、基于 `relations` 绘制无字 SVG 折线引导线与锚点、按 `facts.json` 数值绘制比例条或排序刻度，并将带框盒子数压至 ≤ 5（T0 无框 / T1 细线 / T2 浅底 / T3 单一焦点丝带）。
-3. **试填与确认**：带蓝图的 `learn-image` 不带 `--confirmed` 时，用短文案、长文案压测、跨领域三组合成数据在 Chromium 里试填并跑 `deck_lint`，返回 `proposal_sha256`（仅 `--scope style` 且未提供蓝图时不跑三组试填）；带 `--confirmed --sha256` 才写入隔离的 `image_archetypes` / `image_styles` 表，验证摘要记录 `blueprint_trial_passed` 并将 `reference_fidelity` 显式置为 `false`。
-4. **一键出图或导出设计配方包**：`apply-archetype --profile editorial --emit-recipe` 直接编译新主题页面并输出素材请求（新主视觉是否真正无字、是否规避参考图复用由宿主把关）；也可运行只读 `memoppt recipe` 导出 `memoppt.design-recipe/1` 供强模型自由编排。
+1. **任意多面板组合，不再被 4 套模板压扁**：由 7 类正交原语（`text` / `stat` / `chart` / `flow` / `table` / `media` 含本体叠标 / `icon`）+ `group` 组合器 + 白名单无字 `free_svg` + 正交外框（`none` / `hairline` / `tint` / `solid` / `bubble` 四向尾标 / `chevron`）+ 标题饰件（`text` / `pill` / `tab` / `rule`）+ 底纹（`dot` / `grid` / `circuit`）+ 合法跨边叠放（`overlay_of` + `straddle`）+ 有向连线（`relations`）自由拼装。
+2. **双门禁验证（`deck_lint` + `topology_lint`）**：`learn-image` 与 `learn-blocks` 在写入前，除了跑短文案 / 长压测 / 跨领域 3 组 Chromium 试填与 `deck_lint`，还会运行 `topology_lint(strict=True)` 量化核对必选块覆盖、类型、有向连接与风格向量偏差（`structural_score`），避免“学着学着退回四张卡片”。
+3. **复杂旧稿同步打通**：`inspect-blocks` / `learn-blocks` 可直接从复杂多面板旧 PPTX 聚类提取 `memoppt.blueprint/2`（例如 `kv_cache_transfer_native.pptx` 抽出 24 块、`html_primary_3slides_b2.pptx` 3 页分别抽出 8 / 13 / 16 块），经 3 组试填与确认后以 `origin="ooxml_measured"` 隔离入库。
 
-下图为参照《算力的精度》提取配色与蓝图后，由 v4.5 `apply-archetype --profile editorial` 自动编译、配全新无字 3D 主视觉并经 Windows PowerPoint COM 实机导出的成品（退出码 `0`，整页 SSIM `0.9286`，`native_char_ratio = 1.0`，`boxed_count = 4`，`connector_count = 5`，图中 `14 / 48 / 192 GB` 为演示数据）：
+下图展示参照静态信息图《算力的精度》提取 18 块 `memoppt.blueprint/2` 块图谱后，换新主题《大模型推理 KV Cache》经 `block_compiler.py` 编译、配透明无字 3D 主视觉并由 **Windows 桌面 PowerPoint COM 实机导出**的对照（退出码 `0`、`visual_verified = true`、整页 SSIM `0.9348`、**652 字 100% 原生可编辑**、`native_char_ratio = 1.0`、`rasterized_diagram_chars = 0`、`topology_score = 1.0`；图中数值为演示样例）：
+
+![参考静态信息图 vs MemoPPT v5.0 真机 PowerPoint 导出（18 块 · 652 字全可编辑）](docs/assets/v50_reference_vs_transfer.png)
+
+为验证 `memoppt.blueprint/2` 并非针对信息图过拟合，下图展示同一编译器在 **3 套完全不同视觉风格** 上的真机 PowerPoint COM 实测结果（三页均退出码 `0`、`visual_verified = true`、`native_char_ratio = 1.0`、`topology_score = 1.0`、0 条拓扑告警）：
+
+- **① 18 块高密信息图**：电路底纹 + 对话气泡 + 透明 3D 主图叠标 + 趋势柱图公式浮窗 + 双栏 VS 流程 + 底部三卡与箭头带（`SSIM = 0.9348`，652 字）；
+- **② 稀疏咨询复盘页（无主图）**：暖白无纹理底 + 原生可编辑表格 + 渐变趋势柱图 + 无框要点与结论条（`SSIM = 0.9608`，351 字）；
+- **③ 深色技术路线板**：深蓝网格底纹 + 四指标 KPI 缎带 + 四步横向路线流程 + 双矢量图标卡（`SSIM = 0.9589`，263 字）。
+
+![MemoPPT v5.0 三套异构风格真机 PowerPoint COM 泛化实测](docs/assets/v50_three_styles_triptych.png)
+
+> 仍需如实说明边界：`memoppt.blueprint/2` 依赖宿主的多模态视觉能力从网格参考图整理区块坐标与类型（MemoPPT 本身不调用 VLM API）；对复杂旧 PPTX 则是本机确定性 OOXML 几何聚类，不依赖模型。v4.5 的 `learn-style` 风格 DNA 与 `recipe` 设计配方包继续保留并协同工作。
+
+<details>
+<summary>历史演进对照：v4.5 Editorial 2.0 单页原型与旧稿风格 DNA 实测</summary>
+
+下图为 v4.5 `apply-archetype --profile editorial`（`memoppt.blueprint/1`）编译的 KV Cache 成品（`SSIM = 0.9286`，`boxed_count = 4`）以及同一份业务数据套用 3 种旧稿风格 DNA 的真机渲染：
 
 ![v4.5 Editorial 2.0 自动编译的 KV Cache 成品（PowerPoint 实机渲染）](docs/assets/v45_editorial_result.png)
 
-5. **旧稿风格 DNA（`learn-style` / `compose --style-id`）**：针对复杂旧稿整页换填拒绝率高的问题，v4.5 新增独立路径 `learn-style`（从母版与页面提取配色、字号阶梯、页眉/页脚装饰与 5 种面板表现，**包括无卡片 `flat` 与细线 `divider`**，30 份外部样稿 454/454 复杂页均可提取至少部分风格证据）。下图展示同一份业务数据与文案套用 3 套不同风格 DNA 经 PowerPoint COM 实机导出的效果（退出码 `0`，文字对比度全部 ≥ `4.5:1`）：
-
 ![同一份业务数据套用 3 种风格 DNA（PowerPoint 实机渲染）](docs/assets/v45_style_dna_triptych.png)
+
+</details>
 
 ### D. 先审论点再做设计：同一页的策划稿与成品
 
@@ -347,8 +364,8 @@ v4.5 在保持零原文原图、两阶段确认与 100% 原生可编辑文字的
 
 ### 已知局限
 
-- **外稿整页复用率不高**：外部真实稿件只有约 19.6% 的页能安全复用整页或局部模块，复杂页会被拒绝（但 v4.5 可通过 `learn-style` 独立抽取脱敏风格 DNA）。
-- **发图学版式归类到 4 个固定宽屏原型**：虽然 v4.5 已按 `regions` / `relations` 驱动区域排布、引导折线与比例条，并可导出 `memoppt.design-recipe/1` 供强模型自由编排，但确定性一键编译仍无法 1:1 复刻任意自由构图。
+- **外稿整页模板换填复用率不高**：外部真实稿件只有约 19.6% 的页能通过严格整页/局部模块换填，复杂页会被原 `learn` 拒绝（但现在可通过 `learn-style` 抽取风格 DNA，或通过 v5.0 `learn-blocks` 抽取可组合 `memoppt.blueprint/2` 块图谱）。
+- **发图学版式依赖宿主识图整理块图谱**：虽然 v5.0 的 `memoppt.blueprint/2` 已取消 4 套固定原型限制、支持最多 24 个异构区块自由组合并用 `topology_lint` 量化校验拓扑保真，但参考截图的区块坐标与角色标注仍依赖多模态宿主完成，且不会与参考原图做像素相似度打分（`reference_fidelity = false`）。
 - **图片部分不可原生编辑**：SVG 图示、引导线和主视觉是 PNG，改它们要回到 HTML 重新编译；图片里的数字不会随数据更新。
 - **`fact_lock` 不懂语义**：不校验数字放没放对位置、单位对不对，见[上文边界](#fact_lock-能拦什么不能拦什么)。
 - **SSIM 只测转换**：它是分块近似值，用来发现编译走样，不能当作设计质量或参考还原度的指标。

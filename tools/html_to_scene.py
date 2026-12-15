@@ -579,6 +579,26 @@ _EXTRACT_JS = r"""
   const consumed = new Set();
   let autoId = 0;
 
+  function blockTags(el) {
+    const tags = {};
+    for (const key of ['block_id', 'block_kind', 'block_part', 'relation']) {
+      const attr = 'data-ppt-' + key.replace('_', '-');
+      const value = el.closest('[' + attr + ']')?.getAttribute(attr);
+      if (value) tags[key] = value;
+    }
+    return tags;
+  }
+
+  function emit(el, item) {
+    const tags = blockTags(el);
+    for (const children of [item.children, item.child_shapes, item.accent_shapes]) {
+      for (const child of children || []) {
+        for (const key in tags) child[key] ??= tags[key];
+      }
+    }
+    elements.push(Object.assign(item, tags));
+  }
+
   function markConsumed(root) {
     consumed.add(root);
     root.querySelectorAll('*').forEach(c => consumed.add(c));
@@ -664,7 +684,7 @@ _EXTRACT_JS = r"""
       if (typeof p.gridlines === 'boolean') chartEl.gridlines = p.gridlines;
       if (typeof p.value_axis === 'boolean') chartEl.value_axis = p.value_axis;
       if (typeof p.gap_width === 'number') chartEl.gap_width = p.gap_width;
-      elements.push(chartEl);
+      emit(el, chartEl);
       tagForBakeHide(el, 'all');
       markConsumed(el);
       continue;
@@ -680,7 +700,7 @@ _EXTRACT_JS = r"""
         const um = cs.backgroundImage.match(/url\(["']?([^"')]+)["']?\)/i);
         if (um) { effSrc = um[1]; rawSrc = um[1]; }
       }
-      elements.push({
+      emit(el, {
         id: name,
         kind: 'image',
         role: el.getAttribute('data-ppt-role') || 'image',
@@ -732,7 +752,7 @@ _EXTRACT_JS = r"""
         });
         if (rowCells.length) rows.push(rowCells);
       });
-      elements.push({
+      emit(el, {
         id: name,
         kind: 'table',
         role: 'table',
@@ -775,7 +795,7 @@ _EXTRACT_JS = r"""
           });
         }
       }
-      elements.push({
+      emit(el, {
         id: name,
         kind: 'diagram',
         role: 'diagram',
@@ -833,6 +853,7 @@ _EXTRACT_JS = r"""
           if (cbs.fill || cbs.gradient || cbs.border) {
             const cr = ch.getBoundingClientRect();
             childShapes.push({
+              ...blockTags(ch),
               id: ch.getAttribute('data-ppt-name') || `${name}/shape-${childShapes.length + 1}`,
               kind: 'shape',
               role: 'decoration',
@@ -850,6 +871,7 @@ _EXTRACT_JS = r"""
         const role = inferRole(ch, ts.font_size_px, m.line_count, cr);
         const cname = ch.getAttribute('data-ppt-name') || `${name}/${role}-${childTexts.length + 1}`;
         const childObj = {
+          ...blockTags(ch),
           id: cname,
           kind: 'text',
           role,
@@ -894,7 +916,7 @@ _EXTRACT_JS = r"""
       const accentEdgeShapes = makeAccentEdgeShapes(name, cardBbox, bStyle);
       if (accentEdgeShapes.length) childShapes.push(...accentEdgeShapes);
 
-      elements.push({
+      emit(el, {
         id: name,
         kind: 'card',
         role: el.getAttribute('data-ppt-role') || 'card',
@@ -950,7 +972,7 @@ _EXTRACT_JS = r"""
           text_style: ts,
         };
         if (runs_by_line) childObj.runs_by_line = runs_by_line;
-        elements.push({
+        emit(el, {
           id: name,
           kind: 'card',
           role,
@@ -962,14 +984,14 @@ _EXTRACT_JS = r"""
           children: [childObj],
         });
       } else {
-        elements.push({
+        emit(el, {
           id: name,
           kind: 'shape',
           role: directive,
           bbox: elBbox,
           box_style: bStyle,
         });
-        for (const ae of accentEdgeShapes) elements.push(ae);
+        for (const ae of accentEdgeShapes) emit(el, ae);
       }
       tagForBakeHide(el, 'all');
       markConsumed(el);
@@ -1008,7 +1030,7 @@ _EXTRACT_JS = r"""
             text_style: ts,
           };
           if (runs_by_line) childObj.runs_by_line = runs_by_line;
-          elements.push({
+          emit(el, {
             id: name,
             kind: 'card',
             role,
@@ -1037,7 +1059,7 @@ _EXTRACT_JS = r"""
             text_style: ts,
           };
           if (runs_by_line) txtObj.runs_by_line = runs_by_line;
-          elements.push(txtObj);
+          emit(el, txtObj);
           tagForBakeHide(el, 'all');
         }
         markConsumed(el);

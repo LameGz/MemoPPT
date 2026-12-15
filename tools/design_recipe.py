@@ -10,6 +10,7 @@ while guaranteeing zero source text, zero source images, and read-only library a
 from __future__ import annotations
 
 import json
+from math import ceil
 from pathlib import Path
 import re
 from typing import Any
@@ -17,11 +18,12 @@ from typing import Any
 if __package__:
     from ._ooxml import write_json
     from ._taxonomy import normalize_genre
-    from . import archetype_compiler, html_fact_inject, image_store, style_dna, style_dna_store
+    from . import archetype_compiler, block_graph, html_fact_inject, image_store, style_dna, style_dna_store
 else:
     from _ooxml import write_json
     from _taxonomy import normalize_genre
     import archetype_compiler
+    import block_graph
     import html_fact_inject
     import image_store
     import style_dna
@@ -205,53 +207,7 @@ def _space_budget_from_dna(resolved: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
-def build_recipe(
-    library: Path | str | None,
-    *,
-    archetype_id: str | None = None,
-    style_id: str | None = None,
-    genre: str | None = None,
-    bindings_path: str | Path | None = None,
-    facts_path: str | Path | None = None,
-    project: str | Path | None = None,
-    out_path: str | Path | None = None,
-    with_scaffold: bool = False,
-    force_overwrite: bool = False,
-) -> dict[str, Any]:
-    """Assemble a read-only ``memoppt.design-recipe/1`` from personal library rules."""
-    arc_rec = None
-    dna_rec = None
-    canon_genre = normalize_genre(genre) if genre and genre != "general" else genre
-
-    if archetype_id:
-        arc_rec = image_store.get_archetype(library, archetype_id)
-    if style_id:
-        dna_rec = style_dna_store.get_style_dna(library, style_id)
-
-    if arc_rec is None and dna_rec is None:
-        arcs = image_store.read_archetypes(library, canon_genre)
-        dnas = style_dna_store.read_style_dnas(library, canon_genre)
-        if arcs:
-            arc_rec = image_store.get_archetype(library, arcs[0]["archetype_id"])
-        if dnas:
-            dna_rec = dnas[0]
-        if arc_rec is None and dna_rec is None:
-            raise ValueError("no_learned_archetype_or_style_dna")
-
-    resolved_dna = style_dna.resolve_style_dna(dna_rec["dna"]) if dna_rec else None
-    bp = arc_rec["blueprint"] if arc_rec else None
-
-    # Provenance keeps evidence grades strictly separated
-    if arc_rec and dna_rec:
-        origin = "combined_ooxml_and_image"
-        geom_basis = "ooxml_style_with_host_estimated_layout"
-    elif dna_rec:
-        origin = "ooxml_measured"
-        geom_basis = "ooxml_measured"
-    else:
-        origin = arc_rec["origin"]
-        geom_basis = arc_rec["geometry_basis"]
-
+def _style_components(bp, resolved_dna):
     # Style priority: explicit PPTX Style DNA overrides palette/panel grammar if provided,
     # otherwise fall back to the image archetype's measured/validated palette.
     if resolved_dna:
@@ -297,6 +253,119 @@ def build_recipe(
             "boxed_max": 5,
             "t3_max": 1,
         }
+    return palette, type_ladder, panel_grammar
+
+
+def _write_recipe(recipe, target, force_overwrite):
+    if target.exists() and not force_overwrite:
+        raise ValueError(f"target_recipe_exists: {target.name}")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    write_json(target, recipe)
+    return str(target.resolve())
+
+
+def build_recipe(
+    library: Path | str | None,
+    *,
+    archetype_id: str | None = None,
+    style_id: str | None = None,
+    genre: str | None = None,
+    bindings_path: str | Path | None = None,
+    facts_path: str | Path | None = None,
+    project: str | Path | None = None,
+    out_path: str | Path | None = None,
+    with_scaffold: bool = False,
+    force_overwrite: bool = False,
+) -> dict[str, Any]:
+    """Assemble a read-only ``memoppt.design-recipe/1`` from personal library rules."""
+    arc_rec = None
+    dna_rec = None
+    canon_genre = normalize_genre(genre) if genre and genre != "general" else genre
+
+    if archetype_id:
+        arc_rec = image_store.get_archetype(library, archetype_id)
+    if style_id:
+        dna_rec = style_dna_store.get_style_dna(library, style_id)
+
+    if arc_rec is None and dna_rec is None:
+        arcs = image_store.read_archetypes(library, canon_genre)
+        dnas = style_dna_store.read_style_dnas(library, canon_genre)
+        if arcs:
+            arc_rec = image_store.get_archetype(library, arcs[0]["archetype_id"])
+        if dnas:
+            dna_rec = dnas[0]
+        if arc_rec is None and dna_rec is None:
+            raise ValueError("no_learned_archetype_or_style_dna")
+
+    resolved_dna = style_dna.resolve_style_dna(dna_rec["dna"]) if dna_rec else None
+    bp = arc_rec["blueprint"] if arc_rec else None
+
+    if bp and bp.get("schema") == block_graph.SCHEMA_V2:
+        v2_out = build_recipe_from_block_graph(
+            bp,
+            style_dna_rec=dna_rec,
+            project=project,
+            out_path=out_path
+            or (
+                Path(project) / "recipes" / f"{arc_rec['archetype_id']}.recipe.json"
+                if project
+                else None
+            ),
+            force_overwrite=force_overwrite,
+        )
+        v2_out["recipe"]["provenance"].update({
+            "archetype_id": arc_rec["archetype_id"],
+            "archetype": arc_rec["archetype"],
+            "genre": arc_rec["genre"],
+            "schema": block_graph.SCHEMA_V2,
+        })
+        if v2_out["recipe_file"]:
+            write_json(Path(v2_out["recipe_file"]), v2_out["recipe"])
+        if with_scaffold and project:
+            if __package__:
+                from . import block_compiler
+            else:
+                import block_compiler
+            if bindings_path:
+                b_file = Path(bindings_path)
+                if not b_file.is_file():
+                    raise ValueError(f"bindings_not_found: {bindings_path}")
+                bindings = json.loads(b_file.read_text(encoding="utf-8"))
+            else:
+                bindings = block_compiler.synthetic_block_trial_cases(bp)[0]["bindings"]
+            fact_values = None
+            if facts_path and Path(facts_path).is_file():
+                fact_values = html_fact_inject._normalize_facts(
+                    json.loads(Path(facts_path).read_text(encoding="utf-8"))
+                )
+            compiled = block_compiler.compile_block_graph_html(
+                bp,
+                bindings,
+                page_id=str(bindings.get("page_id") or "p01"),
+                graph_id=arc_rec["archetype_id"],
+                trial_mode=not bool(bindings_path),
+                fact_values=fact_values,
+            )
+            sc_path = Path(project) / "recipes" / f"{arc_rec['archetype_id']}.scaffold.html"
+            if sc_path.exists() and not force_overwrite:
+                raise ValueError(f"target_scaffold_exists: {sc_path.name}")
+            sc_path.parent.mkdir(parents=True, exist_ok=True)
+            sc_path.write_text(compiled["html"], encoding="utf-8")
+            v2_out["scaffold_file"] = str(sc_path.resolve())
+        return v2_out
+
+    # Provenance keeps evidence grades strictly separated
+    if arc_rec and dna_rec:
+        origin = "combined_ooxml_and_image"
+        geom_basis = "ooxml_style_with_host_estimated_layout"
+    elif dna_rec:
+        origin = "ooxml_measured"
+        geom_basis = "ooxml_measured"
+    else:
+        origin = arc_rec["origin"]
+        geom_basis = arc_rec["geometry_basis"]
+
+    palette, type_ladder, panel_grammar = _style_components(bp, resolved_dna)
 
     zones = archetype_compiler.solve_zones(bp) if bp else None
     space_budget = _space_budget_from_zones(zones) if zones else _space_budget_from_dna(resolved_dna)
@@ -358,11 +427,7 @@ def build_recipe(
     scaffold_file = None
     if out_path or project:
         target = Path(out_path) if out_path else Path(project) / "recipes" / f"{(arc_rec or dna_rec).get('archetype_id') or dna_rec['style_id']}.recipe.json"
-        if target.exists() and not force_overwrite:
-            raise ValueError(f"target_recipe_exists: {target.name}")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        write_json(target, recipe)
-        recipe_file = str(target.resolve())
+        recipe_file = _write_recipe(recipe, target, force_overwrite)
 
     if with_scaffold and bp and project:
         bindings = None
@@ -400,6 +465,70 @@ def build_recipe(
     }
 
 
+def build_recipe_from_block_graph(
+    graph_v2: dict[str, Any], *, style_dna_rec=None, project=None, out_path=None, force_overwrite=False,
+) -> dict[str, Any]:
+    """Preserve every node and directed edge. Return the same envelope as build_recipe."""
+    graph = block_graph.validate_block_graph(graph_v2)
+    style = graph["style"]
+    dna = style_dna.resolve_style_dna(style_dna_rec["dna"]) if style_dna_rec else None
+    palette, ladder, grammar = _style_components(graph, dna)
+    density, target = style["density"], style["boxed_target"]
+    pills, dark = style["pill_headers"], style["dark_fill_ratio"]
+    boxed_max = {"sparse": max(2, target + 1), "balanced": max(4, target + 2),
+                 "dense": max(8, target + 4)}[density]
+    t3_max = max(1, ceil(dark * boxed_max), pills if density == "dense" else 0)
+    grammar.update(density=density, boxed_target=target, pill_headers=pills,
+                   dark_fill_ratio=dark, boxed_max=boxed_max, t3_max=t3_max)
+    if t3_max > 1:
+        grammar["tiers"]["T3"] = "focal_accent"
+    anti = list(_ANTI_PATTERNS)
+    if density == "dense":
+        anti.remove("uniform_rounded_cards")
+        anti.remove("boxed_every_bullet")
+
+    budget = []
+    tiers = {"none": "T0", "hairline": "T1", "solid": "T3", "chevron": "T3"}
+    for node in graph["blocks"]:
+        x, y, w, h = node["box"]
+        entry = {k: node.get(k) for k in (
+            "id", "kind", "parent", "frame", "header", "overlay_of", "straddle",
+            "props", "required", "tail", "accent_role", "z", "editable",
+        )}
+        entry.update(zone=node["id"], box_px=[round(x*1280), round(y*720), round(w*1280), round(h*720)],
+                     area_pct=round(w*h*100, 2), source=graph["geometry_basis"],
+                     tier=tiers.get(node["frame"], "T2"))
+        budget.append(entry)
+    focal = max((b for b in budget if b["kind"] != "group"), key=lambda b: b["area_pct"], default=budget[0])
+    gutter = round(dna["space"]["gutter_px"]) if dna else 20
+    recipe = {
+        "schema": RECIPE_SCHEMA,
+        "provenance": {"origin": graph["origin"], "geometry_basis": graph["geometry_basis"],
+                       "source_content": "excluded", "compiler_version": archetype_compiler.COMPILER_VERSION,
+                       "style_id": style_dna_rec.get("style_id") if dna else None},
+        "canvas": {"w": 1280, "h": 720, "safe": {"l": 0, "t": 0, "r": 0, "b": 0},
+                   "grid": {"cols": 12, "gutter": gutter, "baseline": 8}},
+        "palette": palette, "panel_grammar": grammar, "type_ladder": ladder,
+        "space_budget": budget, "connectors": graph["relations"],
+        "hierarchy": {"focal": focal["id"], "reading_order": graph["reading_order"],
+                      "tiers": {"T3_max": t3_max, "boxed_max": boxed_max}},
+        "motifs": dict(archetype_compiler.MOTIF_TEMPLATES), "anti_patterns": anti,
+        "slot_contract": [{"id": b["id"], "slots": b["slots"]} for b in graph["blocks"]],
+        "self_check": {
+            "pipeline": ["html_fact_inject", "html_to_scene", "topology_lint", "deck_lint", "ppt_gate"],
+            "thresholds": {"native_char_ratio": 1.0, "rasterized_diagram_chars": 0,
+                           "boxed_max": boxed_max, "t3_max": t3_max, "hero_area_min": 0.0,
+                           "contrast_min": 4.5, "ssim_min": 0.88},
+        },
+    }
+    validate_recipe(recipe)
+    recipe_file = None
+    if out_path or project:
+        target_path = Path(out_path) if out_path else Path(project) / "recipes" / "block_graph.recipe.json"
+        recipe_file = _write_recipe(recipe, target_path, force_overwrite)
+    return {"schema": RECIPE_SCHEMA, "recipe": recipe, "recipe_file": recipe_file, "scaffold_file": None}
+
+
 def recipe_lint(scene_or_path: dict[str, Any] | str | Path, recipe: dict[str, Any]) -> dict[str, Any]:
     """Check an extracted ``scene.json`` against a ``memoppt.design-recipe/1`` contract."""
     validate_recipe(recipe)
@@ -415,13 +544,20 @@ def recipe_lint(scene_or_path: dict[str, Any] | str | Path, recipe: dict[str, An
 
     for idx, slide in enumerate(slides, 1):
         elements = slide.get("elements") or []
-        boxed = sum(1 for el in elements if el.get("kind") in ("card", "shape") and not str(el.get("name", "")).startswith("dna_"))
+        boxed = 0
+        viewport = scene.get("viewport") or {}
+        canvas_area = (viewport.get("width") or 1280) * (viewport.get("height") or 720)
         hero_area = 0.0
         for el in elements:
+            bbox = el.get("bbox") or {}
+            w = float(bbox.get("w", el.get("w")) or 0)
+            h = float(bbox.get("h", el.get("h")) or 0)
+            name = str(el.get("name") or el.get("id", "")).split("/")[-1]
+            if el.get("kind") in ("card", "shape") and not name.startswith("dna_"):
+                if (w > 0 and h > 0) or not (bbox or "w" in el or "h" in el):
+                    boxed += 1
             if el.get("kind") == "image":
-                w = float(el.get("w") or 0)
-                h = float(el.get("h") or 0)
-                hero_area = max(hero_area, (w * h) / (1280.0 * 720.0))
+                hero_area = max(hero_area, (w * h) / canvas_area)
         if boxed > int(thresholds.get("boxed_max", 5)):
             warnings.append({"slide": idx, "code": "recipe_boxed_exceeded", "boxed": boxed, "max": thresholds["boxed_max"]})
         min_hero = float(thresholds.get("hero_area_min", 0.0))

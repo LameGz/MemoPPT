@@ -1,5 +1,19 @@
 # Changelog
 
+## 5.0.0
+
+- **可组合多面板块图谱（Composable Multi-Panel Block-Graph，`memoppt.blueprint/2`）**：
+  - 彻底打破固定 4 套宽屏原型的结构天花板，新增统一无原文/无原图块图谱契约 [tools/block_graph.py](tools/block_graph.py)（`memoppt.blueprint/2`），覆盖 7 类正交内容原语（`text` / `stat` / `chart` / `flow` / `table` / `media` 含本体叠标 / `icon`）、`group` 布局组合器（`stack` / `grid` / `split` / `overlay`）、白名单无字 `free_svg`、正交外框（`none` / `hairline` / `tint` / `solid` / `bubble` 四向尾标 / `chevron`）与标题饰件（`text` / `pill` / `tab` / `rule`）、背景底纹（`dot` / `grid` / `circuit`）、合法跨边叠放（`overlay_of` + `straddle`）、有向连接关系（`relations`）以及按参考图学习的 `style` 风格向量。
+  - 新增通用多面板块图谱编译器 [tools/block_compiler.py](tools/block_compiler.py)（`BLOCK_COMPILER_VERSION = "1.0"`）：按每个块的归一化坐标、父子嵌套、跨边叠放与 `z` 层级动态排布，自动守住最小字号与 WCAG `4.5:1` 对比度，所有数字走 `data-fact` 槽位，`native_char_ratio = 1.0`、`rasterized_diagram_chars = 0`，并提供任意图谱通用的 3 组跨主题试填生成器 `synthetic_block_trial_cases`。
+- **可量化拓扑保真门禁（`topology_lint`）与动态风格配方**：
+  - 升级 [tools/html_to_scene.py](tools/html_to_scene.py) 透传 `data-ppt-block-id` / `data-ppt-block-kind` / `data-ppt-block-part` / `data-ppt-relation`（无属性时零影响）；
+  - 新增 [tools/topology_lint.py](tools/topology_lint.py)，对渲染后的 `scene.json` 校验必选块覆盖、类型一致、有向连接、空间顺序与风格向量偏差，输出 `structural_score`；
+  - 修复 [tools/design_recipe.py](tools/design_recipe.py) 中 `recipe_lint()` 的 `bbox.w/h` 读取 bug，新增 `build_recipe_from_block_graph()`，按学到的 `style` 向量动态参数化 `boxed_max` 与防呆规则（不再一刀切抹掉高密信息图特征）。
+- **复杂旧稿 PPTX → `memoppt.blueprint/2` 自动提取与双阶段学习**：
+  - 新增 [tools/pptx_to_block_graph.py](tools/pptx_to_block_graph.py) 及 CLI / Harness 命令 `inspect-blocks` / `learn-blocks`（在 `agent_harness.py` 中注册 `memoppt.blueprint/2` 与两阶段确认 Schema）：可从此前被整页换填拒收的复杂旧稿直接抽取多面板结构（如 `v43` KV Cache 抽 24 块、`v35` HTML Primary 抽 8/13/16 块），经 3 组跨主题试填与 `topology_lint(strict=True)` 后以 `origin="ooxml_measured"` 隔离写入 `image_archetypes`（绝不污染 `personal_layouts`）。
+- **三套异构风格真机 PowerPoint COM 泛化实测**：
+  - 18 块高密信息图《大模型推理 KV Cache》（`SSIM = 0.9348`，652 字全原生可编辑，`topology_score = 1.0`）、稀疏无主图咨询表格复盘页（`SSIM = 0.9608`，351 字，`topology_score = 1.0`）、深色网格技术路线指标板（`SSIM = 0.9589`，263 字，`topology_score = 1.0`），三套均通过桌面 Microsoft PowerPoint COM 实机验收（退出码 `0`、`visual_verified = true`、`native_char_ratio = 1.0`、`rasterized_diagram_chars = 0`）。
+
 ## 4.5.0
 
 - **Editorial 2.0 高质量信息图原型编译器（Workstream A）**：

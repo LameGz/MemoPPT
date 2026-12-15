@@ -44,6 +44,8 @@ ACTIONS = (
     "learn-style",
     "styles",
     "recipe",
+    "inspect-blocks",
+    "learn-blocks",
 )
 _TYPES = {"integer": int, "string": str, "boolean": bool}
 
@@ -72,12 +74,12 @@ def _spec(parser, action):
     if action in ("learn", "feedback", "import-patterns"):
         required.append("confirmed")
         fields["confirmed"] = {"type": "boolean", "const": True}
-    if action in ("patterns", "layout", "refine", "insights", "learn-image", "archetypes", "learn-style", "styles"):
-        flag = "confirmed" if action in ("refine", "learn-image", "learn-style") else ("apply" if action == "insights" else "retire")
+    if action in ("patterns", "layout", "refine", "insights", "learn-image", "archetypes", "learn-style", "styles", "learn-blocks"):
+        flag = "confirmed" if action in ("refine", "learn-image", "learn-style", "learn-blocks") else ("apply" if action == "insights" else "retire")
         schema["if"] = {"required": [flag]}
         if fields[flag]["type"] == "boolean":
             schema["if"]["properties"] = {flag: {"const": True}}
-        if action in ("refine", "learn-image", "learn-style"):
+        if action in ("refine", "learn-image", "learn-style", "learn-blocks"):
             schema["then"] = {"required": ["sha256"]}
         elif action == "insights":
             schema["then"] = {
@@ -151,6 +153,7 @@ def _execute(raw):
                         "memoppt.assets/1",
                         "memoppt.image-observation/1",
                         "memoppt.blueprint/1",
+                        "memoppt.blueprint/2",
                         "memoppt.style-dna/1",
                         "memoppt.design-recipe/1",
                     ],

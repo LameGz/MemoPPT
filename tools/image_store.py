@@ -182,20 +182,36 @@ def save_archetype(
     verification: dict[str, Any],
     source_digest: str,
     compiler_version: str = "1.0",
+    origin: str = "image_host_inferred",
+    geometry_basis: str = "host_estimated",
 ) -> dict[str, Any]:
     if not path:
         raise ValueError("missing_layout_library")
     canon_genre = normalize_genre(genre, strict=True)
-    # Enforce immutable image-inferred provenance (never masquerade as OOXML!)
+    if origin not in ("image_host_inferred", "ooxml_measured"):
+        raise ValueError("invalid_archetype_origin")
+    if geometry_basis not in ("host_estimated", "ooxml_measured"):
+        raise ValueError("invalid_geometry_basis")
+    if origin == "image_host_inferred" and geometry_basis != "host_estimated":
+        raise ValueError("image_origin_cannot_claim_ooxml_geometry")
+
     clean_bp = dict(blueprint)
-    clean_bp["origin"] = "image_host_inferred"
-    clean_bp["geometry_basis"] = "host_estimated"
+    clean_bp["origin"] = origin
+    clean_bp["geometry_basis"] = geometry_basis
     clean_bp["source_content"] = "excluded"
+    schema = str(clean_bp.get("schema") or "memoppt.blueprint/1")
+    if schema == "memoppt.blueprint/2":
+        arch_name = str(clean_bp.get("archetype_hint") or "block_graph")
+    else:
+        arch_name = str(clean_bp["archetype"])
+
     spec_str = _canonical_json(clean_bp)
     bp_sha = sha256(spec_str.encode("utf-8")).hexdigest()
     archetype_id = "arc_" + sha256(f"{canon_genre}:{bp_sha}".encode("utf-8")).hexdigest()[:12]
 
     ver_summary = _normalize_verification_summary(verification, compiler_version=str(compiler_version))
+    if "topology_score" in verification:
+        ver_summary["topology_score"] = verification["topology_score"]
     ver_id = "ver_" + sha256(
         f"{archetype_id}:{bp_sha}:{source_digest}:{_canonical_json(ver_summary)}".encode("utf-8")
     ).hexdigest()[:12]
@@ -224,9 +240,9 @@ def save_archetype(
                 (
                     archetype_id,
                     canon_genre,
-                    clean_bp["archetype"],
-                    "image_host_inferred",
-                    "host_estimated",
+                    arch_name,
+                    origin,
+                    geometry_basis,
                     spec_str,
                     _canonical_json(ver_summary),
                     source_digest,
@@ -254,10 +270,11 @@ def save_archetype(
         "archetype_id": archetype_id,
         "verification_id": ver_id,
         "blueprint_sha256": bp_sha,
+        "schema": schema,
         "genre": canon_genre,
-        "archetype": clean_bp["archetype"],
-        "origin": "image_host_inferred",
-        "geometry_basis": "host_estimated",
+        "archetype": arch_name,
+        "origin": origin,
+        "geometry_basis": geometry_basis,
         "status": status,
         "verification": ver_summary,
     }
@@ -332,22 +349,26 @@ def read_archetypes(
     for aid, g, arch, orig, gbasis, spec_s, ver_s, cver, act in rows:
         adopted, replaced = outcomes.get(aid, (0, 0))
         spec = json.loads(spec_s)
-        items.append(
-            {
-                "archetype_id": aid,
-                "genre": g,
-                "archetype": arch,
-                "origin": orig,
-                "geometry_basis": gbasis,
-                "slots": spec.get("slots", {}),
-                "style": spec.get("style", {}),
-                "verification": _normalize_verification_summary(json.loads(ver_s), compiler_version=cver),
-                "compiler_version": cver,
-                "adopted": adopted,
-                "replaced": replaced,
-                "active": bool(act),
-            }
-        )
+        schema = spec.get("schema", "memoppt.blueprint/1")
+        entry = {
+            "archetype_id": aid,
+            "schema": schema,
+            "genre": g,
+            "archetype": arch,
+            "origin": orig,
+            "geometry_basis": gbasis,
+            "slots": spec.get("slots", {}),
+            "style": spec.get("style", {}),
+            "verification": _normalize_verification_summary(json.loads(ver_s), compiler_version=cver),
+            "compiler_version": cver,
+            "adopted": adopted,
+            "replaced": replaced,
+            "active": bool(act),
+        }
+        if schema == "memoppt.blueprint/2":
+            entry["block_count"] = len(spec.get("blocks", []))
+            entry["relation_count"] = len(spec.get("relations", []))
+        items.append(entry)
     items.sort(
         key=lambda c: (
             -((1 + c["adopted"]) / (2 + c["adopted"] + c["replaced"])),
@@ -379,13 +400,15 @@ def get_archetype(
         raise ValueError("unknown_archetype")
     if not row[8] and not include_inactive:
         raise ValueError("archetype_retired")
+    bp_obj = json.loads(row[5])
     return {
         "archetype_id": row[0],
+        "schema": bp_obj.get("schema", "memoppt.blueprint/1"),
         "genre": row[1],
         "archetype": row[2],
         "origin": row[3],
         "geometry_basis": row[4],
-        "blueprint": json.loads(row[5]),
+        "blueprint": bp_obj,
         "verification": _normalize_verification_summary(json.loads(row[6]), compiler_version=row[7]),
         "compiler_version": row[7],
         "active": bool(row[8]),

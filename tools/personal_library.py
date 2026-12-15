@@ -257,10 +257,10 @@ def register(sub):
     for name in ("status", "inspect", "learn", "layout", "patterns", "import-patterns", "fill",
                  "compose", "feedback", "refine", "preview", "insights",
                  "inspect-image", "learn-image", "archetypes", "apply-archetype",
-                 "learn-style", "styles", "recipe"):
+                 "learn-style", "styles", "recipe", "inspect-blocks", "learn-blocks"):
         cmd = sub.add_parser(name)
         cmd.set_defaults(personal=True)
-        if name not in ("inspect","preview","inspect-image"):
+        if name not in ("inspect", "preview", "inspect-image", "inspect-blocks"):
             cmd.add_argument("--library", help="Private layouts.sqlite (separate from the asset archive)")
         if name in ("learn", "inspect"):
             cmd.add_argument("source")
@@ -326,13 +326,22 @@ def register(sub):
         if name == "learn-image":
             cmd.add_argument("source", help="Reference PNG/JPG/WebP image path")
             cmd.add_argument("--genre", required=True)
-            cmd.add_argument("--blueprint", help="Host-inferred memoppt.blueprint/1 JSON (required for archetype/all)")
+            cmd.add_argument("--blueprint", help="Host-inferred memoppt.blueprint/1 or memoppt.blueprint/2 JSON")
             cmd.add_argument("--scope", choices=("style", "archetype", "all"), default="all")
             cmd.add_argument("--sha256", help="Approved proposal_sha256 from read-only preview")
             cmd.add_argument("--confirmed", action="store_true")
         if name == "archetypes":
             cmd.add_argument("--genre")
-            cmd.add_argument("--archetype", choices=("central_hero_infographic", "split_hero_cards", "kpi_dashboard_grid", "process_comparison"))
+            cmd.add_argument(
+                "--archetype",
+                choices=(
+                    "central_hero_infographic",
+                    "split_hero_cards",
+                    "kpi_dashboard_grid",
+                    "process_comparison",
+                    "block_graph",
+                ),
+            )
             cmd.add_argument("--retire")
             cmd.add_argument("--restore")
             cmd.add_argument("--confirmed", action="store_true")
@@ -365,6 +374,15 @@ def register(sub):
             cmd.add_argument("-o", "--output", help="Optional explicit output path for recipe JSON")
             cmd.add_argument("--with-scaffold", action="store_true", help="Also emit an editorial HTML scaffold")
             cmd.add_argument("--force-overwrite", action="store_true")
+        if name == "inspect-blocks":
+            cmd.add_argument("source", help="Reference PPTX file path")
+            cmd.add_argument("--pages", default="all", help="all or comma-separated 1-based page numbers")
+        if name == "learn-blocks":
+            cmd.add_argument("source", help="Reference PPTX file path")
+            cmd.add_argument("--genre", required=True)
+            cmd.add_argument("--page", type=int, default=1, help="1-based slide page number to extract as blueprint/2")
+            cmd.add_argument("--sha256", help="Approved proposal_sha256 from read-only preview")
+            cmd.add_argument("--confirmed", action="store_true")
 
 
 def dispatch(args):
@@ -374,6 +392,9 @@ def dispatch(args):
     elif args.cmd == "inspect-image":
         from image_learn import inspect_image_cmd
         metrics = inspect_image_cmd(args.source, grid_out=args.grid_out)
+    elif args.cmd == "inspect-blocks":
+        from image_learn import inspect_blocks_cmd
+        metrics = inspect_blocks_cmd(args.source, pages=_pages(args.pages))
     elif args.cmd == "preview":
         from portable_preview import preview
         metrics = preview(args.project,args.facts,args.payload,args.output,args.force_overwrite)
@@ -465,6 +486,12 @@ def dispatch(args):
                 path, archetype_id=args.id, style_id=args.style_id, genre=args.genre,
                 bindings_path=args.bindings, facts_path=args.facts, project=args.project,
                 out_path=args.output, with_scaffold=args.with_scaffold, force_overwrite=args.force_overwrite,
+            )
+        elif args.cmd == "learn-blocks":
+            from image_learn import learn_blocks_cmd
+            metrics = learn_blocks_cmd(
+                path, args.source, args.genre,
+                page=args.page, confirmed=args.confirmed, sha256_digest=args.sha256,
             )
         else:
             from layout_feedback import record_feedback
