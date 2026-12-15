@@ -219,9 +219,24 @@ def cmd_prepare(
     lib_p = personal_library.library_path(library)
     layouts = personal_library.recall(wanted_genre, library)
     patterns = pattern_store.read_patterns(lib_p, wanted_genre)
-    import image_store
+    import image_store, style_dna_store
     image_styles = image_store.read_styles(lib_p, wanted_genre)
-    image_archetypes = image_store.read_archetypes(lib_p, wanted_genre)
+    image_archetypes = [
+        {**a, "recipe_command": f"memoppt recipe --id {a['archetype_id']}"}
+        for a in image_store.read_archetypes(lib_p, wanted_genre)
+    ]
+    pptx_styles = [
+        {
+            "style_id": s["style_id"],
+            "genre": s["genre"],
+            "tone": s["dna"]["tone"],
+            "panel_mode": s["dna"]["panel"]["mode"],
+            "chrome": [c["kind"] for c in s["dna"].get("chrome", [])],
+            "support_pages": s["support_pages"],
+            "recipe_command": f"memoppt recipe --style-id {s['style_id']}",
+        }
+        for s in style_dna_store.read_style_dnas(lib_p, wanted_genre)
+    ]
     existing_prep_path = pdir / "prepare.json"
     delivery_group_id = None
     if existing_prep_path.is_file():
@@ -239,6 +254,7 @@ def cmd_prepare(
         "personal_layouts": layouts,
         "mix_genres": mix_genres,
         "personal_patterns": patterns,
+        "personal_pptx_styles": pptx_styles,
         "personal_image_styles": image_styles,
         "personal_image_archetypes": image_archetypes,
         "genre": canon_genre,

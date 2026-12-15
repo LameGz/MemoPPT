@@ -338,6 +338,67 @@ def _match(shape, root, master=False):
     return None
 
 
+def chrome_candidate(box, style, width, height, factor):
+    """Reduce one visible rule or band to normalized, content-free geometry."""
+    if not box or style.get("geometry") not in ("rect", "roundRect", "line", "straightConnector1"):
+        return None
+    fill, line = style.get("fill") or {}, style.get("line_fill") or {}
+    if fill.get("kind") not in (None, "noFill", "solidFill"):
+        return None
+    paint = fill if fill.get("kind") == "solidFill" else line
+    if paint.get("kind") != "solidFill" or not paint.get("rgb") or paint.get("opacity") not in (None, 1):
+        return None
+    x, y, w, h = (v/d for v, d in zip(box, (width, height)*2))
+    if x < -.001 or y < -.001 or x+w > 1.001 or y+h > 1.001:
+        return None
+    if x <= .085 and w <= .045 and h >= .22:
+        kind = "left_stripe"
+    elif y <= .055 and h <= .14 and w >= .35:
+        kind = "top_band"
+    elif .055 < y <= .32 and h <= .02 and w >= .045:
+        kind = "title_underline"
+    elif y >= .82 and h <= .025 and w >= .18:
+        kind = "footer_rule"
+    else:
+        return None
+    stroke = _num((style.get("line") or {}).get("attrs", {}).get("w")) or 0
+    thickness = (box[2] if kind == "left_stripe" else box[3]) if paint is fill else stroke*factor
+    return dict(kind=kind, box=[round(max(0, min(v, 1)), 6) for v in (x, y, w, h)],
+                color=paint["rgb"], line_px=round(min(128, max(.5, thickness or 1)), 3))
+
+
+def _chrome(doc, theme, factor, height):
+    """Independent of the slide walker, including its IDs, z-order and warnings."""
+    result = []
+
+    def visit(tree, matrix):
+        if tree is None or matrix is None:
+            return
+        for shape in iter_effective_children(tree):
+            tag = _tag(shape)
+            if tag not in ("sp", "cxnSp", "grpSp") or _bool(_attrs(_find(shape, "*/p:cNvPr")).get("hidden")):
+                continue
+            group = tag == "grpSp"
+            props = _find(shape, "p:grpSpPr" if group else "p:spPr")
+            try:
+                geo, child = _geometry(_find(props, "a:xfrm"), matrix, group)
+                if group:
+                    visit(shape, child)
+                    continue
+                if (_find(shape, "*/p:nvPr/p:ph") is not None or _find(shape, ".//a:blip") is not None
+                        or _find(shape, ".//a:fld") is not None or _find(shape, ".//a:t") is not None):
+                    continue
+                item = chrome_candidate(geo["box"], _shape_style(props, theme), 1280, height, factor)
+                if item:
+                    result.append(item)
+            except (ValueError, ArithmeticError):
+                # Malformed optional decoration must not invalidate a slide.
+                continue
+
+    visit(_find(doc, "p:cSld/p:spTree"), (factor, 0, 0, factor, 0, 0))
+    return result
+
+
 class _Deck:
     def __init__(self, z):
         self.zip = z
@@ -500,7 +561,14 @@ class _Deck:
             return children
 
         top = walk(tree, None, (factor, 0, 0, factor, 0, 0))
+        chrome = []
+        if _bool(slide.get("showMasterSp")) is not False:
+            height = _num(_attrs(_find(pres, "p:sldSz")).get("cy")) * factor
+            if _bool(_attrs(layout).get("showMasterSp")) is not False:
+                chrome.extend(_chrome(master, theme, factor, height))
+            chrome.extend(_chrome(layout, theme, factor, height))
         return dict(page=number, part=part, layout=layout_part, master=master_part, theme=theme,
+                    chrome_candidates=chrome,
                     hidden=_bool(slide.get("show")) is False,
                     header_footer={"master": _attrs(_find(master, "p:hf")), "layout": _attrs(_find(layout, "p:hf"))},
                     background=backgrounds[0] if backgrounds else None, background_chain=backgrounds,

@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.5.0
+
+- **Editorial 2.0 高质量信息图原型编译器（Workstream A）**：
+  - 升级 [tools/archetype_compiler.py](tools/archetype_compiler.py) 至 `COMPILER_VERSION = "2.0"`，新增默认 `editorial` 档（保留 `--profile classic` 回退路径）：移除主图硬灰底衬底改用无字 SVG 柔光底座 + 轨道环，真正由 `regions` 坐标动态驱动区域排布（`solve_zones`），基于 `relations` 生成无字 SVG 折线引导线与锚点，支持 `fact_values` 驱动的真实比例条 / 排序刻度，引入 4 级表面语法（T0 无框 / T1 细线 / T2 浅底 / T3 单一焦点丝带）将全页盒子数压至 ≤5，KV Cache 样例经桌面 PowerPoint COM 实机验收退出码 `0`（SSIM `0.9286`、`native_char_ratio = 1.0`、`boxed_count = 4`、`connector_count = 5`）。
+- **旧稿 PPTX 视觉风格 DNA 抽取、隔离存储与无卡片感渲染（Workstream B）**：
+  - 升级 [tools/element_inventory.py](tools/element_inventory.py) 增加独立母版装饰通道 `chrome_candidates`（不改变既有节点与编号）；
+  - 新增 [tools/style_dna.py](tools/style_dna.py) 与 [tools/style_dna_store.py](tools/style_dna_store.py)（`memoppt.style-dna/1` + 隔离表 `pptx_style_dna` / `pptx_style_origins` / `pptx_style_outcomes`）：支持从复杂旧稿页面（包括此前整页换填被拒的页面；30 份外部样稿 454/454 复杂页均可产出至少部分风格证据）提取不含原文原图的配色、字号阶梯、母版装饰与 5 种面板语言，遵循两阶段预览 + `--confirmed --sha256` 入库契约；
+  - 升级 [tools/pattern_render.py](tools/pattern_render.py) 与 [tools/composition.py](tools/composition.py) 支持可选 `style_dna` 透传渲染（含**无卡片 `flat` / 细线 `divider`**、`outlined`、`filled`、`elevated` 及 4 类页眉页脚装饰，`dna_` 命名空间与 `mp_` 反馈对象完全隔离，文字对比度强制 ≥ `4.5:1`）。
+- **统一“设计配方包” `memoppt.design-recipe/1` 与 CLI / Harness 集成（Workstream C）**：
+  - 新增 [tools/design_recipe.py](tools/design_recipe.py) 与只读命令 `memoppt recipe`，可将已确认的发图原型与/或旧稿 Style DNA 编译为不含原文原图的像素空间预算、色板角色、表面语法、无字 SVG 母题、反 AI 卡片禁令与自检阈值（支持 `--with-scaffold` 与 `recipe_lint`）；
+  - 新增 `memoppt learn-style`、`memoppt styles`、`compose --style-id`、`apply-archetype --profile --emit-recipe`，并在 `prepare` 中召回 `personal_pptx_styles` 与 `recipe_command`；保留原有 `learn --scope` 契约完全向后兼容。
+
 ## 4.4.1
 
 - **修复 v4.4.0 图像测量与验证字段两处细节问题**：

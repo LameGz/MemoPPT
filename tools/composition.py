@@ -92,7 +92,25 @@ def _candidates(prep, modules, path):
     return (tuple(o[i] for o, i in zip(options, combo)) for combo in sorted(indices, key=sum)[:64])
 
 
-def compose(project, bindings, path, facts_path=None, force=False):
+def _panel_paint(layout):
+    """Only decorative panels get paint rules. Text and boxes are already sized."""
+    styles = []
+    for n in layout["nodes"]:
+        if not n["name"].startswith("dna_panel_"):
+            continue
+        paint = []
+        if n["border_px"]:
+            paint.append(f'border:{n["border_px"]}px solid {n["border_color"]};')
+        if n["radius_px"]:
+            paint.append(f'border-radius:{n["radius_px"]}px;')
+        if n["shadow"] == "soft":
+            paint.append("box-shadow:0 3px 10px rgba(15,23,42,0.14);")
+        if paint:
+            styles.append(f'[data-ppt-name="{n["name"]}"]' + "{" + "".join(paint) + "}")
+    return "".join(styles)
+
+
+def compose_slide(project, bindings, path, facts_path=None, force=False, style_dna: dict | None = None):
     pdir = Path(project)
     prep, request = _read(pdir / "prepare.json"), _read(bindings)
     check_profile(path, prep.get("personal_profile"))
@@ -112,10 +130,14 @@ def compose(project, bindings, path, facts_path=None, force=False):
         for patterns in options:
             try:
                 layout, fields, parts = assemble(
-                    prep["theme"], prep["safe_area_px"], request, patterns, facts, token
+                    prep["theme"], prep["safe_area_px"], request, patterns, facts, token,
+                    style_dna=style_dna,
                 )
+                paint = _panel_paint(layout) if style_dna is not None else ""
                 rendered = {}
                 doc = fit_contents(page, layout, key, pid, fields, facts, (0, 0), measurements=rendered)
+                if paint:
+                    doc = doc.replace("</style>", paint + "</style>", 1)
             except ValueError as exc:
                 failures.add(str(exc))
                 continue
@@ -155,3 +177,7 @@ def compose(project, bindings, path, facts_path=None, force=False):
             write_json(record, {**receipt, "modules": detailed})
             return {**receipt, "html": str(output), "receipt": str(record)}
     raise ValueError("no_fitting_composition: " + ", ".join(sorted(failures)))
+
+
+# Keep existing CLI and host adapters on exactly the same implementation.
+compose = compose_slide

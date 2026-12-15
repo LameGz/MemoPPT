@@ -256,7 +256,8 @@ def check_fills(project, html_dir, assets, facts_path):
 def register(sub):
     for name in ("status", "inspect", "learn", "layout", "patterns", "import-patterns", "fill",
                  "compose", "feedback", "refine", "preview", "insights",
-                 "inspect-image", "learn-image", "archetypes", "apply-archetype"):
+                 "inspect-image", "learn-image", "archetypes", "apply-archetype",
+                 "learn-style", "styles", "recipe"):
         cmd = sub.add_parser(name)
         cmd.set_defaults(personal=True)
         if name not in ("inspect","preview","inspect-image"):
@@ -293,6 +294,8 @@ def register(sub):
             cmd.add_argument("--bindings", required=True)
             cmd.add_argument("--facts")
             cmd.add_argument("--force-overwrite", action="store_true")
+        if name == "compose":
+            cmd.add_argument("--style-id", help="Optional stored PPTX Style DNA ID (sty_...) to apply")
         if name == "preview":
             cmd.add_argument("--project", required=True)
             cmd.add_argument("--payload")
@@ -338,6 +341,29 @@ def register(sub):
             cmd.add_argument("--id", required=True, help="Stored archetype_id (arc_...)")
             cmd.add_argument("--bindings", required=True, help="New-topic bindings JSON")
             cmd.add_argument("--facts", help="Optional facts.json when bindings reference fact IDs")
+            cmd.add_argument("--profile", choices=("editorial", "classic"), default="editorial")
+            cmd.add_argument("--emit-recipe", action="store_true", help="Also write memoppt.design-recipe/1 JSON")
+            cmd.add_argument("--force-overwrite", action="store_true")
+        if name == "learn-style":
+            cmd.add_argument("source", help="Reference PPTX file path")
+            cmd.add_argument("--genre", default="general")
+            cmd.add_argument("--pages", default="all")
+            cmd.add_argument("--sha256", help="Approved proposal_sha256 from read-only preview")
+            cmd.add_argument("--confirmed", action="store_true")
+        if name == "styles":
+            cmd.add_argument("--genre")
+            cmd.add_argument("--retire", help="Stored PPTX Style DNA ID (sty_...) to retire")
+            cmd.add_argument("--restore", help="Retired PPTX Style DNA ID (sty_...) to restore")
+            cmd.add_argument("--confirmed", action="store_true")
+        if name == "recipe":
+            cmd.add_argument("--id", help="Optional stored image archetype_id (arc_...)")
+            cmd.add_argument("--style-id", help="Optional stored PPTX Style DNA ID (sty_...)")
+            cmd.add_argument("--genre", help="Optional genre fallback when neither --id nor --style-id is given")
+            cmd.add_argument("--bindings", help="Optional bindings JSON when using --with-scaffold")
+            cmd.add_argument("--facts", help="Optional facts.json when using --with-scaffold")
+            cmd.add_argument("--project", help="Optional project directory for writing recipes/")
+            cmd.add_argument("-o", "--output", help="Optional explicit output path for recipe JSON")
+            cmd.add_argument("--with-scaffold", action="store_true", help="Also emit an editorial HTML scaffold")
             cmd.add_argument("--force-overwrite", action="store_true")
 
 
@@ -354,9 +380,10 @@ def dispatch(args):
     else:
         path = library_path(args.library)
         if args.cmd == "status":
-            import image_store
+            import image_store, style_dna_store
             metrics = {"profile": pattern_store.identity(path),
                        "layouts": len(_candidates(path)), "patterns": len(pattern_store.read_patterns(path)),
+                       "pptx_styles": len(style_dna_store.read_style_dnas(path)),
                        "image_styles": len(image_store.read_styles(path)),
                        "image_archetypes": len(image_store.read_archetypes(path)),
                        "chromium": browser_ready(),
@@ -374,7 +401,11 @@ def dispatch(args):
             metrics = fill(args.project, args.bindings, path, args.facts, args.force_overwrite)
         elif args.cmd == "compose":
             from composition import compose
-            metrics = compose(args.project, args.bindings, path, args.facts, args.force_overwrite)
+            style_dna_obj = None
+            if getattr(args, "style_id", None):
+                import style_dna_store
+                style_dna_obj = style_dna_store.get_style_dna(path, args.style_id)["dna"]
+            metrics = compose(args.project, args.bindings, path, args.facts, args.force_overwrite, style_dna=style_dna_obj)
         elif args.cmd == "refine":
             from pattern_refine import refine
             metrics = refine(path,args.delivery,args.page,args.module,args.confirmed,args.sha256)
@@ -405,6 +436,35 @@ def dispatch(args):
             metrics = apply_archetype_cmd(
                 args.project, args.id, args.bindings, path,
                 facts_path=args.facts, force_overwrite=args.force_overwrite,
+                profile=args.profile, emit_recipe=args.emit_recipe,
+            )
+        elif args.cmd == "learn-style":
+            import style_dna_store
+            pages = None if args.pages == "all" else _pages(args.pages)
+            prev = style_dna_store.preview_style_dna(path, args.source, genre=args.genre, pages=pages)
+            if not args.confirmed:
+                metrics = prev
+            else:
+                if not path:
+                    raise ValueError("profile_required")
+                if not args.sha256:
+                    raise ValueError("proposal_sha256_required")
+                metrics = style_dna_store.save_style_dna(
+                    path, prev["dna"], genre=prev["genre"],
+                    source_digest=prev["source_digest"], confirmed=True,
+                    sha256_digest=args.sha256, proposal_sha256=args.sha256,
+                )
+        elif args.cmd == "styles":
+            import style_dna_store
+            metrics = style_dna_store.catalog_style_dnas(
+                path, genre=args.genre, retire=args.retire, restore=args.restore, confirmed=args.confirmed,
+            )
+        elif args.cmd == "recipe":
+            import design_recipe
+            metrics = design_recipe.build_recipe(
+                path, archetype_id=args.id, style_id=args.style_id, genre=args.genre,
+                bindings_path=args.bindings, facts_path=args.facts, project=args.project,
+                out_path=args.output, with_scaffold=args.with_scaffold, force_overwrite=args.force_overwrite,
             )
         else:
             from layout_feedback import record_feedback

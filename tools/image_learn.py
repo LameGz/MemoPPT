@@ -78,12 +78,14 @@ def _verify_blueprint_trials(blueprint: dict[str, Any]) -> dict[str, Any]:
             facts_p = cdir / "facts.json"
             facts_p.write_text(json.dumps(case["facts"], ensure_ascii=False), encoding="utf-8")
 
+            trial_facts = html_fact_inject._normalize_facts(case["facts"])
             compiled = archetype_compiler.compile_archetype_html(
                 blueprint,
                 case["bindings"],
                 page_id="p01",
                 archetype_id="arc_trial",
                 trial_mode=True,
+                fact_values=trial_facts,
             )
             (hdir / "01_trial.html").write_text(compiled["html"], encoding="utf-8")
 
@@ -297,6 +299,8 @@ def apply_archetype_cmd(
     *,
     facts_path: str | Path | None = None,
     force_overwrite: bool = False,
+    profile: str = "editorial",
+    emit_recipe: bool = False,
 ) -> dict[str, Any]:
     rec = image_store.get_archetype(library, archetype_id)
     bp = rec["blueprint"]
@@ -312,21 +316,26 @@ def apply_archetype_cmd(
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", page_id):
         raise ValueError("invalid_page_id")
 
+    facts_sha = None
+    facts_map: dict[str, Any] | None = None
+    if facts_path and Path(facts_path).is_file():
+        f_bytes = Path(facts_path).read_bytes()
+        facts_sha = _sha256_bytes(f_bytes)
+        facts_map = html_fact_inject._normalize_facts(json.loads(f_bytes.decode("utf-8")))
+
     compiled = archetype_compiler.compile_archetype_html(
         bp,
         bindings,
         page_id=page_id,
         archetype_id=archetype_id,
         trial_mode=False,
+        profile=profile,
+        fact_values=facts_map,
     )
 
-    facts_sha = None
     if compiled["fact_ids"]:
-        if not facts_path or not Path(facts_path).is_file():
+        if facts_map is None:
             raise ValueError("facts_required_for_archetype_bindings")
-        f_bytes = Path(facts_path).read_bytes()
-        facts_sha = _sha256_bytes(f_bytes)
-        facts_map = html_fact_inject._normalize_facts(json.loads(f_bytes.decode("utf-8")))
         missing = [fid for fid in compiled["fact_ids"] if fid not in facts_map]
         if missing:
             raise ValueError("unknown_facts: " + ",".join(missing))
@@ -341,9 +350,11 @@ def apply_archetype_cmd(
     out_html.write_bytes(html_bytes)
 
     hero_slot = bp.get("slots", {}).get("hero_visual_slot")
+    comp_req = compiled.get("image_request") if isinstance(compiled.get("image_request"), dict) else {}
     image_request = None
     if compiled["needs_image"] and isinstance(hero_slot, dict):
         image_request = {
+            **comp_req,
             "page_id": page_id,
             "archetype_id": archetype_id,
             "asset_policy": hero_slot.get("asset_policy", "new_text_free_asset"),
@@ -354,6 +365,21 @@ def apply_archetype_cmd(
             "subject": bindings.get("hero_subject") or bindings.get("title"),
         }
 
+    recipe_file = None
+    if emit_recipe:
+        if __package__:
+            from . import design_recipe
+        else:
+            import design_recipe
+        rec_out = design_recipe.build_recipe(
+            library,
+            archetype_id=archetype_id,
+            project=pdir,
+            out_path=pdir / "recipes" / f"{page_id}.recipe.json",
+            force_overwrite=force_overwrite,
+        )
+        recipe_file = rec_out["recipe_file"]
+
     receipt = {
         "page_id": page_id,
         "archetype_id": archetype_id,
@@ -361,23 +387,36 @@ def apply_archetype_cmd(
         "origin": rec["origin"],
         "geometry_basis": rec["geometry_basis"],
         "intent": compiled["intent"],
+        "profile": compiled.get("profile", profile),
+        "compiler_version": compiled.get("compiler_version", archetype_compiler.COMPILER_VERSION),
         "html_file": out_html.name,
         "html_sha256": _sha256_bytes(html_bytes),
         "facts_sha256": facts_sha,
         "needs_image": compiled["needs_image"],
         "image_request": image_request,
         "slot_summary": compiled["slot_summary"],
+        "quality_metrics": compiled.get("quality_metrics"),
+        "recipe_file": recipe_file,
     }
     receipt_path = write_json(pdir / "archetypes" / f"{page_id}.json", receipt)
-    return {
+    out = {
         "page_id": page_id,
         "archetype_id": archetype_id,
         "archetype": rec["archetype"],
         "origin": rec["origin"],
+        "profile": compiled.get("profile", profile),
+        "compiler_version": compiled.get("compiler_version", archetype_compiler.COMPILER_VERSION),
         "html": str(out_html.resolve()),
         "receipt": str(receipt_path.resolve()),
         "needs_image": compiled["needs_image"],
         "image_request": image_request,
         "slot_summary": compiled["slot_summary"],
         "fact_ids": compiled["fact_ids"],
+        "quality_metrics": compiled.get("quality_metrics"),
+        "fit_warnings": compiled.get("fit_warnings", []),
     }
+    if recipe_file:
+        out["recipe_file"] = recipe_file
+    if rec.get("compiler_version") and str(rec["compiler_version"]) != str(archetype_compiler.COMPILER_VERSION):
+        out["warnings"] = ["verified_with_older_compiler"]
+    return out
