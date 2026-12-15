@@ -4,10 +4,10 @@ description: 收到用户发来的 PPT 或 PPTX、制作新幻灯片、学习好
 license: MIT
 compatibility: Python 3.10+. Trial fills require Playwright Chromium. Native visual verification uses Windows PowerPoint.
 metadata:
-  version: "4.3.1"
+  version: "4.4.0"
 ---
 
-# MemoPPT 4.3
+# MemoPPT 4.4
 
 Hermes 或其他 Coding Agent 负责和用户商量学习范围、选择设计与核对材料。MemoPPT 在本机测量、保存、试填和编译。无需连接模型供应商或新建知识库。
 
@@ -27,6 +27,7 @@ Hermes 或其他 Coding Agent 负责和用户商量学习范围、选择设计�
 2. 用户要求分析或准备学习时，用 `inspect <文件> --pages 2,4 --designs` 读取指定页。讲清哪种关系值得留、适合什么材料、哪些不能确认。默认不写审阅文件。`-o` 的完整清单含原文，只按需留在私有项目中。
 3. 将本轮确认与本次文件摘要、页码、模块一一对应。明确同意后才对 `learn` 使用 `--confirmed`。整页用 `--scope layouts`，局部用 `--scope modules`，两者都要才用 `--scope both`。只选一个模块时传 `--patterns` 限制范围。各页选择不同要分别调用。不要扩大范围。按页报告新增、重复、跳过和原因。
 4. 仅学版式时，不运行素材扫描、整稿归档、`mark-final` 或 `--save-templates`。用户授权的原有图库和知识库都可选。没有知识库就用本次材料，缺少证据就列清单。查图、收图和长期记忆需分别取得同意。
+5. **收到参考截图/信息图（PNG/JPG）时**：先用 `inspect-image <图片> --grid-out grid.png` 在本地只读测量色板、画幅与留白；具备多模态视觉的宿主结合网格图生成不含原文和原图的 `memoppt.blueprint/1` 蓝图，先运行不带 `--confirmed` 的 `learn-image` 走完 3 组跨主题试填并展示预览摘要，经用户明确同意后再带 `--confirmed --sha256` 存入隔离的 `image_archetypes` / `image_styles` 表（绝不混入 OOXML `personal_layouts`）。竖版长图仅允许 `--scope style`。新稿召回后用 `apply-archetype` 填新事实并配新无字主视觉，严禁复用原图像素。
 
 ## 制作新稿
 

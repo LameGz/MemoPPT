@@ -255,10 +255,11 @@ def check_fills(project, html_dir, assets, facts_path):
 
 def register(sub):
     for name in ("status", "inspect", "learn", "layout", "patterns", "import-patterns", "fill",
-                 "compose", "feedback", "refine", "preview", "insights"):
+                 "compose", "feedback", "refine", "preview", "insights",
+                 "inspect-image", "learn-image", "archetypes", "apply-archetype"):
         cmd = sub.add_parser(name)
         cmd.set_defaults(personal=True)
-        if name not in ("inspect","preview"):
+        if name not in ("inspect","preview","inspect-image"):
             cmd.add_argument("--library", help="Private layouts.sqlite (separate from the asset archive)")
         if name in ("learn", "inspect"):
             cmd.add_argument("source")
@@ -316,20 +317,48 @@ def register(sub):
             cmd.add_argument("--apply", help="Proposal ID to apply after reviewing read-only insights")
             cmd.add_argument("--sha256", help="Approved proposal_sha256 when using --apply")
             cmd.add_argument("--confirmed", action="store_true")
+        if name == "inspect-image":
+            cmd.add_argument("source", help="Reference PNG/JPG/WebP image path")
+            cmd.add_argument("--grid-out", help="Optional PNG path for normalized 0..1 coordinate grid overlay")
+        if name == "learn-image":
+            cmd.add_argument("source", help="Reference PNG/JPG/WebP image path")
+            cmd.add_argument("--genre", required=True)
+            cmd.add_argument("--blueprint", help="Host-inferred memoppt.blueprint/1 JSON (required for archetype/all)")
+            cmd.add_argument("--scope", choices=("style", "archetype", "all"), default="all")
+            cmd.add_argument("--sha256", help="Approved proposal_sha256 from read-only preview")
+            cmd.add_argument("--confirmed", action="store_true")
+        if name == "archetypes":
+            cmd.add_argument("--genre")
+            cmd.add_argument("--archetype", choices=("central_hero_infographic", "split_hero_cards", "kpi_dashboard_grid", "process_comparison"))
+            cmd.add_argument("--retire")
+            cmd.add_argument("--restore")
+            cmd.add_argument("--confirmed", action="store_true")
+        if name == "apply-archetype":
+            cmd.add_argument("--project", required=True)
+            cmd.add_argument("--id", required=True, help="Stored archetype_id (arc_...)")
+            cmd.add_argument("--bindings", required=True, help="New-topic bindings JSON")
+            cmd.add_argument("--facts", help="Optional facts.json when bindings reference fact IDs")
+            cmd.add_argument("--force-overwrite", action="store_true")
 
 
 def dispatch(args):
     if args.cmd == "inspect":
         from inspect_source import inspect_source
         metrics = inspect_source(args.source, _pages(args.pages), args.output, designs=args.designs)
+    elif args.cmd == "inspect-image":
+        from image_learn import inspect_image_cmd
+        metrics = inspect_image_cmd(args.source, grid_out=args.grid_out)
     elif args.cmd == "preview":
         from portable_preview import preview
         metrics = preview(args.project,args.facts,args.payload,args.output,args.force_overwrite)
     else:
         path = library_path(args.library)
         if args.cmd == "status":
+            import image_store
             metrics = {"profile": pattern_store.identity(path),
                        "layouts": len(_candidates(path)), "patterns": len(pattern_store.read_patterns(path)),
+                       "image_styles": len(image_store.read_styles(path)),
+                       "image_archetypes": len(image_store.read_archetypes(path)),
                        "chromium": browser_ready(),
                        "photos": "opt_in", "knowledge": "opt_in", "learning": "confirm_each"}
         elif args.cmd == "layout":
@@ -358,6 +387,25 @@ def dispatch(args):
                 )
             else:
                 metrics = preference_insights.analyze(path, genre=args.genre, kind=args.kind, archive_db=args.db)
+        elif args.cmd == "learn-image":
+            from image_learn import learn_image_cmd
+            metrics = learn_image_cmd(
+                path, args.source, args.genre,
+                blueprint_path=args.blueprint, scope=args.scope,
+                confirmed=args.confirmed, sha256_digest=args.sha256,
+            )
+        elif args.cmd == "archetypes":
+            import image_store
+            metrics = image_store.catalog_archetypes(
+                path, genre=args.genre, archetype=args.archetype,
+                retire=args.retire, restore=args.restore, confirmed=args.confirmed,
+            )
+        elif args.cmd == "apply-archetype":
+            from image_learn import apply_archetype_cmd
+            metrics = apply_archetype_cmd(
+                args.project, args.id, args.bindings, path,
+                facts_path=args.facts, force_overwrite=args.force_overwrite,
+            )
         else:
             from layout_feedback import record_feedback
             if not path or not path.is_file():

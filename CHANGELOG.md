@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.4.0
+
+- **发图学版式（Image-to-Layout Learning）正式闭环（宿主识图 + 本地确定性测量/编译/试填，零内置 VLM API）**：
+  - 新增 [tools/image_inspect.py](tools/image_inspect.py) 与 `memoppt inspect-image`：基于 Pillow + NumPy 本地只读测量 PNG/JPG/WebP 的画幅分类（自动拒绝竖版长海报进入整页原型，仅放行 `--scope style`）、主辅色与 4 阶色带、明暗色调、留白密度与候选区域，并可输出带 `0.0..1.0` 归一化坐标网格的参考辅助图。
+  - 新增 [tools/archetype_compiler.py](tools/archetype_compiler.py)：定义受限结构化蓝图 `memoppt.blueprint/1`（严格白名单、禁原文/图片/脚本/URL 泄露、WCAG 4.5:1 对比度校验、强制 `hero_visual_slot.asset_policy == "new_text_free_asset"`），内置 4 种高频原型编译器（`central_hero_infographic` / `split_hero_cards` / `kpi_dashboard_grid` / `process_comparison`）与超容量拦截（如 7 项指标填 3 指标原型直接拒绝），4 类 × 3 场景共 12 页经桌面版 PowerPoint COM 真机实测平均 SSIM **`0.9744`**。
+  - 新增 [tools/image_store.py](tools/image_store.py) 与 [tools/image_learn.py](tools/image_learn.py)：在个人库中新建隔离表 `image_styles` / `image_archetypes` / `image_verifications` / `image_outcomes`（绝不污染 OOXML 实测的 `personal_layouts`，永久保留 `origin="image_host_inferred"`）；新增两阶段 `memoppt learn-image`（不带 `--confirmed` 跑短文案 / 长压测 / 跨领域热管理 3 组 Chromium 真试填并输出 `proposal_sha256`，带 `--confirmed --sha256` 才入库）、`memoppt archetypes`（查询/停用/对称恢复）与 `memoppt apply-archetype`（换新主题与 `facts.json` 一键生成原生可编辑页面，接入 `prepare` 自动召回与 `memoppt.agent/1` 协议）。
+
 ## 4.3.1
 
 - **修复区间数字与带单位数字的 `fact_lock` 白名单误报（`0.4-2um` / `0.4-2μm` / `10%-20%`）**：

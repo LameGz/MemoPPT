@@ -216,8 +216,12 @@ def cmd_prepare(
     exemplar_htmls = _select_exemplar_htmls(canon_genre)
 
     wanted_genre = None if mix_genres else canon_genre
+    lib_p = personal_library.library_path(library)
     layouts = personal_library.recall(wanted_genre, library)
-    patterns = pattern_store.read_patterns(personal_library.library_path(library), wanted_genre)
+    patterns = pattern_store.read_patterns(lib_p, wanted_genre)
+    import image_store
+    image_styles = image_store.read_styles(lib_p, wanted_genre)
+    image_archetypes = image_store.read_archetypes(lib_p, wanted_genre)
     existing_prep_path = pdir / "prepare.json"
     delivery_group_id = None
     if existing_prep_path.is_file():
@@ -231,10 +235,12 @@ def cmd_prepare(
         delivery_group_id = secrets.token_hex(8)
     prep = {
         "delivery_group_id": delivery_group_id,
-        "personal_profile": pattern_store.identity(personal_library.library_path(library)),
+        "personal_profile": pattern_store.identity(lib_p),
         "personal_layouts": layouts,
         "mix_genres": mix_genres,
         "personal_patterns": patterns,
+        "personal_image_styles": image_styles,
+        "personal_image_archetypes": image_archetypes,
         "genre": canon_genre,
         "style_profile": {k: style_doc[k] for k in ("id", "name", "version")} if style_doc else None,
         "rhythm_rule": style_doc["rhythm"]["value"] if style_doc else None,

@@ -4,9 +4,9 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0F766E?style=flat-square" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/version-4.3.1-0F172A?style=flat-square" alt="Version 4.3.1">
+  <img src="https://img.shields.io/badge/version-4.4.0-0F172A?style=flat-square" alt="Version 4.4.0">
   <img src="https://img.shields.io/badge/Python-3.10%2B-2563EB?style=flat-square" alt="Python 3.10+">
-  <a href="tests"><img src="https://img.shields.io/badge/tests-278%2B%20pytest-0F766E?style=flat-square" alt="pytest"></a>
+  <a href="tests"><img src="https://img.shields.io/badge/tests-377%2B%20pytest-0F766E?style=flat-square" alt="pytest"></a>
 </p>
 
 <p align="center">
@@ -81,7 +81,8 @@
 ### 先把边界说清楚
 
 - **它不取代专业设计师。** 它解决的是日常汇报、商业计划书、技术科普与复盘从零到“逻辑扎实、风格一致、能直接交稿、打开就能改”的问题。
-- **纯截图不能直接一键入库。** `memoppt inspect / learn` 只测量真实 `.pptx` 的原生对象树，宁可拒收也不拿 VLM 猜坐标造假；像图 1 这种静态 PNG 需先经 Agent 重构为原生 PPTX/HTML，再沉淀为模板与规则。
+- **发图学版式正式闭环（v4.4）**：现在直接发送参考 PNG/JPG 截图即可走 `memoppt inspect-image`（本地像素测色 + `0..1` 坐标网格）→ 宿主识图填受限蓝图 `memoppt.blueprint/1` → `memoppt learn-image`（自动跑短文案/长压测/跨领域 3 组 Chromium 试填并生成确认摘要，两阶段 `--confirmed --sha256` 写入隔离的 `image_archetypes`/`image_styles` 表，竖版长图仅允许学配色）→ `memoppt apply-archetype` 换新主题与无字主视觉一键编译原生 PPTX（4 种原型 × 3 场景共 12 页 PowerPoint COM 真机平均 SSIM **`0.9744`**）。
+- **纯截图依然不搞黑盒猜坐标。** `inspect-image` / `learn-image` 只收受限结构化蓝图与本地像素实测色板，永远不存原图/原文，也不污染 OOXML 实测的 `personal_layouts`。
 - **它吃模型。** 主路径让模型直接写高密度 HTML+SVG 页面，指令遵循差的模型容易跑偏；模型较弱或只要快速草稿时，可切换自带保底模式（`--engine adaptive`）。
 - **不内置重型知识库。** 业务文档和研报继续留在你现有的知识库（例如 **WeKnora** 或 Hermes 自己的文档库）。缺论据时返回退出码 `6` 并输出逐页检索清单，补齐后落成 `facts.json` 传进来即可。
 - **验收结果区分环境。** 正式验收需要 Windows 桌面版 PowerPoint + `pywin32`（退出码 `0`）；仅使用 LibreOffice 时退出码为 `3`；显式跳过渲染且无渲染器时退出码为 `4`（表示未经真机视觉验证）。
