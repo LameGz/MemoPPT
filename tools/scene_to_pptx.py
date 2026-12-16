@@ -41,6 +41,7 @@ from pptx.util import Emu, Pt
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _ooxml import (  # noqa: E402
     A,
+    C,
     EXIT_ERROR,
     EXIT_FAILED,
     EXIT_PASSED,
@@ -920,6 +921,28 @@ def _chart_text_rgb(slide: Any, el: dict[str, Any]) -> RGBColor:
     return _hex_to_rgb("#1E293B" if not bg or _is_light(_hex_to_rgb(bg)) else "#E8EEF5")
 
 
+def _sanitize_chart_axis_ids(chart_space: Any) -> None:
+    """Keep axis declarations, plot references and cross-links in the same ID space."""
+    entries = []
+    for node in chart_space.iter(f"{{{C}}}axId", f"{{{C}}}crossAx"):
+        try:
+            entries.append((node, int(node.get("val", ""))))
+        except ValueError:
+            continue
+    reserved = {value for _, value in entries if 0 < value < 2**31}
+    replacements = {}
+    candidate = 100000001
+    for node, value in entries:
+        if value in reserved:
+            continue
+        if value not in replacements:
+            while candidate in reserved:
+                candidate += 1
+            replacements[value] = str(candidate)
+            candidate += 1
+        node.set("val", replacements[value])
+
+
 def _emit_chart(
     slide: Any,
     el: dict[str, Any],
@@ -983,7 +1006,6 @@ def _emit_chart(
     chart = gf.chart
     text_rgb = _chart_text_rgb(slide, el)
     is_light_slide = not _is_light(text_rgb)
-    gridline_hex = el.get("gridline_color") or ("#DCE3EC" if is_light_slide else "#2B3D57")
     axis_hex = el.get("axis_color") or ("#94A3B8" if is_light_slide else "#475569")
     font_name = (fonts_cfg.get("minor") or {}).get("ea", "Microsoft YaHei")
     # Override python-pptx's 18pt chartSpace default so labels/axes never inherit oversized 18pt text
@@ -1004,7 +1026,10 @@ def _emit_chart(
         chart.has_title = False
 
     legend = el.get("legend") or ("bottom" if len(series) > 1 else "none")
-    chart.has_legend = legend != "none"
+    if len(series) == 1:
+        chart.has_legend = raw_type in ("pie", "doughnut") and legend in ("bottom", "right")
+    else:
+        chart.has_legend = legend != "none"
     if chart.has_legend:
         chart.legend.position = XL_LEGEND_POSITION.RIGHT if legend == "right" else XL_LEGEND_POSITION.BOTTOM
         if legend == "right":
@@ -1052,8 +1077,17 @@ def _emit_chart(
             continue
         ser_obj = chart.series[s_idx]
         if ser_spec.get("color"):
-            ser_obj.format.fill.solid()
-            ser_obj.format.fill.fore_color.rgb = _hex_to_rgb(ser_spec["color"])
+            ser_rgb = _hex_to_rgb(ser_spec["color"])
+            if raw_type == "line":
+                ser_obj.format.line.color.rgb = ser_rgb
+                ser_obj.format.line.width = Pt(2.25)
+                marker = ser_obj.marker.format
+                marker.fill.solid()
+                marker.fill.fore_color.rgb = ser_rgb
+                marker.line.color.rgb = ser_rgb
+            else:
+                ser_obj.format.fill.solid()
+                ser_obj.format.fill.fore_color.rgb = ser_rgb
         pt_colors = ser_spec.get("point_colors") if isinstance(ser_spec.get("point_colors"), list) else (top_point_colors if s_idx == 0 else None)
         if pt_colors:
             if plot is not None:
@@ -1082,7 +1116,16 @@ def _emit_chart(
         ax = chart.value_axis
         ax.has_major_gridlines = bool(show_gridlines)
         if show_gridlines:
-            ax.major_gridlines.format.line.color.rgb = _hex_to_rgb(gridline_hex)
+            from block_graph import _luminance
+
+            grid_rgb = _hex_to_rgb(el.get("gridline_color") or "#DCE3EC")
+            # The legacy gray is conspicuous even slightly below the luminance cutoff.
+            dim = not is_light_slide and (str(grid_rgb) == "595B5B" or _luminance(f"#{grid_rgb}") > .12)
+            ax.major_gridlines.format.line.color.rgb = _hex_to_rgb("#334155") if dim else grid_rgb
+            if dim:
+                color = ax._element.find("c:majorGridlines/c:spPr/a:ln/a:solidFill/a:srgbClr",
+                                         {"c": C, "a": A})
+                etree.SubElement(color, f"{{{A}}}alpha", val="35000")
         ax.visible = bool(show_value_axis)
         if not show_value_axis:
             ax.tick_label_position = XL_TICK_LABEL_POSITION.NONE
@@ -1095,6 +1138,7 @@ def _emit_chart(
         if rpr_el.find(f"{{{A}}}ea") is None:
             ea_el = etree.Element(f"{{{A}}}ea", typeface=font_name)
             rpr_el.insert(rpr_insert_index(rpr_el, f"{{{A}}}ea"), ea_el)
+    _sanitize_chart_axis_ids(chart._chartSpace)
 
 
 def build_pptx(

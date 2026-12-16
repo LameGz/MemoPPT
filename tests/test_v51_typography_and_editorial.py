@@ -443,7 +443,7 @@ def test_consulting_chart_payload_defaults(opt_in):
 def test_chart_payload_explicit_props_and_legacy_defaults():
     g, binds = _chart()
     p = _payload(_compile(g, binds, FACTS)["html"])
-    assert p["gridlines"] is True and p["value_axis"] is True and p["gap_width"] == 120  # v5.1 defaults kept
+    assert p["gridlines"] is False and p["value_axis"] is False and p["gap_width"] == 65  # automatic consulting defaults
     assert p["number_format"] == '0"%"' and p["legend"] == "right" and p["overlap"] == -12
     g, binds = _chart(chart_style="consulting", data_labels=False, legend="bottom", number_format="0.0",
                       gap_width=80, overlap=0, data_label_size_pt=10, data_label_bold=True)
@@ -451,14 +451,14 @@ def test_chart_payload_explicit_props_and_legacy_defaults():
     assert p["data_labels"] is False and p["value_axis"] is True and p["gridlines"] is True
     assert (p["legend"], p["number_format"], p["gap_width"], p["overlap"]) == ("bottom", "0.0", 80, 0)
     assert p["data_label_size_pt"] == 10 and p["data_label_bold"] is True
-    # Mixed units: no percent format is invented; narrow single-series charts put the legend at the bottom.
+    # Mixed units: no percent format is invented; single-series bar/column charts suppress redundant legend.
     mixed = {**FACTS, "F1": {"value": 62, "unit": "ms"}}
     g, binds = _chart()
     assert "number_format" not in _payload(_compile(g, binds, mixed)["html"])
     g["blocks"][1]["box"] = px(48, 160, 500, 440)
     binds["ch"]["series"] = binds["ch"]["series"][:1]
     p = _payload(_compile(g, binds, FACTS)["html"])
-    assert p["legend"] == "bottom" and p["overlap"] == 0
+    assert p["legend"] == "none" and p["overlap"] == 0
 
 
 # ---------------------------------------------------------------------------

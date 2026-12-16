@@ -91,6 +91,57 @@ def _validate_source_ref(raw: Any) -> dict[str, Any]:
     return out
 
 
+SLOT_KEYS = ("solver", "align_group", "sparse_ok", "type", "grid", "budget", "source", "override")
+_SOLVER_RE = re.compile(r"^[a-z_]{1,32}/\d{1,3}$")
+
+
+def _check_slot_value(val: Any, depth: int = 0) -> Any:
+    """Typed slot payloads: numbers, booleans, short tags and nested lists/dicts of them (never prose)."""
+    if depth > 5:
+        raise ValueError("invalid_block_slots")
+    if val is None or isinstance(val, bool):
+        return val
+    if isinstance(val, (int, float)):
+        if not math.isfinite(val) or abs(val) > 100000:
+            raise ValueError("invalid_block_slots")
+        return val
+    if isinstance(val, str):
+        if not _TAG_RE.fullmatch(val) or ".." in val:
+            raise ValueError("invalid_block_slots")
+        return val
+    if isinstance(val, list):
+        if len(val) > 64:
+            raise ValueError("invalid_block_slots")
+        return [_check_slot_value(v, depth + 1) for v in val]
+    if isinstance(val, dict):
+        if len(val) > 64 or any(not isinstance(k, str) or not _TAG_RE.fullmatch(k) for k in val):
+            raise ValueError("invalid_block_slots")
+        return {k: _check_slot_value(v, depth + 1) for k, v in val.items()}
+    raise ValueError("invalid_block_slots")
+
+
+def _validate_slots(raw: Any) -> dict[str, Any]:
+    """``{}`` (legacy) or a structured ``slot_solver`` contract; unknown legacy keys pass through unchanged."""
+    if not isinstance(raw, dict):
+        raise ValueError("invalid_block_slots")
+    out = dict(raw)
+    if "solver" in raw and (not isinstance(raw["solver"], str) or not _SOLVER_RE.fullmatch(raw["solver"])):
+        raise ValueError("invalid_block_slots")
+    if raw.get("align_group") is not None and (
+            not isinstance(raw["align_group"], str) or not _ID_RE.fullmatch(raw["align_group"])):
+        raise ValueError("invalid_block_slots")
+    if "sparse_ok" in raw and type(raw["sparse_ok"]) is not bool:
+        raise ValueError("invalid_block_slots")
+    if "source" in raw and (not isinstance(raw["source"], str) or not _TAG_RE.fullmatch(raw["source"])):
+        raise ValueError("invalid_block_slots")
+    for key in ("type", "grid", "budget", "override"):
+        if key in raw:
+            if not isinstance(raw[key], dict):
+                raise ValueError("invalid_block_slots")
+            out[key] = _check_slot_value(raw[key])
+    return out
+
+
 def _check_color(val: Any) -> str:
     if not isinstance(val, str) or not _HEX_RE.fullmatch(val):
         raise ValueError("invalid_block_graph_color")
@@ -270,9 +321,7 @@ def _validate_block(raw: Any) -> dict[str, Any]:
             raise ValueError("media_requires_new_text_free_asset")
         props = {**props, "asset_policy": "new_text_free_asset"}
 
-    slots = raw.get("slots") or {}
-    if not isinstance(slots, dict):
-        raise ValueError("invalid_block_slots")
+    slots = _validate_slots(raw.get("slots") or {})
     evidence = raw.get("evidence") or {"basis": "host_inferred", "confidence": 0.8}
     if not isinstance(evidence, dict):
         raise ValueError("invalid_block_evidence")

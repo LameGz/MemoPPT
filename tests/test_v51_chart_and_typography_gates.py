@@ -146,7 +146,7 @@ def test_dark_background_without_text_style(tmp_path):
     chart = slide.shapes[-1].chart
     assert not chart.has_legend
     assert str(chart.font.color.rgb) == "E8EEF5"
-    assert str(chart.value_axis.major_gridlines.format.line.color.rgb) == "2B3D57"
+    assert str(chart.value_axis.major_gridlines.format.line.color.rgb) == "334155"
     assert str(chart.category_axis.format.line.color.rgb) == "475569"
     assert chart.plots[0].data_labels.font.size == Pt(9.5)
 

@@ -510,7 +510,7 @@ def test_native_chart_payload_and_fact_bindings():
     assert [s["name"] for s in payload["series"]] == CAP_SERIES
     assert [s["color"] for s in payload["series"]] == CAP_STYLE["ladder"]
     assert all(isinstance(v, dict) and set(v) == {"fact"} for s in payload["series"] for v in s["values"])
-    assert payload["data_labels"] is True and payload["gridlines"] is True and payload["gap_width"] == 120
+    assert payload["data_labels"] is True and payload["gridlines"] is False and payload["gap_width"] == 65
     assert set(out["fact_ids"]) == set(CAP_FACTS)
     assert out["native_charts"] == [{"block_id": "chart", "type": "column", "categories": 9, "series": 3}]
     assert not re.search(r'data-ppt-block-id="chart"[^>]*data-ppt="diagram"|<svg[^>]*data-ppt-block-id="chart"', html)

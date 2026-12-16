@@ -6,6 +6,7 @@ from collections import defaultdict
 from itertools import combinations
 from math import gcd, hypot
 import re
+from statistics import median
 
 if __package__:
     from . import block_graph, element_inventory, layout_relations, style_dna
@@ -316,6 +317,62 @@ def _style(dna, blocks, nodes):
                 dark_fill_ratio=min(.8, dark))
 
 
+def _font_sizes(nodes):
+    return [run["pt"] * 4 / 3 for node in nodes for run in node.get("runs", [])
+            if run.get("pt") and run["text"].strip()]
+
+
+def _table_slots(table, canvas):
+    rows, widths = table["rows"], table["columns_emu"]
+    header = int(len(rows) >= 2)
+    body = rows[header:]
+    grid = dict(header_rows=header, body_rows=len(body), cols=len(widths),
+                row_fill="stretch", valign="middle")
+    if widths and all(widths):
+        total = sum(widths)
+        grid["col_ratios"] = [width / total for width in widths]
+    typography = {"lhr": 1.35}
+    for group, height_key, font_key in ((rows[:header], "header_h_px", "header_px"),
+                                        (body, "row_h_px", "cell_px")):
+        heights = [row["height_emu"] for row in group if row["height_emu"]]
+        if heights:
+            grid[height_key] = round(median(heights) * 720 / canvas["height_emu"], 2)
+        sizes = _font_sizes(cell for row in group for cell in row["cells"])
+        if sizes:
+            typography[font_key] = round(median(sizes))
+    cols = []
+    for index in range(len(widths)):
+        lengths = [len(row["cells"][index].get("text", "").strip())
+                   for row in body if index < len(row["cells"])] or [0]
+        cols.append({"chars": [min(lengths), round(median(lengths)), max(lengths)]})
+    return dict(source="ooxml_measured", grid=grid, type=typography, budget={"cols": cols})
+
+
+def _text_slots(block, texts):
+    sizes = _font_sizes(texts)
+    typography = {}
+    if sizes:
+        dominant = max(sizes)
+        smaller = [size for size in sizes if size < dominant]
+        if block["kind"] == "stat":
+            typography["num_px"] = round(dominant)
+            if smaller:
+                typography["label_px"] = round(median(smaller))
+        elif smaller or block["props"].get("variant") == "title":
+            typography["heading_px"] = round(dominant)
+            if smaller:
+                typography["body_px"] = round(median(smaller))
+        else:
+            typography["body_px"] = round(dominant)
+    # Explicit paragraph and soft breaks survive inventory. Automatic wraps do not.
+    lines = [line for n in texts for line in n["text"].split("\n")]
+    target = sum(len(line.strip()) for line in lines)
+    # One sample per block: allow 20% copy variation around the observed length.
+    budget = dict(chars=[round(.8 * target), target, round(1.2 * target)],
+                  lines=[max(1, len(lines) - 1), len(lines)])
+    return dict(source="ooxml_measured", type=typography, budget=budget)
+
+
 def _extract(slide, canvas, dna):
     items, arrows, nodes = _clusters(slide, canvas)
     _compact(items)
@@ -330,6 +387,13 @@ def _extract(slide, canvas, dna):
         block["evidence"] = {"basis": "ooxml_measured"}
         if block["kind"] == "chart":
             block["editable"] = "native_chart"
+        elif block["kind"] in ("table", "text", "stat"):
+            members = [n for key, n in nodes.items() if key in item["members"]]
+            if block["kind"] == "table":
+                table = next(n["table"] for n in members if n["kind"] == "table")
+                block["slots"] = _table_slots(table, canvas)
+            else:
+                block["slots"] = _text_slots(block, [n for n in members if n["kind"] == "text"])
         blocks.append(block)
     _declare_overlays(blocks)
     w, h = int(canvas["width_emu"]), int(canvas["height_emu"])
@@ -352,3 +416,6 @@ def extract_deck_block_graphs(pptx_path, pages=None) -> list[dict]:
 
 def extract_slide_block_graph(pptx_path, page: int = 1) -> dict:
     return extract_deck_block_graphs(pptx_path, [page])[0]
+
+
+extract_block_graph_from_pptx = extract_slide_block_graph

@@ -587,6 +587,7 @@ def apply_archetype_cmd(
         "fact_ids": compiled["fact_ids"],
         "quality_metrics": compiled.get("quality_metrics"),
         "fit_warnings": compiled.get("fit_warnings", []),
+        **({"budget_audit": compiled.get("budget_audit")} if is_v2 and compiled.get("budget_audit") is not None else {}),
     }
     if recipe_file:
         out["recipe_file"] = recipe_file

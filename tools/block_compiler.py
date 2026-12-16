@@ -22,6 +22,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import block_graph  # noqa: E402
+import slot_solver  # noqa: E402
 from archetype_compiler import (  # noqa: E402
     _contrast, _ensure_contrast, _fact_values, _fit, _fmt_num, _mix, _num, _plain, _raw, _units,
     derive_tokens,
@@ -98,6 +99,23 @@ def _overlap(a, b):
     ox = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])
     oy = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
     return ox * oy if ox > 0 and oy > 0 else 0.0
+
+
+def _water_fill(needs, total):
+    """Heights ``>= needs`` summing to ``total`` that stay as even as possible (taller rows keep their need)."""
+    if not needs:
+        return []
+    t = total / len(needs)
+    for _ in range(len(needs)):
+        fixed = [n for n in needs if n > t]
+        free = len(needs) - len(fixed)
+        if not free:
+            break
+        nt = (total - sum(fixed)) / free
+        if abs(nt - t) < 1e-6:
+            break
+        t = nt
+    return [max(float(n), t) for n in needs]
 
 
 def _text_w(raw, size):
@@ -346,6 +364,10 @@ class _Compiler:
         self.ts = ts
         # An explicit ``style.type_scale`` opts the whole slide into the v5.2 consulting defaults.
         self.consulting = bool(self.style.get("type_scale"))
+        self.slots = slot_solver.solve_block_slots(graph, _plan=self.plan)
+
+    def slot(self, bid):
+        return self.slots.get(bid) or {"type": {}, "grid": {}, "budget": {}, "align_group": None}
 
     # -- v5.2 consulting structures -------------------------------------------
     def consult_card(self, b):
@@ -918,6 +940,11 @@ class _Compiler:
             paras += [self.para(t, size=size, min_size=15, weight=700 if not heading else 400, role="banner",
                                 color=ink, align=a) for t in bodies]
             return self.emit_stack(c, [{"paras": paras}], valign=props.get("valign", "center"))
+        slot = self.slot(b["id"])
+        single = bodies[0] if len(bodies) == 1 else None
+        if (slot["grid"].get("inline_label") and v in ("note", "prose") and _raw(heading) and _raw(single)
+                and b["frame"] not in ("solid", "chevron")):
+            return self.r_inline_label(b, c, heading, single, ink, align or "left")
         a = align or "left"
         hcol = self.role_text("heading_color_role", bg) or (
             self.strong_on(role, bg) if b["frame"] in ("ruled", "accent_left") and b["accent_role"] != "primary"
@@ -941,6 +968,25 @@ class _Compiler:
             return [{"paras": paras}]
 
         return self.emit_stack(c, self.scaled_groups(b, c, build), valign=props.get("valign", "top"))
+
+    def r_inline_label(self, b, c, heading, body, ink, align):
+        """Shallow wide note/prose bar: compact left icon + one horizontal ``<strong>heading：</strong>body``."""
+        icon = b["props"].get("icon_kind")
+        x = c[0]
+        if icon in _ICON_PATHS and not self.no_icon:
+            s, k = 24, 24 / 48
+            ix, iy = c[0] + 4, c[1] + (c[3] - s) / 2
+            col = self.role_color(b["props"].get("icon_color_role") or b["accent_role"])
+            self.svg([ix, iy, s, s],
+                     f'<g transform="translate({_r(ix)} {_r(iy)}) scale({k:.4f})" fill="none" stroke="{col}" '
+                     f'stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">{_ICON_PATHS[icon]}</g>',
+                     "icon")
+            x = c[0] + 34
+        size = int(self.slot(b["id"])["type"].get("body_px") or 16)
+        para = self.para(f"{_raw(heading)}：{_raw(body)}", f"<strong>{_plain(heading)}：</strong>{_plain(body)}",
+                         size=size, min_size=14, color=ink, align=align, lhr=1.32)
+        return self.emit_stack([x, c[1], max(8.0, c[2] - (x - c[0])), c[3]], [{"paras": [para]}],
+                               valign="center")
 
     def nav_items(self, data):
         items = _items(data)
@@ -1046,6 +1092,11 @@ class _Compiler:
             c = self.inline_icon(b, c, align)
         consult = self.consult_card(b) or self.consulting
         bs = max(14, self.ts["body_px"])
+        # Slot-solved step-up: a wide band with <= 2 bullets reads at the solved (align-group locked) size.
+        step = self.slot(b["id"])["type"].get("body_px")
+        step = int(step) if isinstance(step, (int, float)) and step > bs and len(items) <= 2 else None
+        if step:
+            bs = step
 
         def build(k):
             groups = []
@@ -1062,6 +1113,8 @@ class _Compiler:
                     continue
                 if consult:
                     hs, ds, gap = max(15, bs + 1), bs, round(2 + 2 * k)
+                elif step:
+                    hs, ds, gap = (step + 2 if _raw(body) else step), step, round(2 + 4 * k)
                 else:
                     hs, ds, gap = round(16 + 4 * k), 15, round(2 + 4 * k)
                 paras = [self.para(head, size=hs, min_size=14, weight=700 if body else 400,
@@ -1104,6 +1157,23 @@ class _Compiler:
         ratios = self.ratios(items) if b["props"].get("bars", "none") == "ratio" else None
         n = len(items)
         series = self.t["series"]
+        props = b["props"]
+        emph = props.get("emphasis_index")
+        emph = emph if type(emph) is int and 0 <= emph < n else None
+
+        def color_of(i):
+            if n == 1:
+                return self.role_color(b["accent_role"])
+            role = items[i].get("accent_role")
+            if role in block_graph.ACCENT_ROLES:
+                return self.role_color(role)
+            if emph is not None:
+                return self.role_color(b["accent_role"]) if i == emph else self.ink_on(bg)
+            return series[i % len(series)]
+
+        slot = self.slot(b["id"])
+        locked = slot["type"].get("num_px") if slot.get("align_group") else None
+        cols = [color_of(i) for i in range(n)]
         if direction == "row":
             # Full-height tinted cells only when asked for; otherwise a clean editorial KPI strip.
             cell_tint = b["frame"] == "tint" or b["props"].get("cell_frame") == "tint"
@@ -1112,13 +1182,13 @@ class _Compiler:
             cw = (c[2] - gap * (n - 1)) / n
             drawing = []
             for i, it in enumerate(items):
-                col = series[i % len(series)]
+                col = cols[i]
                 cell = [c[0] + i * (cw + gap), c[1], cw, c[3]]
                 if cell_tint:
                     fill = self.tint_of(col, bg)
                     drawing.append(f'<rect x="{_r(cell[0])}" y="{_r(cell[1])}" width="{_r(cw)}" height="{_r(c[3])}" '
                                    f'rx="10" fill="{fill}"/>')
-                    num_size = int(_clamp(min(c[3] * 0.36, cw / 3.2), 20, 34))
+                    num_size = int(locked or _clamp(min(c[3] * 0.36, cw / 3.2), 20, 34))
                     inner = [cell[0] + 6, cell[1] + 6, cw - 12, cell[3] - (24 if ratios else 12)]
                     by = cell[1] + cell[3] - 12
                 else:
@@ -1129,7 +1199,7 @@ class _Compiler:
                         dx = cell[0] - gap / 2
                         drawing.append(f'<rect x="{_r(dx - .5)}" y="{_r(cell[1] + 8)}" width="1" '
                                        f'height="{_r(max(4.0, c[3] - 16))}" fill="{self.t["hairline"]}"/>')
-                    num_size = int(_clamp(min(c[3] * 0.42, cw / 2.6), 24, 52))
+                    num_size = int(locked or _clamp(min(c[3] * 0.42, cw / 2.6), 24, 52))
                     raw0 = self.fact(it, num_size)[1]
                     while num_size > 18 and _text_w(raw0, num_size) > cw - 12:
                         num_size -= 1
@@ -1146,16 +1216,17 @@ class _Compiler:
             self.svg(c, "".join(drawing), "cells")
             return
         groups, bars = [], []
+        num_size = int(locked or 40)
         for i, it in enumerate(items):
-            col = series[i % len(series)]
+            col = cols[i]
             paras = [self.para(_heading(it), size=15, min_size=14, color=self.muted_on(bg)),
-                     self.para(self.fact(it, 40)[1], (lambda s, it=it: self.fact(it, s)[0]), size=40, min_size=22,
-                               weight=700, role="kpi?", color=self.strong_on(col, bg), lhr=1.2, gap=0)]
+                     self.para(self.fact(it, num_size)[1], (lambda s, it=it: self.fact(it, s)[0]), size=num_size,
+                               min_size=22, weight=700, role="kpi?", color=self.strong_on(col, bg), lhr=1.2, gap=0)]
             groups.append({"paras": paras, "pad": (0, 12 if ratios else 0), "i": i})
 
         def deco(g, rect, ps):
             if ratios:
-                col = series[g["i"] % len(series)]
+                col = cols[g["i"]]
                 bars.append(self.ratio_bar(rect[0], rect[1] + rect[3] - 7, rect[2] * 0.92, 6, ratios[g["i"]], col, bg))
 
         self.emit_stack(c, groups, gap=12, valign="center" if b["props"].get("valign") == "center" else "top",
@@ -1238,19 +1309,24 @@ class _Compiler:
         labels = bool(props.get("data_labels", True))
         # v5.2 consulting chart defaults (opt-in via ``style.type_scale`` or ``props.chart_style="consulting"``):
         # data labels replace the redundant value axis and cluttered gridlines; tighter clustered gaps.
-        consult = self.consulting or props.get("chart_style") == "consulting"
         n_ser = len(out_series)
+        # v5.1.1: dense labelled column/bar charts get the consulting polish automatically (explicit props win);
+        # line charts keep their axes and gridlines because those help read the curves.
+        auto = ctype in ("column", "bar") and labels and len(cats) * n_ser >= 6
+        consult = self.consulting or props.get("chart_style") == "consulting" or auto
+        dark = self.t["tone"] == "dark"
         payload.update({
             "categories": [_raw(_heading(_item(cat))) if isinstance(cat, dict) else _raw(cat) for cat in cats],
             "series": out_series,
             "data_labels": labels,
             "gridlines": bool(props.get("gridlines", not labels if consult else True)),
             "value_axis": bool(props.get("value_axis", not labels if consult else True)),
+            # A single series never needs a legend unless one is explicitly requested.
             "legend": props.get("legend") if props.get("legend") in ("right", "bottom", "top", "left", "none")
-            else ("right" if n_ser > 1 and c[2] >= 620 else "bottom"),
+            else ("none" if n_ser <= 1 else "right" if c[2] >= 620 else "bottom"),
             "data_label_size_pt": float(_clamp(_num(props.get("data_label_size_pt")) or 8.5, 6, 24)),
             "data_label_bold": bool(props.get("data_label_bold", False)),
-            "gridline_color": self.t["hairline"],
+            "gridline_color": _mix(self.t["canvas"], self.t["ink"], 0.14) if dark else self.t["hairline"],
             "axis_color": self.t["muted"],
         })
         fmt = props.get("number_format")
@@ -1493,12 +1569,11 @@ class _Compiler:
         if not isinstance(cols, list) or not isinstance(rows, list) or not (cols or rows):
             self.warn("binding_items_missing")
             return
-        ncol = max([len(cols)] + [len(r) for r in rows if isinstance(r, list)])
-        weights = b["props"].get("col_weights")
-        if not (isinstance(weights, list) and len(weights) == ncol and all(_num(v) for v in weights)):
-            weights = [1] * ncol
-        tot = sum(float(v) for v in weights)
-        widths = [c[2] * float(v) / tot for v in weights]
+        if any(not isinstance(r, list) for r in rows):
+            raise ValueError("invalid_table_row")
+        ncol = max([len(cols)] + [len(r) for r in rows])
+        slot = self.slot(b["id"])
+        grid, stype = slot["grid"], slot["type"]
         bg = self.bg_of(b["id"])
         head_fill = self.role_color(b["accent_role"])
         zebra = self.tint_of(head_fill, bg)
@@ -1508,40 +1583,81 @@ class _Compiler:
                 return v
             return {"label": v}
 
-        def est(size):
-            total = 0
-            hl = math.ceil(size * 1.35)
-            for ri, row in enumerate([cols] + rows):
-                if ri == 0 and not cols:
-                    continue
-                line = 0
-                for ci in range(ncol):
-                    v = cell(row[ci]) if ci < len(row) else {"label": ""}
-                    raw = self.fact(v, size)[1] if ("fact" in v or "value" in v) else _raw(v.get("label"))
-                    line = max(line, _fit(raw or " ", size, widths[ci] - 20, hl)[1])
-                total += line + 13
-            return total
+        def raw_of(v, size):
+            v = cell(v)
+            return self.fact(v, size)[1] if ("fact" in v or "value" in v) else _raw(_heading(v) or v.get("label"))
 
-        size = 16
-        while size > 14 and est(size) > c[3]:
-            size -= 1
-        if est(size) > c[3]:
+        # Column ratios: explicit (props.col_ratios / col_weights / OOXML-measured) win; solver defaults are
+        # blended 50/50 with the real per-column copy length so narrow tag columns never waste half the width.
+        ratios = grid.get("col_ratios") if isinstance(grid.get("col_ratios"), list) else None
+        explicit = bool(grid.get("ratios_explicit")) and ratios is not None and len(ratios) == ncol
+        if ratios is None or len(ratios) != ncol:
+            ratios = [0.38, 0.62] if ncol == 2 else [1.0 / ncol] * ncol
+        if not explicit and ncol >= 2:
+            units = [max(2.0, max([_units(raw_of(r[ci], 16)) for r in [cols] + rows if ci < len(r)] or [2.0]))
+                     for ci in range(ncol)]
+            share = [u / sum(units) for u in units]
+            mixed = [_clamp(0.5 * d + 0.5 * s, 0.12, 0.65) for d, s in zip(ratios, share)]
+            ratios = [m / sum(mixed) for m in mixed]
+        tot = sum(float(v) for v in ratios)
+        ratios = [float(v) / tot for v in ratios]
+        widths = [c[2] * r for r in ratios]
+
+        # Row geometry: rows stretch to fill the box (rows re-solved when the bound row count differs).
+        nrows = len(rows)
+        hdr_h = float(grid.get("header_h_px") or max(32, min(54, round(0.12 * c[3])))) if cols else 0.0
+        body_rows = int(grid.get("body_rows") or nrows or 1)
+        row_h = float(grid.get("row_h_px") or slot_solver.table_row_h(c[3], hdr_h, max(1, nrows)))
+        size = int(stype.get("cell_px") or 16)
+        hdr_px = int(stype.get("header_px") or size)
+        if nrows and nrows != body_rows:
+            row_h = slot_solver.table_row_h(c[3], hdr_h, nrows)
+            size = slot_solver.table_cell_px(row_h, nrows, self.style.get("density", "balanced"))
+            hdr_px = slot_solver.ladder_near(0.95 * size, 13, 22)
+        dense = self.style.get("density") == "dense" and row_h < 38
+        floor = 13 if dense else 14
+        if nrows * row_h + hdr_h > c[3] + 0.5:
+            row_h = max(20.0, (c[3] - hdr_h) / max(1, nrows))
+
+        def needs(size, hpx):
+            lh, hl = math.ceil(size * 1.35), math.ceil(hpx * 1.35)
+            head = max([_fit(raw_of(v, hpx) or " ", hpx, widths[ci] - 20, hl)[1] for ci, v in enumerate(cols)]
+                       or [0]) + 12 if cols else 0
+            body = [max([_fit(raw_of(r[ci], size) or " ", size, widths[ci] - 20, lh)[1] if ci < len(r) else 0
+                         for ci in range(ncol)] or [0]) + 12 for r in rows]
+            return head, body
+
+        while True:
+            head_need, body_need = needs(size, hdr_px)
+            h_hdr = max(hdr_h, float(head_need))
+            fill_h = max(0.0, min(c[3] - h_hdr, max(nrows * row_h, 0.0), nrows * 140.0))
+            if sum(body_need) <= fill_h + 0.5 or size <= floor:
+                break
+            size = slot_solver.ladder_step_down(size, floor)
+            hdr_px = min(hdr_px, slot_solver.ladder_near(0.95 * size, 13, 22))
+        if h_hdr + sum(body_need) > c[3] + 0.5:
             self.warn("text_overflow")
+        heights = _water_fill(body_need, max(fill_h, float(sum(body_need))))
+        int_h = [round(v) for v in heights]
+        if int_h:
+            int_h[-1] += round(sum(heights)) - sum(int_h)
+        h_hdr = round(h_hdr)
+        total_h = h_hdr + sum(int_h)
         lh = math.ceil(size * 1.35)
         ink, on_head = self.ink_on(bg), self.ink_on(head_fill)
         out = [f'<table {self.attrs("table")} data-ppt-role="table" style="position:absolute;left:{round(c[0])}px;'
-               f'top:{round(c[1])}px;width:{round(c[2])}px;border-collapse:collapse;table-layout:fixed;'
-               f'font-size:{size}px;line-height:{lh}px;color:{ink}">']
-        out.append("<colgroup>" + "".join(f'<col style="width:{round(wd)}px"/>' for wd in widths) + "</colgroup>")
+               f'top:{round(c[1])}px;width:{round(c[2])}px;height:{total_h}px;border-collapse:collapse;'
+               f'table-layout:fixed;font-size:{size}px;line-height:{lh}px;color:{ink}">']
+        out.append("<colgroup>" + "".join(f'<col style="width:{r * 100:.2f}%"/>' for r in ratios) + "</colgroup>")
         if cols:
-            out.append("<tr>" + "".join(
-                f'<th style="padding:6px 10px;text-align:left;font-weight:700;background:{head_fill};color:{on_head}">'
+            hlh = math.ceil(hdr_px * 1.35)
+            out.append(f'<tr style="height:{h_hdr}px">' + "".join(
+                f'<th style="padding:6px 10px;text-align:left;vertical-align:middle;font-size:{hdr_px}px;'
+                f'line-height:{hlh}px;font-weight:700;background:{head_fill};color:{on_head}">'
                 f'{_plain(_heading(cell(v)) if isinstance(v, dict) else v)}</th>' for v in cols)
                 + "".join("<th></th>" for _ in range(ncol - len(cols))) + "</tr>")
             self.contrasts.append(round(_contrast(on_head, head_fill), 2))
         for ri, row in enumerate(rows):
-            if not isinstance(row, list):
-                raise ValueError("invalid_table_row")
             fill = zebra if ri % 2 else self.t["surface"] if self.fill_of(b["id"]) is None else bg
             col = self.ink_on(fill)
             self.contrasts.append(round(_contrast(col, fill), 2))
@@ -1550,9 +1666,9 @@ class _Compiler:
                 v = cell(row[ci]) if ci < len(row) else {"label": ""}
                 markup = self.fact(v, size)[0] if ("fact" in v or "value" in v) else _plain(v.get("label"))
                 weight = 700 if ("fact" in v or "value" in v) else 400
-                tds.append(f'<td style="padding:6px 10px;border-bottom:1px solid {self.t["hairline"]};background:{fill};'
-                           f'color:{col};font-weight:{weight}">{markup}</td>')
-            out.append("<tr>" + "".join(tds) + "</tr>")
+                tds.append(f'<td style="padding:6px 10px;vertical-align:middle;border-bottom:1px solid '
+                           f'{self.t["hairline"]};background:{fill};color:{col};font-weight:{weight}">{markup}</td>')
+            out.append(f'<tr style="height:{int_h[ri]}px">' + "".join(tds) + "</tr>")
         out.append("</table>")
         self.front.setdefault(b["id"], []).append("".join(out))
 
@@ -1981,6 +2097,8 @@ def compile_block_graph_html(
         "blocks_px": {bid: list(r) for bid, r in comp.plan.rect.items()},
         "min_text_contrast": min(comp.contrasts) if comp.contrasts else None,
         "native_charts": list(comp.native_charts),
+        "slots": comp.slots,
+        "budget_audit": slot_solver.audit_bindings_budget(g, comp.bind, _slots=comp.slots),
     }
 
 

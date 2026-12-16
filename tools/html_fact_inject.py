@@ -254,15 +254,19 @@ def _render_chart_preview_svg(obj: dict[str, Any], *, stretch_plot: bool = False
     max_val = max(all_vals) if all_vals else 100.0
     y_max = _nice_axis_max(max_val, pad_top=show_labels)
     circular = ctype in ("pie", "doughnut")
-    legend = obj.get("legend") or ("right" if circular else "bottom" if len(series) > 1 else "none")
+    legend = obj.get("legend") or ("bottom" if len(series) > 1 else "none")
+    if len(series) == 1 and (not circular or legend not in ("right", "bottom")):
+        legend = "none"
     names = categories if circular else [str(s.get("name") or f"S{i+1}") for i, s in enumerate(series)]
     legend_w = min(170, max(72, 26 + 10 * max(map(len, names)))) if legend == "right" else 0
-    unit = "%" if "%" in str(obj.get("number_format") or "") else ""
+    number_format = str(obj.get("number_format") or "")
+    suffix = re.search(r'"([^"]*)"\s*(?:;|$)', number_format)
+    unit = suffix.group(1) if suffix else "%" if "%" in number_format else ""
     weight = 700 if obj.get("data_label_bold") else 400
     label_size = 9 if len(categories) * len(series) >= 12 else 11
 
     def _label(value: float) -> str:
-        return _fmt_chart_num(value) + unit
+        return _fmt_chart_num(value) + html.escape(unit)
 
     def _stroke(key: str, opacity: float) -> str:
         if obj.get(key):
@@ -514,10 +518,8 @@ def _resolve_chart_json_obj(
                 raw_num = rec.get("value") if isinstance(rec, dict) else rec
                 try:
                     new_vals.append(float(str(raw_num).strip().replace(",", "").rstrip("%％")))
-                    if isinstance(rec, dict):
-                        unit = str(rec.get("unit") or "").strip()
-                        if unit:
-                            units.add(unit)
+                    unit = str(rec.get("unit") or "") if isinstance(rec, dict) else ""
+                    units.add(unit.replace('"', "").strip().replace("％", "%"))
                 except (TypeError, ValueError):
                     errors.append(f"{hf_name}: chart fact {fid!r} has non-numeric value {raw_num!r}")
             else:
@@ -527,9 +529,14 @@ def _resolve_chart_json_obj(
                     )
                 new_vals.append(v)
         ser["values"] = new_vals
-    if "number_format" not in obj and units and units <= {"%", "％"}:
-        # The facts use percentage points (41), not fractional values (0.41).
-        obj["number_format"] = '0"%"'
+    if "number_format" not in obj:
+        # Preserve percentage-point inference for legacy partially annotated facts.
+        if "%" in units and units <= {"%", ""}:
+            obj["number_format"] = '0"%"'
+        elif len(units) == 1:
+            unit = next(iter(units))
+            if 0 < len(unit) <= 4:
+                obj["number_format"] = f'0"{unit}"'
     return obj, True
 
 

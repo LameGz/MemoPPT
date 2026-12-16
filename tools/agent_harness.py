@@ -46,8 +46,41 @@ ACTIONS = (
     "recipe",
     "inspect-blocks",
     "learn-blocks",
+    "slot-brief",
 )
 _TYPES = {"integer": int, "string": str, "boolean": bool}
+
+
+def _create_parser():
+    parser, commands = hermes_ppt.create_parser()
+    sub = next(option for option in parser._actions if option.dest == "cmd")
+    brief = sub.add_parser("slot-brief", help="Show per-block writing budgets before binding content")
+    source = brief.add_mutually_exclusive_group(required=True)
+    source.add_argument("--id", help="Stored archetype ID")
+    source.add_argument("--blueprint", help="Path to a blueprint JSON file")
+    brief.add_argument("--library", help="Optional personal layouts.sqlite")
+    return parser, commands
+
+
+def _dispatch(args):
+    if args.cmd != "slot-brief":
+        return hermes_ppt.execute(args)
+    try:
+        import slot_solver
+
+        if args.id is not None:
+            import image_store
+            from personal_library import library_path
+
+            bp = image_store.get_archetype(library_path(args.library), args.id)["blueprint"]
+        else:
+            bp = json.loads(Path(args.blueprint).read_text(encoding="utf-8-sig"))
+        if not isinstance(bp, dict):
+            raise ValueError("invalid_blueprint")
+        brief = slot_solver.format_slot_brief(bp, archetype_id=args.id)
+        return make_report("slot-brief", "passed", metrics=brief), 0
+    except (ImportError, OSError, ValueError, TypeError) as exc:
+        return make_report("slot-brief", "error", problems=[str(exc)]), EXIT_ERROR
 
 
 def _spec(parser, action):
@@ -69,6 +102,8 @@ def _spec(parser, action):
             spec["default"] = option.default
         fields[option.dest] = spec
     schema = dict(type="object", properties=fields, required=required, additionalProperties=False)
+    if action == "slot-brief":
+        schema["oneOf"] = [{"required": ["id"]}, {"required": ["blueprint"]}]
     # Argparse can report a missing approval at execution time. JSON clients
     # should see the consent requirement before they present a tool call.
     if action in ("learn", "feedback", "import-patterns"):
@@ -96,6 +131,8 @@ def _request_args(action, parameters, parser, sub):
     fields = schema["properties"]
     if not isinstance(parameters, dict) or set(parameters) - fields.keys():
         raise ValueError("invalid_parameters")
+    if action == "slot-brief" and ("id" in parameters) == ("blueprint" in parameters):
+        raise ValueError("expected_exactly_one_of_id_or_blueprint")
     argv = [action]
     positional = []
     for name, spec in fields.items():
@@ -130,7 +167,7 @@ def _object(pairs):
 
 
 def _execute(raw):
-    parser, commands = hermes_ppt.create_parser()
+    parser, commands = _create_parser()
     action = None
     try:
         req = json.loads(raw, object_pairs_hook=_object)
@@ -164,7 +201,7 @@ def _execute(raw):
         if action not in ACTIONS:
             raise ValueError("unsupported_action")
         args = _request_args(action, req["parameters"], parser, commands[action])
-        report, code = hermes_ppt.execute(args)
+        report, code = _dispatch(args)
         return action, report, code
     except (ValueError, TypeError) as exc:
         return (
@@ -177,7 +214,10 @@ def _execute(raw):
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if not argv or argv[0] not in ("invoke", "capabilities"):
-        return hermes_ppt.main(argv)
+        parser, _ = _create_parser()
+        report, code = _dispatch(parser.parse_args(argv))
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        raise SystemExit(code)
     try:
         if argv == ["capabilities"]:
             raw = json.dumps(dict(schema=SCHEMA, action="capabilities", parameters={}))
