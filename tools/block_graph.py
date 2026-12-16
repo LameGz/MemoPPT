@@ -29,7 +29,7 @@ BLOCK_KINDS = (
     "free_svg",
 )
 COMBINATORS = ("stack", "grid", "split", "overlay")
-FRAMES = ("none", "hairline", "tint", "solid", "bubble", "chevron")
+FRAMES = ("none", "hairline", "tint", "solid", "bubble", "chevron", "elevated", "ruled", "accent_left", "dashed")
 HEADERS = ("none", "text", "pill", "tab", "rule")
 TEXTURES = ("none", "dot", "grid", "circuit")
 DENSITIES = ("sparse", "balanced", "dense")
@@ -46,9 +46,11 @@ ACCENT_ROLES = (
     "series_2",
     "series_3",
 )
-ICON_KINDS = ("balance", "shield", "bolt", "chip", "layers", "target", "arrow", "clock")
-CHART_KINDS = ("hbar_compare", "vbar_trend", "progress")
-TEXT_VARIANTS = ("title", "prose", "bullets", "formula", "note")
+ICON_KINDS = ("balance", "shield", "bolt", "chip", "layers", "target", "arrow", "clock",
+              "people", "globe", "chart", "check", "spark", "briefcase", "heart", "compass")
+CHART_KINDS = ("hbar_compare", "vbar_trend", "progress", "column_grouped", "bar_grouped", "line_series")
+TEXT_VARIANTS = ("title", "prose", "bullets", "formula", "note", "kicker", "footer", "nav_strip", "nav_rail")
+TEXT_COLOR_PROPS = ("title_color_role", "subtitle_color_role", "heading_color_role", "icon_color_role", "border_role")
 STRADDLES = ("top", "bottom", "left", "right", "inside")
 TAILS = ("none", "bottom_left", "bottom_right", "left", "right")
 ORIGINS = ("image_host_inferred", "ooxml_measured", "hybrid_measured")
@@ -62,6 +64,27 @@ _FORBIDDEN_KEYS = {
     "filename", "notes", "speaker_notes", "raw_xml",
 }
 _UNSAFE_VAL = re.compile(r"https?://|data:|<script|<iframe|<div|<text|javascript:", re.I)
+_FONT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 \-]{0,63}$")
+_TAG_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+_SOURCE_REF_KEYS = {"doc_tag", "page_num", "purpose"}
+
+
+def _validate_source_ref(raw: Any) -> dict[str, Any]:
+    """Source-free provenance: a short document tag + page number (never a path, URL or text)."""
+    if not isinstance(raw, dict) or not raw or set(raw) - _SOURCE_REF_KEYS:
+        raise ValueError("invalid_source_ref")
+    tag, page = raw.get("doc_tag"), raw.get("page_num")
+    if not isinstance(tag, str) or not _TAG_RE.fullmatch(tag) or ".." in tag:
+        raise ValueError("invalid_source_ref_doc_tag")
+    if type(page) is not int or not 1 <= page <= 2000:
+        raise ValueError("invalid_source_ref_page_num")
+    out: dict[str, Any] = {"doc_tag": tag, "page_num": page}
+    if "purpose" in raw:
+        purpose = raw["purpose"]
+        if not isinstance(purpose, str) or not _TAG_RE.fullmatch(purpose) or ".." in purpose:
+            raise ValueError("invalid_source_ref_purpose")
+        out["purpose"] = purpose
+    return out
 
 
 def _check_color(val: Any) -> str:
@@ -113,7 +136,8 @@ def _validate_style(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise ValueError("invalid_style")
     req = {"tone", "background", "surface", "primary", "accent", "text", "muted"}
-    allowed = req | {"accent_2", "ladder", "texture", "density", "pill_headers", "boxed_target", "dark_fill_ratio"}
+    allowed = req | {"accent_2", "ladder", "texture", "density", "pill_headers", "boxed_target", "dark_fill_ratio",
+                     "font_family"}
     if not req.issubset(raw) or set(raw) - allowed:
         raise ValueError("invalid_style")
     if raw["tone"] not in ("light", "dark"):
@@ -152,6 +176,11 @@ def _validate_style(raw: Any) -> dict[str, Any]:
     if type(dfr) not in (int, float) or not 0.0 <= float(dfr) <= 0.8:
         raise ValueError("invalid_dark_fill_ratio")
     out["dark_fill_ratio"] = round(float(dfr), 3)
+    if "font_family" in raw:
+        ff = raw["font_family"]
+        if not isinstance(ff, str) or not _FONT_RE.fullmatch(ff.strip()) or ff != ff.strip():
+            raise ValueError("invalid_style_font_family")
+        out["font_family"] = ff
     if (
         contrast_ratio(out["text"], out["background"]) < 4.5
         or contrast_ratio(out["text"], out["surface"]) < 4.5
@@ -215,8 +244,11 @@ def _validate_block(raw: Any) -> dict[str, Any]:
         raise ValueError("invalid_text_variant")
     if kind == "chart" and "chart_kind" in props and props["chart_kind"] not in CHART_KINDS:
         raise ValueError("invalid_chart_kind")
-    if kind == "icon" and "icon_kind" in props and props["icon_kind"] not in ICON_KINDS:
+    if kind in ("icon", "text") and "icon_kind" in props and props["icon_kind"] not in ICON_KINDS:
         raise ValueError("invalid_icon_kind")
+    for key in TEXT_COLOR_PROPS:
+        if key in props and props[key] not in ACCENT_ROLES:
+            raise ValueError("invalid_block_color_role")
     if kind == "group" and "combinator" in props and props["combinator"] not in COMBINATORS:
         raise ValueError("invalid_group_combinator")
     if kind == "media":
@@ -278,7 +310,7 @@ def validate_block_graph(raw: dict[str, Any]) -> dict[str, Any]:
 
     allowed_top = {
         "schema", "origin", "geometry_basis", "source_content", "source_aspect",
-        "canvas", "style", "blocks", "relations", "reading_order", "archetype_hint",
+        "canvas", "style", "blocks", "relations", "reading_order", "archetype_hint", "source_ref",
     }
     if set(raw) - allowed_top:
         raise ValueError("unknown_block_graph_field: " + ",".join(sorted(set(raw) - allowed_top)))
@@ -379,6 +411,8 @@ def validate_block_graph(raw: dict[str, Any]) -> dict[str, Any]:
     }
     if raw.get("archetype_hint"):
         out["archetype_hint"] = str(raw["archetype_hint"])
+    if "source_ref" in raw:
+        out["source_ref"] = _validate_source_ref(raw["source_ref"])
     return out
 
 
@@ -478,4 +512,5 @@ def structural_similarity(ref_graph: dict[str, Any], actual_block_ids: set[str],
         "kind_recall": kind_recall,
         "relation_recall": rel_recall,
         "structural_score": score,
+        "has_relations": bool(req_rels),
     }

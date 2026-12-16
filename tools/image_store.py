@@ -16,10 +16,12 @@ from contextlib import closing
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
 import sqlite3
 from typing import Any
 
 from _taxonomy import normalize_genre
+import block_graph
 
 
 def _canonical_json(obj: Any) -> str:
@@ -143,6 +145,23 @@ def save_style(
     }
 
 
+def clean_source_ref(ref: dict[str, Any]) -> dict[str, Any]:
+    """Only opaque tags and a page number may accompany a reference."""
+    validate = getattr(block_graph, "_validate_source_ref", None)
+    if validate is not None:
+        return validate(ref)
+    # Same contract for installations with the v5.0 graph validator.
+    if not isinstance(ref, dict) or not {"doc_tag", "page_num"} <= set(ref) <= {"doc_tag", "page_num", "purpose"}:
+        raise ValueError("invalid_source_ref")
+    for key in ("doc_tag", "purpose"):
+        if key in ref and (not isinstance(ref[key], str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", ref[key])
+                           or ".." in ref[key]):
+            raise ValueError("invalid_source_ref")
+    if type(ref["page_num"]) is not int or not 1 <= ref["page_num"] <= 2000:
+        raise ValueError("invalid_source_ref")
+    return dict(ref)
+
+
 def _normalize_verification_summary(
     raw: dict[str, Any],
     *,
@@ -161,17 +180,25 @@ def _normalize_verification_summary(
     else:
         blueprint_trial_passed = bool(raw.get("transfer_verified") or raw.get("reference_fidelity"))
         reference_fidelity = False
-    return {
+    summary = {
         "blueprint_trial_passed": blueprint_trial_passed,
         "reference_fidelity": reference_fidelity,
         "transfer_verified": bool(raw.get("transfer_verified")),
         "visual_verified": bool(raw.get("visual_verified", False)),
+        "reference_alignment_score": raw.get("reference_alignment_score"),
+        "brand_color_preserved": raw.get("brand_color_preserved"),
+        "trial_shrunk_blocks": int(raw.get("trial_shrunk_blocks") or 0),
         "trial_cases_passed": int(raw.get("trial_cases_passed", 0)),
         "trial_cases_total": int(raw.get("trial_cases_total", 0)),
         "compiler_version": str(
             compiler_version if compiler_version is not None else raw.get("compiler_version", "")
         ),
     }
+    if "source_ref" in raw:
+        summary["source_ref"] = clean_source_ref(raw["source_ref"])
+    if "topology_score" in raw:
+        summary["topology_score"] = raw["topology_score"]
+    return summary
 
 
 def save_archetype(
@@ -196,6 +223,9 @@ def save_archetype(
         raise ValueError("image_origin_cannot_claim_ooxml_geometry")
 
     clean_bp = dict(blueprint)
+    if "source_ref" in clean_bp:
+        clean_bp["source_ref"] = clean_source_ref(clean_bp["source_ref"])
+        verification = {**verification, "source_ref": clean_bp["source_ref"]}
     clean_bp["origin"] = origin
     clean_bp["geometry_basis"] = geometry_basis
     clean_bp["source_content"] = "excluded"
@@ -210,8 +240,6 @@ def save_archetype(
     archetype_id = "arc_" + sha256(f"{canon_genre}:{bp_sha}".encode("utf-8")).hexdigest()[:12]
 
     ver_summary = _normalize_verification_summary(verification, compiler_version=str(compiler_version))
-    if "topology_score" in verification:
-        ver_summary["topology_score"] = verification["topology_score"]
     ver_id = "ver_" + sha256(
         f"{archetype_id}:{bp_sha}:{source_digest}:{_canonical_json(ver_summary)}".encode("utf-8")
     ).hexdigest()[:12]
@@ -263,7 +291,7 @@ def save_archetype(
                 int(ver_summary["reference_fidelity"]),
                 int(ver_summary["transfer_verified"]),
                 int(ver_summary["visual_verified"]),
-                _canonical_json(verification),
+                _canonical_json({**verification, **ver_summary}),
             ),
         )
     return {

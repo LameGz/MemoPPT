@@ -39,16 +39,20 @@ def _svg_primary_fill(markup: str | None) -> str | None:
 
 
 def _style_check(elements, style, area, warnings):
-    boxed = pills = dark = 0
+    boxed = pills = dark = shadow_cards = native_charts = 0
     for el in elements:
         kind = el.get("kind")
         part = el.get("block_part")
         _, _, w, h = _bbox(el)
         if min(w, h) <= 0:
             continue
-        if kind in {"card", "shape"}:
+        if kind == "chart":
+            native_charts += 1
+        elif (kind in {"card", "shape"} and part in {None, "frame"}
+              and el.get("role") not in {"accent_edge", "accent-edge"}):
             boxed += 1
             paint = el.get("box_style") or {}
+            shadow_cards += int(bool(paint.get("shadow")))
             pills += int(w >= 1.5*h and paint.get("radius_px", 0) >= .4*h)
             fill = paint.get("fill") or {}
             color = fill.get("hex") if isinstance(fill, dict) else fill
@@ -67,6 +71,7 @@ def _style_check(elements, style, area, warnings):
                 dark += w*h
     observed = {"boxed_target": boxed, "pill_headers": pills, "dark_fill_ratio": round(min(1, dark/area), 3)}
     expected = {key: style[key] for key in observed}
+    observed.update(shadow_cards=shadow_cards, native_charts=native_charts)
     for key, tolerance in (("boxed_target", 4 if style["density"] == "dense" else 2),
                            ("pill_headers", 1), ("dark_fill_ratio", .15)):
         if abs(expected[key] - observed[key]) > tolerance:
@@ -151,6 +156,8 @@ def lint_topology(scene_or_path, graph_v2, *, strict=True) -> dict:
         warnings.append(dict(code="undeclared_block", block_id=bid))
 
     required_edges = [r for r in graph["relations"] if r["required"]]
+    if len(required) >= 5 and not required_edges:
+        warnings.append(dict(code="vacuous_relations", required_blocks=len(required)))
     missing_edges = []
     for edge in required_edges:
         src, dst = edge["from"], edge["to"]
@@ -180,6 +187,7 @@ def lint_topology(scene_or_path, graph_v2, *, strict=True) -> dict:
         rendered[bid] = {"bbox": dict(zip("xywh", box)),
                          "block_kind": next(iter(actual)) if len(actual) == 1 else None}
     metrics = {**scores, "rendered_blocks": rendered, "missing_relations": missing_edges,
-               "rendered_relations": sorted(markers), "style": style}
+               "rendered_relations": sorted(markers), "style": style,
+               "native_chart_count": style["observed"]["native_charts"]}
     return {"status": "failed" if problems else "passed", **metrics, "metrics": metrics,
             "problems": problems, "warnings": warnings}

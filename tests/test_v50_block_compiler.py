@@ -215,12 +215,12 @@ def visible_text(html):
 # ---------------------------------------------------------------------------
 
 def test_version_signature_and_result_shape():
-    assert BLOCK_COMPILER_VERSION == "1.0"
+    assert BLOCK_COMPILER_VERSION == "2.0"
     graph = dense_graph()
     case, result = compile_case(graph)
     assert {"html", "fact_ids", "image_requests", "rendered_blocks", "rendered_relations", "block_count",
             "compiler_version", "fit_warnings"} <= set(result)
-    assert result["compiler_version"] == "1.0"
+    assert result["compiler_version"] == "2.0"
     assert isinstance(result["rendered_blocks"], list) and all(isinstance(b, str) for b in result["rendered_blocks"])
     assert result["block_count"] == len(result["rendered_blocks"])
     again = compile_block_graph_html(graph, case["bindings"], trial_mode=True, fact_values=case["facts"]["facts"])

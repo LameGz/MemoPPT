@@ -13,6 +13,7 @@ Numbers are never printed: facts are emitted as ``data-fact`` slots for ``html_f
 from __future__ import annotations
 
 from copy import deepcopy
+import json
 import math
 from pathlib import Path
 import re
@@ -26,10 +27,17 @@ from archetype_compiler import (  # noqa: E402
     derive_tokens,
 )
 
-BLOCK_COMPILER_VERSION = "1.0"
+BLOCK_COMPILER_VERSION = "2.0"
 _W, _H = 1280, 720
 _ID = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}")
-_PAD = {"none": 0, "hairline": 14, "tint": 14, "solid": 14, "bubble": 14, "chevron": 10}
+_PAD = {"none": 0, "hairline": 14, "tint": 14, "solid": 14, "bubble": 14, "chevron": 10,
+        "elevated": 18, "ruled": 14, "accent_left": 16, "dashed": 14}
+# v5.1 consulting frames are always native ``div[data-ppt="shape"]``; the legacy rectangular frames
+# switch to native shapes with ``props.native_frame`` (their v5.0 SVG grammar stays the default).
+_NATIVE_FRAMES = ("elevated", "ruled", "accent_left", "dashed")
+_RECT_FRAMES = ("hairline", "tint", "solid") + _NATIVE_FRAMES
+_MULTI_CHARTS = {"column_grouped": "column", "bar_grouped": "bar", "line_series": "line"}
+_SHADOW = "0 8px 24px rgba(15,23,42,0.09)"
 _HEADER_H = {"none": 0, "text": 24, "pill": 28, "tab": 28, "rule": 30}
 _TAIL = 14
 # deck_lint role floors (pt * 4/3, rounded up to whole px).
@@ -51,6 +59,16 @@ _ICON_PATHS = {
     "target": '<circle cx="24" cy="24" r="17"/><circle cx="24" cy="24" r="10"/><circle cx="24" cy="24" r="3"/>',
     "arrow": '<path d="M8 24H38M29 15L38 24L29 33"/>',
     "clock": '<circle cx="24" cy="24" r="17"/><path d="M24 13V24L31 29"/>',
+    "people": '<circle cx="18" cy="16" r="6"/><circle cx="33" cy="18" r="5"/>'
+              '<path d="M6 40C6 31 11 26 18 26S30 31 30 40M30 28C37 28 42 32 42 40"/>',
+    "globe": '<circle cx="24" cy="24" r="17"/><path d="M7 24H41M24 7C17 13 17 35 24 41M24 7C31 13 31 35 24 41"/>',
+    "chart": '<path d="M8 8V40H41"/><rect x="14" y="26" width="6" height="14"/><rect x="24" y="18" width="6" height="22"/>'
+             '<rect x="34" y="11" width="6" height="29"/>',
+    "check": '<circle cx="24" cy="24" r="17"/><path d="M16 24L22 30L33 18"/>',
+    "spark": '<path d="M24 5L28 20L43 24L28 28L24 43L20 28L5 24L20 20Z"/>',
+    "briefcase": '<rect x="6" y="15" width="36" height="25" rx="3"/><path d="M18 15V10H30V15M6 25H42"/>',
+    "heart": '<path d="M24 41L9 26C4 21 5 12 12 10C17 8.5 21 11 24 15C27 11 31 8.5 36 10C43 12 44 21 39 26Z"/>',
+    "compass": '<circle cx="24" cy="24" r="17"/><path d="M31 17L27 27L17 31L21 21Z"/>',
 }
 _NODE_ICONS = ("target", "layers", "chip", "bolt", "shield", "clock", "arrow", "balance")
 
@@ -303,7 +321,7 @@ class _Compiler:
         self.values = _fact_values(fact_values)
         self.units = {fid: unit for fid, (_, unit) in self.values.items() if unit and not (
             isinstance(fact_values[fid], dict) and _raw(fact_values[fid].get("display")))}
-        self.fact_ids, self.warnings, self.image_requests = [], [], []
+        self.fact_ids, self.warnings, self.image_requests, self.native_charts = [], [], [], []
         self.back, self.front = {}, {}
         self.rendered = []
         self.relations = []
@@ -327,9 +345,17 @@ class _Compiler:
     def fill_of(self, bid):
         b = self.plan.by_id[bid]
         frame, role = b["frame"], self.role_color(b["accent_role"])
-        if frame in ("hairline", "bubble"):
-            return self.tint_of(role) if b["props"].get("fill") == "tint" else self.t["surface"]
+        fill = b["props"].get("fill")
+        if frame in ("hairline", "bubble", "elevated", "dashed"):
+            return self.tint_of(role) if fill == "tint" else self.t["surface"]
+        if frame in ("ruled", "accent_left"):
+            return self.tint_of(role) if fill == "tint" else self.t["surface"] if fill == "surface" else None
         if frame == "tint":
+            surface, canvas = self.t["surface"], self.t["canvas"]
+            # A brand surface (e.g. a soft blue panel colour) beats a muddy canvas/primary mix.
+            if (b["accent_role"] == "primary" and fill != "tint" and surface != canvas
+                    and _contrast(surface, canvas) >= 1.06):
+                return surface
             return self.tint_of(role)
         if frame in ("solid", "chevron"):
             return role
@@ -389,6 +415,14 @@ class _Compiler:
         self.back.setdefault(self.cur["id"], []).append(
             f'<svg data-ppt="diagram" {self.attrs(part)} style="position:absolute;left:{x0}px;top:{y0}px;'
             f'width:{x1 - x0}px;height:{y1 - y0}px" viewBox="{x0} {y0} {x1 - x0} {y1 - y0}">{drawing}</svg>')
+
+    def shape(self, rect, css, part="frame"):
+        """Empty native ``div[data-ppt="shape"]`` (fill, border, accent edges and shadow map to DrawingML)."""
+        x, y = round(rect[0]), round(rect[1])
+        w, h = max(1, round(rect[0] + rect[2]) - x), max(1, round(rect[1] + rect[3]) - y)
+        self.back.setdefault(self.cur["id"], []).append(
+            f'<div data-ppt="shape" {self.attrs(part)} style="position:absolute;left:{x}px;top:{y}px;width:{w}px;'
+            f'height:{h}px;{css}"></div>')
 
     def p(self, x, y, w, size, color, markup, raw, *, role="body", weight=400, align="left", lh=None, bg=None,
           part="text"):
@@ -511,37 +545,67 @@ class _Compiler:
         return None if value is None else (value, _raw(item.get("unit")))
 
     def ratios(self, items):
-        """Text-free bar lengths in [0.06, 1]: proportional when comparable, else rank based."""
+        """Text-free bar lengths: strictly proportional to comparable non-negative values (or explicit ratios).
+
+        Missing values, mixed units or negative values never invent a rank/default trend: every bar gets the
+        same minimal placeholder length and ``bar_ratio_unknown`` is reported.
+        """
         n = len(items)
         explicit = [_num(i.get("ratio")) for i in items]
         if n and all(r is not None for r in explicit):
-            return [_clamp(r, 0.06, 1.0) for r in explicit]
+            return [_clamp(r, 0.04, 1.0) for r in explicit]
         vals = [self.metric(i) for i in items]
         if n and all(v is not None for v in vals):
             nums = [v for v, _ in vals]
-            if len({u for _, u in vals}) == 1 and all(v > 0 for v in nums):
+            if len({u for _, u in vals}) == 1 and all(v >= 0 for v in nums) and max(nums) > 0:
                 top = max(nums)
-                return [max(0.06, v / top) for v in nums]
-            order = sorted(range(n), key=lambda i: (nums[i], i))
-            rank = {i: r for r, i in enumerate(order)}
-            return [(rank[i] + 1) / n for i in range(n)]
+                return [max(0.04, v / top) for v in nums]
         if n:
             self.warn("bar_ratio_unknown")
-        return [max(0.3, 1 - 0.18 * i) for i in range(n)]
+        return [0.08] * n
 
     # -- frames & headers ----------------------------------------------------
-    def draw_frame(self, bid):
+    def frame_css(self, b, fill, role, rx):
+        frame, props = b["frame"], b["props"]
+        bgc = fill or "transparent"
+        if frame == "elevated":
+            subtle = _mix(self.t["canvas"], self.t["ink"], 0.08 if self.t["tone"] == "light" else 0.18)
+            return f"background:{bgc};border-radius:10px;border:1px solid {subtle};box-shadow:{_SHADOW};"
+        if frame == "ruled":
+            css = f"background:{bgc};"
+            if props.get("rule_top", True):
+                css += f"border-top:3px solid {role};"
+            if props.get("rule_bottom", True):
+                css += f"border-bottom:1.5px solid {role};"
+            return css
+        if frame == "accent_left":
+            return f"background:{bgc};border-left:4px solid {role};"
+        if frame == "dashed":
+            return f"background:{bgc};border:1.5px dashed {role};border-radius:8px;"
+        if frame == "hairline":
+            return f"background:{bgc};border:1px solid {self.border_of(b)};border-radius:{_r(rx)}px;"
+        return f"background:{bgc};border-radius:{_r(rx)}px;"  # tint / solid
+
+    def border_of(self, b):
+        role = b["props"].get("border_role")
+        return self.role_color(role) if role in block_graph.ACCENT_ROLES else self.t["hairline"]
+
+    def draw_frame(self, bid, height=None):
         b = self.plan.by_id[bid]
         frame = b["frame"]
         if frame == "none":
             return False
         x, y, w, h = self.plan.body(bid)
+        h = h if height is None else height
         fill = self.fill_of(bid)
         role = self.role_color(b["accent_role"])
         rx = h / 2 if b["props"].get("shape") == "pill" else min(12, h / 2)
+        if frame in _RECT_FRAMES and (frame in _NATIVE_FRAMES or b["props"].get("native_frame")):
+            self.shape([x, y, w, h], self.frame_css(b, fill, role, rx))
+            return True
         if frame == "hairline":
             d = (f'<rect x="{_r(x + .5)}" y="{_r(y + .5)}" width="{_r(w - 1)}" height="{_r(h - 1)}" rx="{_r(rx)}" '
-                 f'fill="{fill}" stroke="{self.t["hairline"]}" stroke-width="1"/>')
+                 f'fill="{fill}" stroke="{self.border_of(b)}" stroke-width="1"/>')
         elif frame in ("tint", "solid"):
             d = f'<rect x="{_r(x)}" y="{_r(y)}" width="{_r(w)}" height="{_r(h)}" rx="{_r(rx)}" fill="{fill}"/>'
         elif frame == "chevron":
@@ -568,7 +632,8 @@ class _Compiler:
                       f'<polyline points="{_r(base[0][0])},{_r(base[0][1])} {_r(tip[0])},{_r(tip[1])} '
                       f'{_r(base[1][0])},{_r(base[1][1])}" fill="none" stroke="{stroke}" stroke-width="1.5" '
                       f'stroke-linejoin="round"/>')
-        self.svg(self.plan.rect[bid], d, "frame")
+        rect = self.plan.rect[bid]
+        self.svg(rect if height is None else [rect[0], rect[1], rect[2], height], d, "frame")
         return True
 
     def draw_header(self, bid):
@@ -621,18 +686,82 @@ class _Compiler:
         return True
 
     # -- block kinds -----------------------------------------------------------
+    def role_text(self, key, bg):
+        """Contrast-safe text colour for an optional ``props[key]`` accent role (``None`` when unset)."""
+        role = self.cur["props"].get(key)
+        return self.strong_on(self.role_color(role), bg) if role in block_graph.ACCENT_ROLES else None
+
+    def framed_card(self, b):
+        return b["frame"] not in ("none", "solid", "chevron") and b["props"].get("shape") != "pill"
+
+    def inline_icon(self, b, c, align):
+        """A crisp 38px linear glyph at the top of the card content; returns the content rect below it."""
+        icon = b["props"].get("icon_kind")
+        if icon not in _ICON_PATHS:
+            return c
+        s = 38
+        if c[3] < s + 10 + 20:
+            self.warn("icon_no_room")
+            return c
+        col = self.role_color(b["props"].get("icon_color_role") or b["accent_role"])
+        x = c[0] + (c[2] - s) / 2 if align == "center" else c[0] + c[2] - s if align == "right" else c[0]
+        k = s / 48
+        self.svg([x, c[1], s, s],
+                 f'<g transform="translate({_r(x)} {_r(c[1])}) scale({k:.4f})" fill="none" stroke="{col}" '
+                 f'stroke-width="3" stroke-linecap="round" stroke-linejoin="round">{_ICON_PATHS[icon]}</g>', "icon")
+        return [c[0], c[1] + s + 10, c[2], c[3] - s - 10]
+
+    def scaled_groups(self, b, c, build):
+        """Pace sparse copy in a tall framed card: grow type/gaps instead of stranding tiny text in a void."""
+        groups = build(0.0)
+        if not (self.framed_card(b) and c[3] >= 150):
+            return groups
+        ok, _, total, _ = self.stack_layout(c[2], groups, c[3])
+        if not ok or total >= 0.42 * c[3]:
+            return groups
+        for k in (1.0, 0.5):
+            cand = build(k)
+            ok, _, total, _ = self.stack_layout(c[2], cand, c[3])
+            if ok and total <= 0.9 * c[3]:
+                return cand
+        return groups
+
     def r_text(self, b, c, data):
-        v = b["props"].get("variant", "prose")
+        props = b["props"]
+        v = props.get("variant", "prose")
         bg = self.bg_of(b["id"])
         ink, muted = self.ink_on(bg), self.muted_on(bg)
-        centered = b["frame"] in ("solid", "chevron") or b["props"].get("shape") == "pill"
+        role = self.role_color(b["accent_role"])
+        centered = b["frame"] in ("solid", "chevron") or props.get("shape") == "pill"
+        align = props.get("align") if props.get("align") in ("left", "center", "right") else None
         if v == "title":
+            sub_col = self.role_text("subtitle_color_role", bg) or (
+                self.strong_on(role, bg) if b["accent_role"] != "primary" else muted)
             groups = [{"paras": [
-                self.para(data.get("title"), size=b["props"].get("size", 34), min_size=27, weight=700, role="title",
-                          color=ink, lhr=1.25),
-                self.para(data.get("subtitle"), size=20, min_size=19, role="subtitle", color=muted, gap=6),
+                self.para(data.get("title"), size=props.get("size", 34), min_size=27, weight=700, role="title",
+                          color=self.role_text("title_color_role", bg) or ink, lhr=1.25, align=align or "left"),
+                self.para(data.get("subtitle"), size=20, min_size=19, role="subtitle", color=sub_col, gap=6,
+                          align=align or "left"),
             ]}]
             return self.emit_stack(c, groups, valign="center" if b["frame"] != "none" else "top")
+        if v in ("kicker", "footer"):
+            text = data.get("body") or data.get("text") or data.get("label") or data.get("title")
+            text = "　·　".join(_raw(t) for t in text if _raw(t)) if isinstance(text, list) else text
+            if v == "kicker":
+                raw = _raw(text)
+                raw = raw.upper() if props.get("uppercase", True) else raw
+                size = int(_clamp(props.get("size", 14), 13, 15))
+                para = self.para(raw, size=size, min_size=12, weight=700, role="label",
+                                 color=self.role_text("title_color_role", bg) or self.strong_on(role, bg),
+                                 align=align or "left", lhr=1.3)
+            else:
+                para = self.para(text, size=12, min_size=12, role="label", color=muted, align=align or "left",
+                                 lhr=1.35)
+            return self.emit_stack(c, [{"paras": [para]}], valign=props.get("valign", "center"))
+        if v == "nav_strip":
+            return self.r_nav_strip(b, c, data, bg)
+        if v == "nav_rail":
+            return self.r_nav_rail(b, c, data, bg)
         if v == "formula":
             groups = [{"paras": [
                 self.para(data.get("formula") or data.get("body"), size=b["props"].get("size", 26), min_size=16,
@@ -646,16 +775,96 @@ class _Compiler:
         heading, body = data.get("heading") or data.get("title"), data.get("body") or data.get("text")
         bodies = body if isinstance(body, list) else [body]
         if centered:
+            a = align or "center"
+            hcol = self.role_text("heading_color_role", bg) or ink
+            if props.get("icon_kind"):
+                c = self.inline_icon(b, c, a)
             size = 16 if c[3] >= 22 else 15  # banner floor is 11pt (~14.7px)
-            paras = [self.para(heading, size=size + 1, min_size=15, weight=700, role="banner", color=ink,
-                               align="center")]
+            paras = [self.para(heading, size=size + 1, min_size=15, weight=700, role="banner", color=hcol, align=a)]
             paras += [self.para(t, size=size, min_size=15, weight=700 if not heading else 400, role="banner",
-                                color=ink, align="center") for t in bodies]
-            return self.emit_stack(c, [{"paras": paras}], valign="center")
-        paras = [self.para(heading, size=17, min_size=14, weight=700, color=ink)]
-        paras += [self.para(t, size=16 if v == "prose" else 15, min_size=14, color=ink if v == "prose" else muted,
-                            gap=6) for t in bodies]
-        return self.emit_stack(c, [{"paras": paras}], valign=b["props"].get("valign", "top"))
+                                color=ink, align=a) for t in bodies]
+            return self.emit_stack(c, [{"paras": paras}], valign=props.get("valign", "center"))
+        a = align or "left"
+        hcol = self.role_text("heading_color_role", bg) or (
+            self.strong_on(role, bg) if b["frame"] in ("ruled", "accent_left") and b["accent_role"] != "primary"
+            else ink)
+        if props.get("icon_kind"):
+            c = self.inline_icon(b, c, a)
+
+        def build(k):
+            hs, bs = round(17 + 4 * k), round((16 if v == "prose" else 15) + (2 if v == "prose" else 3) * k)
+            paras = [self.para(heading, size=hs, min_size=14, weight=700, color=hcol, align=a)]
+            paras += [self.para(t, size=bs, min_size=14, color=ink if v == "prose" else muted, gap=round(6 + 6 * k),
+                                align=a) for t in bodies]
+            return [{"paras": paras}]
+
+        return self.emit_stack(c, self.scaled_groups(b, c, build), valign=props.get("valign", "top"))
+
+    def nav_items(self, data):
+        items = _items(data)
+        if not items and isinstance(data.get("body"), list):
+            items = [_item(v) for v in data["body"]]
+        return [it for it in items if _raw(_heading(it))]
+
+    def r_nav_strip(self, b, c, data, bg):
+        """Top horizontal section navigation: evenly spaced labels, the active one in brand colour + accent rule."""
+        items = self.nav_items(data)
+        if not items:
+            self.warn("binding_items_missing")
+            return
+        n = len(items)
+        active = b["props"].get("active_index", 0)
+        role = self.role_color(b["accent_role"])
+        sw = c[2] / n
+        size = 14
+        while size > 12 and any(_text_w(_heading(it), size) > sw - 12 for it in items):
+            size -= 1
+        lh = math.ceil(size * 1.35)
+        if any(_fit(_heading(it), size, sw - 12, lh)[1] > max(lh, c[3] - 6) for it in items):
+            self.warn("text_overflow")
+        base = c[1] + c[3] - 1
+        drawing = [f'<rect x="{_r(c[0])}" y="{_r(base - .5)}" width="{_r(c[2])}" height="1" fill="{self.t["hairline"]}"/>']
+        muted, strong = self.muted_on(bg), self.strong_on(role, bg)
+        for i, it in enumerate(items):
+            label = _heading(it)
+            on = i == active
+            h = _fit(label, size, sw - 12, lh)[1]
+            self.p(c[0] + i * sw + 6, c[1] + max(0.0, (c[3] - 4 - h) / 2), sw - 12, size, strong if on else muted,
+                   _plain(label), _raw(label), role="label", weight=700 if on else 400, align="center", lh=lh,
+                   part="nav")
+            if on:
+                drawing.append(f'<rect x="{_r(c[0] + i * sw + 6)}" y="{_r(base - 2)}" width="{_r(sw - 12)}" height="3" '
+                               f'rx="1.5" fill="{role}"/>')
+        self.svg([c[0], base - 3, c[2], 4], "".join(drawing), "nav")
+
+    def r_nav_rail(self, b, c, data, bg):
+        """Vertical sidebar navigation: stacked section labels with an active marker (contrast-safe ink)."""
+        items = self.nav_items(data)
+        if not items:
+            self.warn("binding_items_missing")
+            return
+        n = len(items)
+        active = b["props"].get("active_index", 0)
+        role = self.role_color(b["accent_role"])
+        filled = self.fill_of(b["id"]) is not None
+        ink = self.ink_on(bg)
+        mark = ink if filled else role
+        slot = c[3] / n
+        drawing = []
+        if not filled:
+            drawing.append(f'<rect x="{_r(c[0])}" y="{_r(c[1])}" width="1" height="{_r(c[3])}" fill="{self.t["hairline"]}"/>')
+        tx = c[0] + 10
+        for i, it in enumerate(items):
+            on = i == active
+            col = ink if (filled or on) else self.muted_on(bg)
+            group = {"paras": [self.para(_heading(it), size=14 if c[2] >= 90 else 12, min_size=12, role="label",
+                                         weight=700 if on else 400, color=col, align=b["props"].get("align", "left"))]}
+            rows = self.emit_stack([tx, c[1] + i * slot + 2, c[2] - 10, slot - 4], [group], valign="center")
+            if on and rows:
+                y0, gh = rows[0][1], rows[0][3]
+                drawing.append(f'<rect x="{_r(c[0])}" y="{_r(y0)}" width="3" height="{_r(max(8.0, gh))}" rx="1.5" '
+                               f'fill="{mark}"/>')
+        self.svg(c, "".join(drawing), "nav")
 
     def r_bullets(self, b, c, data, bg):
         items = _items(data)
@@ -667,14 +876,24 @@ class _Compiler:
         inset = style == "inset"
         sub_bg = self.tint_of(role, bg) if inset else bg
         ink, muted = self.ink_on(sub_bg), self.muted_on(sub_bg)
-        groups = []
-        for i, it in enumerate(items):
-            head, body = _heading(it), _body(it)
-            paras = [self.para(head, size=16, min_size=14, weight=700 if body else 400, color=ink)]
-            paras.append(self.para(body, size=15, min_size=14, color=muted if head else ink, gap=2))
-            g = {"paras": paras, "indent": (12, 10) if inset else ((16, 0) if style == "dot" else (0, 0)),
-                 "pad": (8, 8) if inset else (0, 0), "bg": sub_bg, "i": i}
-            groups.append(g)
+        hcol = self.role_text("heading_color_role", sub_bg) or ink
+        align = b["props"].get("align") if b["props"].get("align") in ("left", "center", "right") else "left"
+        if b["props"].get("icon_kind"):
+            c = self.inline_icon(b, c, align)
+
+        def build(k):
+            groups = []
+            for i, it in enumerate(items):
+                head, body = _heading(it), _body(it)
+                paras = [self.para(head, size=round(16 + 4 * k), min_size=14, weight=700 if body else 400,
+                                   color=hcol if body else ink, align=align)]
+                paras.append(self.para(body, size=round(15 + 3 * k), min_size=14, color=muted if head else ink,
+                                       gap=round(2 + 4 * k), align=align))
+                groups.append({"paras": paras, "indent": (12, 10) if inset else ((16, 0) if style == "dot" else (0, 0)),
+                               "pad": (8, 8) if inset else (0, 0), "bg": sub_bg, "i": i})
+            return groups
+
+        groups = self.scaled_groups(b, c, build)
         drawing = []
 
         def deco(g, rect, ps):
@@ -704,25 +923,43 @@ class _Compiler:
         n = len(items)
         series = self.t["series"]
         if direction == "row":
-            gap = 10
+            # Full-height tinted cells only when asked for; otherwise a clean editorial KPI strip.
+            cell_tint = b["frame"] == "tint" or b["props"].get("cell_frame") == "tint"
+            align = b["props"].get("align") if b["props"].get("align") in ("left", "center") else "center"
+            gap = 10 if cell_tint else 16
             cw = (c[2] - gap * (n - 1)) / n
             drawing = []
             for i, it in enumerate(items):
                 col = series[i % len(series)]
                 cell = [c[0] + i * (cw + gap), c[1], cw, c[3]]
-                fill = self.tint_of(col, bg)
-                drawing.append(f'<rect x="{_r(cell[0])}" y="{_r(cell[1])}" width="{_r(cw)}" height="{_r(c[3])}" rx="10" '
-                               f'fill="{fill}"/>')
-                num_size = int(_clamp(min(c[3] * 0.36, cw / 3.2), 20, 34))
-                markup, raw = self.fact(it, num_size)
-                paras = [self.para(raw, (lambda s, it=it: self.fact(it, s)[0]), size=num_size, min_size=18,
-                                   weight=700, color=self.strong_on(col, fill), align="center", lhr=1.2),
-                         self.para(_heading(it), size=13, min_size=12, role="label", color=self.muted_on(fill),
-                                   align="center", gap=2)]
-                if ratios:
+                if cell_tint:
+                    fill = self.tint_of(col, bg)
+                    drawing.append(f'<rect x="{_r(cell[0])}" y="{_r(cell[1])}" width="{_r(cw)}" height="{_r(c[3])}" '
+                                   f'rx="10" fill="{fill}"/>')
+                    num_size = int(_clamp(min(c[3] * 0.36, cw / 3.2), 20, 34))
+                    inner = [cell[0] + 6, cell[1] + 6, cw - 12, cell[3] - (24 if ratios else 12)]
                     by = cell[1] + cell[3] - 12
+                else:
+                    fill = bg
+                    rx = cell[0] + (cw - 44) / 2 if align == "center" else cell[0] + 4
+                    drawing.append(f'<rect x="{_r(rx)}" y="{_r(cell[1])}" width="44" height="3" rx="1.5" fill="{col}"/>')
+                    if i:
+                        dx = cell[0] - gap / 2
+                        drawing.append(f'<rect x="{_r(dx - .5)}" y="{_r(cell[1] + 8)}" width="1" '
+                                       f'height="{_r(max(4.0, c[3] - 16))}" fill="{self.t["hairline"]}"/>')
+                    num_size = int(_clamp(min(c[3] * 0.42, cw / 2.6), 24, 52))
+                    raw0 = self.fact(it, num_size)[1]
+                    while num_size > 18 and _text_w(raw0, num_size) > cw - 12:
+                        num_size -= 1
+                    inner = [cell[0] + 4, cell[1] + 9, cw - 8, cell[3] - 9 - (14 if ratios else 0)]
+                    by = cell[1] + cell[3] - 7
+                paras = [self.para(self.fact(it, num_size)[1], (lambda s, it=it: self.fact(it, s)[0]), size=num_size,
+                                   min_size=18, weight=700, role="kpi?", color=self.strong_on(col, fill), align=align,
+                                   lhr=1.2),
+                         self.para(_heading(it), size=13, min_size=12, role="label", color=self.muted_on(fill),
+                                   align=align, gap=2)]
+                if ratios:
                     drawing.append(self.ratio_bar(cell[0] + 12, by, cw - 24, 5, ratios[i], col, fill))
-                inner = [cell[0] + 6, cell[1] + 6, cw - 12, cell[3] - (24 if ratios else 12)]
                 self.emit_stack(inner, [{"paras": paras}], valign="center", bg=fill)
             self.svg(c, "".join(drawing), "cells")
             return
@@ -750,8 +987,10 @@ class _Compiler:
 
     def r_chart(self, b, c, data):
         kind = b["props"].get("chart_kind", "hbar_compare")
-        items = _items(data)
-        if not items:
+        multi = kind in _MULTI_CHARTS or (isinstance(data.get("series"), list)
+                                          and isinstance(data.get("categories"), list))
+        items = [] if multi else _items(data)
+        if not multi and not items:
             self.warn("binding_items_missing")
             return
         caption = data.get("caption")
@@ -761,7 +1000,77 @@ class _Compiler:
             self.p(c[0], c[1] + c[3] - cap_h, c[2], 13, self.muted_on(bg), _plain(caption), _raw(caption),
                    role="label", lh=18, part="caption")
             c = [c[0], c[1], c[2], c[3] - cap_h - 6]
+        if multi:
+            return self.chart_native(b, c, data, kind, bg)
         getattr(self, "chart_" + kind)(b, c, items, bg)
+
+    def chart_palette(self, n):
+        """Series colours from ``style.ladder`` or ``[primary, accent, accent_2]`` (de-duplicated, extended)."""
+        lad = self.style.get("ladder")
+        base = list(lad) if lad else [self.t["primary"], self.t["accent"], self.t["accent_2"]]
+        out = list(dict.fromkeys(c.upper() for c in base))
+        k = 0
+        while len(out) < n:
+            out.append(_mix(out[k % len(out)], self.t["canvas"], 0.45))
+            k += 1
+        return out
+
+    def chart_native(self, b, c, data, kind, bg):
+        """A real native PowerPoint chart: ``div[data-ppt="chart"]`` + JSON (facts resolved by html_fact_inject)."""
+        cats, series = data.get("categories"), data.get("series")
+        if (not isinstance(cats, list) or not cats or not isinstance(series, list) or not series
+                or any(not isinstance(s, dict) or not isinstance(s.get("values"), list)
+                       or len(s["values"]) != len(cats) for s in series)):
+            self.warn("chart_series_invalid")
+            return
+        ctype = _MULTI_CHARTS.get(kind) or (data.get("type") if data.get("type") in ("column", "bar", "line")
+                                            else "column")
+        colors = self.chart_palette(len(series))
+        out_series, literal = [], False
+        for i, s in enumerate(series):
+            values = []
+            for v in s["values"]:
+                if isinstance(v, dict) and "fact" in v:
+                    fid = v["fact"]
+                    if not isinstance(fid, str) or not _ID.fullmatch(fid):
+                        raise ValueError("invalid_fact_id")
+                    if fid not in self.fact_ids:
+                        self.fact_ids.append(fid)
+                    values.append({"fact": fid})
+                elif isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
+                    literal = True
+                    values.append(v)
+                else:
+                    self.warn("chart_series_invalid")
+                    return
+            col = s.get("color")
+            col = col.upper() if isinstance(col, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", col) else colors[i]
+            out_series.append({"name": _raw(s.get("name")) or f"Series {chr(65 + i % 26)}", "color": col,
+                               "values": values})
+        if literal and not self.trial:
+            self.warn("chart_ungrounded_literal")
+        props = b["props"]
+        payload = {"type": ctype}
+        if _raw(data.get("title")):
+            payload["title"] = _raw(data.get("title"))
+        payload.update({
+            "categories": [_raw(_heading(_item(cat))) if isinstance(cat, dict) else _raw(cat) for cat in cats],
+            "series": out_series,
+            "data_labels": bool(props.get("data_labels", True)),
+            "gridlines": bool(props.get("gridlines", True)),
+            "value_axis": bool(props.get("value_axis", True)),
+        })
+        if ctype in ("column", "bar"):
+            payload["gap_width"] = int(_clamp(_num(props.get("gap_width")) or 120, 0, 500))
+        body = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+        body = body.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+        x, y = round(c[0]), round(c[1])
+        w, h = max(40, round(c[2])), max(40, round(c[3]))
+        self.back.setdefault(b["id"], []).append(
+            f'<div data-ppt="chart" {self.attrs("plot")} style="position:absolute;left:{x}px;top:{y}px;width:{w}px;'
+            f'height:{h}px;color:{self.ink_on(bg)}"><script type="application/json">{body}</script></div>')
+        self.native_charts.append({"block_id": b["id"], "type": ctype, "categories": len(cats),
+                                   "series": len(out_series)})
 
     def chart_hbar_compare(self, b, c, items, bg):
         n = len(items)
@@ -846,7 +1155,7 @@ class _Compiler:
         for i, r in enumerate(ratios):
             bw = sw * 0.56
             bx = x + i * sw + (sw - bw) / 2
-            bh = max(6.0, plot_h * (0.18 + 0.82 * r))
+            bh = max(4.0, plot_h * max(0.04, r))  # strictly proportional: 20 is half the height of 40
             drawing.append(f'<rect x="{_r(bx)}" y="{_r(base - bh)}" width="{_r(bw)}" height="{_r(bh)}" rx="4" '
                            f'fill="url(#{grad})"/>')
             tops.append((bx + bw / 2, base - bh - 12))
@@ -1357,6 +1666,26 @@ class _Compiler:
                 f'<rect width="{_W}" height="{_H}" fill="url(#{pid})"/></svg>')
 
     # -- assembly --------------------------------------------------------------
+    def compact_frame(self, bid, fi, ti):
+        """``props.compact_frame``: trim dead space below top-aligned copy (never under ``min_height_px``)."""
+        b = self.plan.by_id[bid]
+        if b["frame"] in ("bubble", "chevron") or b["props"].get("valign", "top") != "top" or self.plan.overlays[bid] \
+                or self.plan.children[bid]:
+            return
+        bottoms = [r[1] + r[3] for owner, r in self.texts[ti:] if owner == bid]
+        if not bottoms:
+            return
+        x, y, w, h = self.plan.body(bid)
+        need = max(bottoms) - y + _PAD[b["frame"]] + max(0.0, self.plan.inset[bid][2])
+        new_h = max(float(_num(b["props"].get("min_height_px")) or 48), need)
+        if new_h >= h - 8:
+            return
+        frames = self.back[bid]
+        rest = frames[fi + 1:]
+        del frames[fi:]
+        self.draw_frame(bid, height=_r(new_h))
+        frames.extend(rest)
+
     def build(self):
         renderers = {"text": self.r_text, "stat": self.r_stat, "chart": self.r_chart, "flow": self.r_flow,
                      "table": self.r_table, "media": self.r_media, "icon": self.r_icon, "group": self.r_group,
@@ -1367,10 +1696,13 @@ class _Compiler:
             data = self.bind.get(bid, {})
             if b["kind"] not in ("group", "free_svg", "media") and not data and b.get("required", True):
                 self.warn("binding_missing")
-            self.draw_frame(bid)
+            fi, ti = len(self.back.get(bid, [])), len(self.texts)
+            framed = self.draw_frame(bid)
             self.draw_header(bid)
             if data or b["kind"] in ("group", "free_svg", "media"):
                 renderers[b["kind"]](b, self.plan.content(bid), data)
+            if framed and b["props"].get("compact_frame") and b["kind"] == "text":
+                self.compact_frame(bid, fi, ti)
         self.cur = None
         for rel in self.g["relations"]:
             self.draw_relation(rel)
@@ -1406,13 +1738,14 @@ def compile_block_graph_html(
         raise ValueError("invalid_slide_id")
     comp = _Compiler(g, _bind(bindings, g), page_id, graph_id, bool(trial_mode), fact_values)
     parts = comp.build()
+    font = f'"{g["style"]["font_family"]}",' if g["style"].get("font_family") else ""
     html = (
         '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/>'
         f'<meta name="ppt-page-id" content="{page_id}"/>'
         f'<meta name="ppt-block-graph-id" content="{graph_id}"/>'
         f'<meta name="ppt-block-compiler" content="{BLOCK_COMPILER_VERSION}"/>'
         '<style>*{margin:0;padding:0;box-sizing:border-box}body{position:relative;width:1280px;height:720px;'
-        f'overflow:hidden;background:{g["style"]["background"]};font-family:"Microsoft YaHei",Arial,sans-serif'
+        f'overflow:hidden;background:{g["style"]["background"]};font-family:{font}"Microsoft YaHei",Arial,sans-serif'
         '}p{overflow-wrap:anywhere}</style></head><body data-ppt-slide>'
         + "\n".join(parts) + "</body></html>"
     )
@@ -1430,6 +1763,7 @@ def compile_block_graph_html(
         "fit_warnings": list(dict.fromkeys(comp.warnings)),
         "blocks_px": {bid: list(r) for bid, r in comp.plan.rect.items()},
         "min_text_contrast": min(comp.contrasts) if comp.contrasts else None,
+        "native_charts": list(comp.native_charts),
     }
 
 
@@ -1448,7 +1782,13 @@ _THEMES = (
         "formula": "T = Q + I + R", "unit": "ms",
         "values": (12, 28, 46, 18, 15, 33, 21, 9, 40, 26, 17, 30, 24, 11, 37, 19),
         "subject": "isometric edge inference server stack, text-free",
-        "lanes": ("现状 Now", "目标 Next"),
+        "lanes": ("现状 Now", "目标 Next"), "short_lanes": ("现状", "目标"),
+        "short_title": "边缘推理链路", "short_subtitle": "现场测试",
+        "short_labels": ("采样", "排队", "推理", "回传", "确认", "缓存", "调度", "校验"),
+        "micro_labels": ("采样", "排队", "推理", "回传", "确认", "缓存", "调度", "校验"),
+        "short_headers": ("约束", "指标", "流程", "结论", "边界", "证据"),
+        "series": ("基线 Base", "优化 Tuned", "目标 Goal"),
+        "footer": "资料来源：现场测试记录 / Field log",
     }),
     ("long_stress", {
         "title": "跨地域订单处理链路的峰值负载、库存校验与异常回退策略全景复盘",
@@ -1465,11 +1805,18 @@ _THEMES = (
         ),
         "headers": ("峰值负载与库存约束", "Operational evidence", "端到端处理流程", "复盘结论与后续行动",
                     "关键边界条件", "跨区域对比"),
-        "formula": "吞吐 = 并发 × 窗口 × 批量 ÷ 延迟", "unit": "单",
+        "formula": "吞吐 = 并发 × 窗口 × 批量 ÷ 延迟", "short_formula": "吞吐 = 并发 ÷ 延迟", "unit": "单",
         "values": (126840, 114590, 105320, 98245, 93420, 88710, 81230, 76540, 70115, 65890, 61200, 57340, 52980,
                    48760, 44310, 40125),
         "subject": "isometric logistics hub with stacked parcels and conveyor lanes, text-free",
         "lanes": ("当前链路 Current pipeline", "优化链路 Optimized pipeline"),
+        "short_lanes": ("当前链路", "优化链路"),
+        "short_title": "订单处理链路峰值复盘", "short_subtitle": "高峰期履约复盘",
+        "short_labels": ("接收订单", "校验库存", "分配仓库", "干线配送", "签收核销", "异常补偿", "客户通知", "审计归档"),
+        "micro_labels": ("订单", "库存", "仓库", "配送", "签收", "补偿", "通知", "审计"),
+        "short_headers": ("负载约束", "运营证据", "处理流程", "复盘结论", "边界条件", "区域对比"),
+        "series": ("当前链路", "优化链路", "目标链路"),
+        "footer": "资料来源：区域履约中心运营日志、承运商回单与客服工单系统，按统一口径整理",
     }),
     ("cross_domain_transfer", {
         "title": "新能源汽车电池热管理", "subtitle": "EV Thermal Management / 冬季快充前的温度调节",
@@ -1478,9 +1825,16 @@ _THEMES = (
                       "协调电池和座舱的热量分配。", "确认电池达到允许快充的温度。", "超温时降低充电功率。"),
         "headers": ("热管理约束", "Thermal data", "预热流程", "结论", "安全边界", "工况对比"),
         "formula": "Q = m × c × ΔT", "unit": "℃",
-        "values": (-12, 3, 16, 21, 25, -6, 9, 18, 27, -3, 12, 22, 7, -9, 14, 30),
+        # Non-negative magnitudes: bars are drawn strictly proportional, so signed values would be refused.
+        "values": (12, 3, 16, 21, 25, 6, 9, 18, 27, 4, 12, 22, 7, 10, 14, 30),
         "subject": "isometric EV battery pack with cooling plates, text-free",
-        "lanes": ("冬季工况", "夏季工况"),
+        "lanes": ("冬季工况", "夏季工况"), "short_lanes": ("冬季", "夏季"),
+        "short_title": "电池热管理", "short_subtitle": "冬季快充预热",
+        "short_labels": ("测温", "冷板", "预热", "分流", "快充", "座舱", "余热", "保护"),
+        "micro_labels": ("测温", "冷板", "预热", "分流", "快充", "座舱", "余热", "保护"),
+        "short_headers": ("约束", "数据", "流程", "结论", "边界", "对比"),
+        "series": ("冬季", "夏季", "过渡季"),
+        "footer": "资料来源：整车热管理台架测试",
     }),
 )
 
@@ -1489,7 +1843,7 @@ def _default_count(b):
     p, kind = b["props"], b["kind"]
     if kind == "chart":
         return int(p.get("count") or {"hbar_compare": 2, "vbar_trend": 5, "progress": 3}.get(
-            p.get("chart_kind", "hbar_compare"), 3))
+            p.get("chart_kind", "hbar_compare"), 4))
     if kind == "flow":
         return int(p.get("steps") or p.get("count") or 3)
     if kind == "media":
@@ -1497,16 +1851,43 @@ def _default_count(b):
         return int(tags) if isinstance(tags, (int, float)) and not isinstance(tags, bool) else 0
     if kind == "group":
         return int(p.get("count") or 0)
+    if kind == "text" and p.get("variant") in ("nav_strip", "nav_rail"):
+        return int(p.get("count") or 4)
     return int(p.get("count") or 3)
 
 
-def _trial_binding(b, th, name, cur, facts, has_children):
-    kind, p = b["kind"], b["props"]
-    labels, sents, vals = th["labels"], th["sentences"], th["values"]
+def _clause(sentence):
+    """The first complete clause of an authored sentence (never a mid-word character cut)."""
+    head = re.split(r"[，,；;]", sentence, maxsplit=1)[0].strip()
+    if head == sentence.strip():
+        return sentence
+    return head + ("。" if sentence.rstrip().endswith("。") else "")
 
-    def nxt(seq):
+
+# Copy tiers: 0 full authored copy, 1 first-clause sentences + short subtitle, 2 + short labels/headers/title,
+# 3 + one-label bodies, 4 micro slots (two-character labels, title without subtitle, body without heading).
+# Every tier is complete authored copy; nothing is truncated mid-string.
+_TIERS = (0, 1, 2, 3, 4)
+
+
+def _trial_binding(b, th, name, cur, facts, has_children, tier=0):
+    kind, p = b["kind"], b["props"]
+    vals = th["values"]
+
+    def nxt(key):
         cur["i"] += 1
-        return seq[cur["i"] % len(seq)]
+        seq = th[key]
+        idx = cur["i"] % len(seq)
+        if tier >= 4 and key in ("sentences", "labels"):
+            return th["micro_labels"][idx % len(th["micro_labels"])]
+        if key == "sentences":
+            if tier >= 3:
+                return th["short_labels"][idx % len(th["short_labels"])]
+            return _clause(seq[idx]) if tier >= 1 else seq[idx]
+        if key in ("labels", "headers") and tier >= 2:
+            short = th["short_" + key]
+            return short[idx % len(short)]
+        return seq[idx]
 
     def fact():
         fid = f"F{len(facts) + 1}"
@@ -1515,47 +1896,104 @@ def _trial_binding(b, th, name, cur, facts, has_children):
 
     out = {}
     if b["header"] != "none":
-        out["header"] = nxt(th["headers"])
+        out["header"] = nxt("headers")
     n = _default_count(b)
     if kind == "text":
         v = p.get("variant", "prose")
         if v == "title":
-            out.update(title=th["title"], subtitle=th["subtitle"])
+            out.update(title=th["short_title"] if tier >= 2 else th["title"],
+                       subtitle=th["short_subtitle"] if tier >= 1 else th["subtitle"])
+            if tier >= 4:
+                del out["subtitle"]
         elif v == "formula":
-            out.update(formula=th["formula"], caption=nxt(labels))
+            out.update(formula=th.get("short_formula", th["formula"]) if tier >= 2 else th["formula"],
+                       caption=nxt("labels"))
         elif v == "bullets":
-            out["items"] = [{"title": nxt(labels), "body": nxt(sents)} if p.get("bullet_style") == "inset"
-                            else nxt(sents) for _ in range(n)]
+            out["items"] = [{"title": nxt("labels"), "body": nxt("sentences")} if p.get("bullet_style") == "inset"
+                            else nxt("sentences") for _ in range(n)]
+        elif v == "kicker":
+            out["body"] = nxt("headers")
+        elif v == "footer":
+            out["body"] = _clause(th["footer"]) if tier >= 1 else th["footer"]
+        elif v in ("nav_strip", "nav_rail"):
+            out["items"] = [nxt("labels") for _ in range(n)]
         elif v == "note" and (b["frame"] in ("solid", "chevron") or p.get("shape") == "pill"):
-            out["body"] = nxt(th["headers"]) if b["box"][3] * _H < 40 else nxt(sents)
+            out["body"] = nxt("headers") if b["box"][3] * _H < 40 else nxt("sentences")
         else:
-            out.update(heading=nxt(labels), body=nxt(sents))
+            out.update(heading=nxt("labels"), body=nxt("sentences"))
+            if tier >= 4:
+                del out["heading"]
+    elif kind == "chart" and p.get("chart_kind") in _MULTI_CHARTS:
+        nser = int(p.get("series_count") or 3)
+        cats = []
+        for _ in range(n):
+            cur["i"] += 1
+            cats.append(th["short_labels"][cur["i"] % len(th["short_labels"])])  # axis labels stay concise
+        out["categories"] = cats
+        out["series"] = [{"name": th["series"][k % len(th["series"])], "values": [{"fact": fact()} for _ in cats]}
+                         for k in range(nser)]
     elif kind in ("stat", "chart"):
-        out["items"] = [{"label": nxt(labels), "fact": fact()} for _ in range(n)]
+        out["items"] = [{"label": nxt("labels"), "fact": fact()} for _ in range(n)]
     elif kind == "flow":
         lanes = int(p.get("lanes") or 1)
-        steps = lambda: [{"label": nxt(labels), "body": nxt(sents)} for _ in range(n)]  # noqa: E731
+        steps = lambda: [{"label": nxt("labels"), "body": nxt("sentences")} for _ in range(n)]  # noqa: E731
         if lanes > 1:
-            out["lanes"] = [{"title": th["lanes"][k % 2], "steps": steps()} for k in range(lanes)]
+            titles = th["short_lanes"] if tier >= 2 else th["lanes"]
+            out["lanes"] = [{"title": titles[k % 2], "steps": steps()} for k in range(lanes)]
         else:
             out["steps"] = steps()
     elif kind == "table":
         rows, cols = int(p.get("rows") or 3), int(p.get("cols") or 3)
-        out["columns"] = [nxt(th["headers"]) for _ in range(cols)]
-        out["rows"] = [[nxt(labels)] + [nxt(sents) for _ in range(cols - 2)] + [{"fact": fact()}]
+        out["columns"] = [nxt("headers") for _ in range(cols)]
+        out["rows"] = [[nxt("labels")] + [nxt("sentences") for _ in range(cols - 2)] + [{"fact": fact()}]
                        for _ in range(rows)]
     elif kind == "media":
         out["subject"] = th["subject"]
         if n:
-            out["overlay_tags"] = [nxt(labels) for _ in range(n)]
+            out["overlay_tags"] = [nxt("labels") for _ in range(n)]
     elif kind == "icon":
-        out["label"] = nxt(labels)
+        out["label"] = nxt("labels")
         w, h = b["box"][2] * _W, b["box"][3] * _H
         if h >= 120 or w / h > 1.8:  # room for a caption under or beside the glyph
-            out["body"] = nxt(sents)
+            out["body"] = nxt("sentences")
     elif kind == "group" and not has_children and n:
-        out["items"] = [{"title": nxt(labels), "body": nxt(sents)} for _ in range(n)]
+        out["items"] = [{"title": nxt("labels"), "body": nxt("sentences")} for _ in range(n)]
     return out
+
+
+def _copy_units(obj, key=None):
+    if isinstance(obj, dict):
+        return sum(_copy_units(v, k) for k, v in obj.items() if k not in ("fact", "unit", "subject"))
+    if isinstance(obj, list):
+        return sum(_copy_units(v, key) for v in obj)
+    return _units(obj) if isinstance(obj, str) else 0
+
+
+def _capacity_tier(plan, b, build):
+    """Pick the fullest authored copy tier whose text volume suits the block's measured content area."""
+    c = plan.content(b["id"])
+    # px^2 per CJK-width unit at ~16px type with 1.35 line height; denser kinds keep more room for glyphs.
+    budget = c[2] * c[3] / (16 * 16 * 1.4) * (0.55 if b["kind"] == "text" else 0.4)
+    for tier in _TIERS:
+        if _copy_units(build(tier)) <= budget:
+            return tier
+    return _TIERS[-1]
+
+
+def _fill(g, plan, th, name, tiers=None):
+    cur, facts, bindings, chosen = {"i": -1}, {}, {}, {}
+    for b in g["blocks"]:
+        has_children = bool(plan.children[b["id"]])
+
+        def build(tier, b=b, has_children=has_children):
+            return _trial_binding(b, th, name, dict(cur), dict(facts), has_children, tier)
+
+        tier = tiers[b["id"]] if tiers is not None else _capacity_tier(plan, b, build)
+        data = _trial_binding(b, th, name, cur, facts, has_children, tier)
+        chosen[b["id"]] = tier
+        if data:
+            bindings[b["id"]] = data
+    return bindings, facts, chosen
 
 
 _LONG_KEYS = ("body", "subtitle", "caption", "rows", "items", "steps", "lanes", "description")
@@ -1574,35 +2012,61 @@ def _shrink(obj, factor, labels_too, key=None):
     return obj
 
 
-def synthetic_block_trial_cases(graph: dict[str, Any]) -> list[dict[str, Any]]:
+def _fit_offenders(res):
+    bad = {w.split(":", 1)[1] for w in res["fit_warnings"] if w.startswith(("text_overflow:", "header_overflow:"))}
+    bad |= {x for w in res["fit_warnings"] if w.startswith("text_collision:") for x in w.split(":", 1)[1].split("|")}
+    return bad
+
+
+def synthetic_block_trial_cases(graph: dict[str, Any], *, allow_shrink: bool = False) -> list[dict[str, Any]]:
     """Three cross-domain fills (``short_cn_en``, ``long_stress``, ``cross_domain_transfer``) for every block.
 
-    Long texts are trimmed only where the compiler reports an overflow for that block, so every case
-    compiles without fit warnings on any Block-Graph.
+    Default (honest) mode never truncates copy: each block receives complete authored copy whose tier
+    (full / first clause / short labels / one label) is sized up front from the block's measured content
+    area. A verification compile may step an overflowing block to the next authored tier (reported in
+    ``capacity_fallbacks``); anything that still overflows stays visible in ``fit_warnings``.
+    ``allow_shrink=True`` restores the legacy 0.8x truncation loop and records ``shrunk_blocks`` /
+    ``shrink_rounds`` explicitly.
     """
     g = block_graph.validate_block_graph(graph)
     plan = _Plan(g)
     cases = []
     for name, th in _THEMES:
-        cur, facts, bindings = {"i": -1}, {}, {}
-        for b in g["blocks"]:
-            data = _trial_binding(b, th, name, cur, facts, bool(plan.children[b["id"]]))
-            if data:
-                bindings[b["id"]] = data
-        tries = dict.fromkeys(bindings, 0)
-        for _ in range(16):
+        if allow_shrink:
+            bindings, facts, _ = _fill(g, plan, th, name, dict.fromkeys(plan.by_id, 0))
+            tries, shrunk, rounds = dict.fromkeys(bindings, 0), set(), 0
+            for _ in range(16):
+                res = compile_block_graph_html(g, {"blocks": bindings}, trial_mode=True, fact_values=facts)
+                bad = _fit_offenders(res) & set(bindings)
+                if not bad:
+                    break
+                rounds += 1
+                for bid in sorted(bad):
+                    before = bindings[bid]
+                    bindings[bid] = _shrink(before, 0.8, tries[bid] >= 5)
+                    if bindings[bid] == before:
+                        bindings[bid] = _shrink(before, 0.8, True)
+                    tries[bid] += 1
+                    shrunk.add(bid)
             res = compile_block_graph_html(g, {"blocks": bindings}, trial_mode=True, fact_values=facts)
-            bad = {w.split(":", 1)[1] for w in res["fit_warnings"] if w.startswith(("text_overflow:", "header_overflow:"))}
-            bad |= {x for w in res["fit_warnings"] if w.startswith("text_collision:")
-                    for x in w.split(":", 1)[1].split("|")}
-            if not bad:
-                break
-            for bid in sorted(bad & set(bindings)):
-                before = bindings[bid]
-                bindings[bid] = _shrink(before, 0.8, tries[bid] >= 5)
-                if bindings[bid] == before:
-                    bindings[bid] = _shrink(before, 0.8, True)
-                tries[bid] += 1
-        cases.append({"name": name, "bindings": {"blocks": deepcopy(bindings)},
-                      "facts": {"facts": deepcopy(facts)}})
+            extra = {"shrunk_blocks": sorted(shrunk), "shrink_rounds": rounds, "trial_shrunk_blocks": len(shrunk),
+                     "copy_tiers": {}, "capacity_fallbacks": []}
+        else:
+            bindings, facts, tiers = _fill(g, plan, th, name)
+            fallbacks = set()
+            for _ in range(len(_TIERS)):
+                res = compile_block_graph_html(g, {"blocks": bindings}, trial_mode=True, fact_values=facts)
+                bad = {bid for bid in _fit_offenders(res) & set(bindings) if tiers[bid] < _TIERS[-1]}
+                if not bad:
+                    break
+                for bid in bad:
+                    tiers[bid] += 1
+                    fallbacks.add(bid)
+                bindings, facts, tiers = _fill(g, plan, th, name, tiers)
+            res = compile_block_graph_html(g, {"blocks": bindings}, trial_mode=True, fact_values=facts)
+            extra = {"shrunk_blocks": [], "shrink_rounds": 0, "trial_shrunk_blocks": 0,
+                     "copy_tiers": {bid: t for bid, t in tiers.items() if t and bid in bindings},
+                     "capacity_fallbacks": sorted(fallbacks)}
+        cases.append({"name": name, "bindings": {"blocks": deepcopy(bindings)}, "facts": {"facts": deepcopy(facts)},
+                      "fit_warnings": list(res["fit_warnings"]), **extra})
     return cases

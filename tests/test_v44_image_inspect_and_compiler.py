@@ -102,9 +102,12 @@ def test_reference_colors_and_support():
     assert all(0 < s["share"] <= 1 for s in palette["swatches"])
     # This reference has a pale canvas, deep blue ink and turquoise, orange and red details.
     assert obs["tone"] == "light" and obs["dimensions"]["aspect_class"] == "4:3"
-    assert check_blueprint_pixel_support(blueprint(), obs) == {
-        "supported": True, "blocking_reasons": [], "warnings": [], "measured_palette_overlap": 1.0,
-    }
+    sup = check_blueprint_pixel_support(blueprint(), obs)
+    assert sup["supported"] is True
+    assert sup["blocking_reasons"] == []
+    assert sup["warnings"] == []
+    assert sup["measured_palette_overlap"] == 1.0
+    assert sup["reference_alignment_score"] >= 0.70
 
 
 def test_tall_poster_and_color_distance(tmp_path):

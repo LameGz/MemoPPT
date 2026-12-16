@@ -453,12 +453,14 @@ _EXTRACT_JS = r"""
     if (w <= 0.05) return null;
     const c = parseRgba(cs[`border${side}Color`]);
     if (!c) return null;
-    return { width_px: Math.round(w * 100) / 100, color: c.hex, alpha: c.alpha };
+    const out = { width_px: Math.round(w * 100) / 100, color: c.hex, alpha: c.alpha };
+    if (st === 'dashed' || st === 'dotted') out.style = st;
+    return out;
   }
 
   function borderSideKey(b) {
     if (!b) return 'none';
-    return `${Math.round(b.width_px * 2) / 2}|${b.color}|${Math.round(b.alpha * 20) / 20}`;
+    return `${Math.round(b.width_px * 2) / 2}|${b.color}|${Math.round(b.alpha * 20) / 20}|${b.style || 'solid'}`;
   }
 
   function boxStyle(el) {

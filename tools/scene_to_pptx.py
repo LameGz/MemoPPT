@@ -315,6 +315,11 @@ def _set_border(
     alpha = float(border.get("alpha", 1.0))
     if alpha < 0.999:
         etree.SubElement(clr, f"{{{A}}}alpha", val=str(int(round(max(0.0, min(1.0, alpha)) * 100000))))
+    bstyle = str(border.get("style") or "").lower()
+    if bstyle == "dashed":
+        etree.SubElement(ln, f"{{{A}}}prstDash", val="dash")
+    elif bstyle == "dotted":
+        etree.SubElement(ln, f"{{{A}}}prstDash", val="sysDot")
 
 
 def _set_outer_shadow(sp_pr: etree._Element, shadow: dict[str, Any] | None) -> None:

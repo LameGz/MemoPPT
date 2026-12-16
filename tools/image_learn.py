@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from hashlib import sha256
 import json
+from math import dist
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
@@ -34,6 +35,7 @@ import image_inspect
 import image_store
 import pptx_to_block_graph
 import topology_lint
+import visual_critic
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -64,7 +66,29 @@ def _is_v2_blueprint(bp: dict[str, Any]) -> bool:
     return isinstance(bp, dict) and bp.get("schema") == block_graph.SCHEMA_V2
 
 
-def _verify_blueprint_trials(blueprint: dict[str, Any]) -> dict[str, Any]:
+def _brand_preserved(blueprint: dict[str, Any], html: str) -> bool:
+    """Require each relevant brand swatch to survive as paint in the trial."""
+    style = blueprint["style"]
+    bg = bytes.fromhex(style["background"][1:])
+    blocks = blueprint["blocks"]
+    decorated = any(b.get("frame", "none") != "none" or b.get("header", "none") != "none"
+                    or b["kind"] == "icon" for b in blocks)
+    # Inspect paint attributes and chart configuration, excluding prose and metadata.
+    paint = re.findall(r'''(?:style|fill|stroke|stop-color)=["']([^"']+)["']''', html, re.I)
+    paint.extend(re.findall(r"<script\b[^>]*application/json[^>]*>(.*?)</script>", html, re.S | re.I))
+    actual = [bytes.fromhex(c) for c in set(re.findall(r"#([a-fA-F0-9]{6})\b", " ".join(paint)))]
+    for role in ("primary", "accent"):
+        color = bytes.fromhex(style[role][1:])
+        if max(color)-min(color) < 36 or dist(color, bg) < 65:
+            continue
+        if decorated or any(b.get("accent_role") == role for b in blocks):
+            if not any(dist(color, c) <= 60 for c in actual):
+                return False
+    return True
+
+
+def _verify_blueprint_trials(blueprint: dict[str, Any], *,
+                             pixel_support: dict[str, Any] | None = None) -> dict[str, Any]:
     """Run real deterministic verification across short, long-stress, and cross-domain cases."""
     is_v2 = _is_v2_blueprint(blueprint)
     cases = (
@@ -79,10 +103,15 @@ def _verify_blueprint_trials(blueprint: dict[str, Any]) -> dict[str, Any]:
     all_passed = True
     cross_domain_passed = False
     topo_scores: list[float] = []
+    trial_pages: list[tuple[Path, dict[str, Any]]] = []
+    shrunk = 0
+    brand_ok = True
 
     with TemporaryDirectory(prefix="memoppt-img-trial-") as tmp:
         root = Path(tmp)
         for idx, case in enumerate(cases, 1):
+            reduced = case.get("shrunk_blocks") or 0
+            shrunk += reduced if isinstance(reduced, int) else len(reduced)
             cname = str(case.get("name") or f"case_{idx}")
             cdir = root / f"case_{idx}_{re.sub(r'[^A-Za-z0-9_-]', '_', cname)}"
             hdir = cdir / "html"
@@ -124,6 +153,9 @@ def _verify_blueprint_trials(blueprint: dict[str, Any]) -> dict[str, Any]:
                 })
                 continue
 
+            page, = Path(inj["metrics"]["html_dir"]).glob("*.html")
+            if is_v2 and not _brand_preserved(blueprint, page.read_text(encoding="utf-8")):
+                brand_ok = False
             scene_rep = html_to_scene.extract_deck(
                 inj["metrics"]["html_dir"],
                 sdir,
@@ -152,7 +184,7 @@ def _verify_blueprint_trials(blueprint: dict[str, Any]) -> dict[str, Any]:
                 topo_scores.append(topo_score)
                 if topo_rep["status"] != "passed" or topo_score < 0.99:
                     stage = "topology_lint"
-                    problems.extend(topo_rep.get("problems", []))
+                    problems.extend(topo_rep.get("problems") or [{"code": "low_topology_score"}])
             ok = lint_rep["status"] == "passed" and not problems
             if not ok:
                 all_passed = False
@@ -170,13 +202,43 @@ def _verify_blueprint_trials(blueprint: dict[str, Any]) -> dict[str, Any]:
             if topo_score is not None:
                 entry["topology_score"] = topo_score
             case_results.append(entry)
+            trial_pages.append((page, entry))
 
+        all_visual_ok = False
+        if trial_pages:
+            critic = visual_critic.critique_html_dir([path for path, _ in trial_pages])
+            slides = critic.get("slides", [])
+            all_visual_ok = (critic["status"] == "passed" and not critic.get("problems")
+                             and len(slides) == len(cases))
+            for (_, entry), slide in zip(trial_pages, slides):
+                # Only codes are persisted, never DOM snippets or local filenames.
+                entry["visual_problems"] = [p["code"] for p in slide["problems"]]
+                entry["visual_warnings"] = [p["code"] for p in slide["warnings"]]
+                entry["block_frames_checked"] = slide["dom"]["block_frames_checked"]
+
+    alignment = float(pixel_support.get("reference_alignment_score", 0.0)) if pixel_support is not None else None
+    visual_ok = bool(all_passed and all_visual_ok)
+    ref_fidelity = bool(
+        is_v2
+        and visual_ok
+        and brand_ok
+        and topo_scores
+        and min(topo_scores) >= 0.99
+        and pixel_support
+        and pixel_support.get("supported")
+        and alignment is not None
+        and alignment >= 0.65
+    )
     out: dict[str, Any] = {
         "all_passed": all_passed,
         "blueprint_trial_passed": all_passed,
-        "reference_fidelity": False,  # Reference image geometry is not pixel-compared against compiled output
+        "reference_alignment_score": alignment,
+        "reference_fidelity": ref_fidelity,
         "transfer_verified": bool(all_passed and cross_domain_passed),
-        "visual_verified": False,
+        "visual_verified": visual_ok,
+        "brand_color_preserved": brand_ok if is_v2 else None,
+        "trial_shrunk_blocks": shrunk,
+        "warnings": [] if brand_ok else ["brand_color_dropped"],
         "trial_cases_passed": sum(1 for r in case_results if r["passed"]),
         "trial_cases_total": len(case_results),
         "cases": case_results,
@@ -184,6 +246,8 @@ def _verify_blueprint_trials(blueprint: dict[str, Any]) -> dict[str, Any]:
     }
     if topo_scores:
         out["topology_score"] = round(min(topo_scores), 4)
+    if blueprint.get("source_ref"):
+        out["source_ref"] = image_store.clean_source_ref(blueprint["source_ref"])
     return out
 
 
@@ -258,11 +322,15 @@ def learn_image_cmd(
         raise ValueError(f"blueprint_not_found: {blueprint_path}")
     raw_bp = json.loads(bp_file.read_text(encoding="utf-8"))
     is_v2 = _is_v2_blueprint(raw_bp)
+    legacy_ref = None
     if is_v2:
         raw_bp = dict(raw_bp)
         raw_bp["origin"] = "image_host_inferred"
         raw_bp["geometry_basis"] = "host_estimated"
         raw_bp["source_content"] = "excluded"
+        # v5.0 can compile the graph but cannot consume v5.1 provenance.
+        if "source_ref" in raw_bp and not hasattr(block_graph, "_validate_source_ref"):
+            legacy_ref = image_store.clean_source_ref(raw_bp.pop("source_ref"))
         clean_bp = block_graph.validate_block_graph(raw_bp)
         arch_label = str(clean_bp.get("archetype_hint") or "block_graph")
         cver = block_compiler.BLOCK_COMPILER_VERSION
@@ -276,7 +344,7 @@ def learn_image_cmd(
         reasons = ",".join(support.get("blocking_reasons") or ["unsupported_image_aspect"])
         raise ValueError(f"image_not_eligible_for_archetype: {reasons}")
 
-    verification = _verify_blueprint_trials(clean_bp)
+    verification = _verify_blueprint_trials(clean_bp, pixel_support=support)
     if not verification["all_passed"]:
         failed = [f"{c['name']}({c['stage']})" for c in verification["cases"] if not c["passed"]]
         raise ValueError("blueprint_trial_failed: " + ", ".join(failed))
@@ -290,6 +358,8 @@ def learn_image_cmd(
         "trial_cases_passed": verification["trial_cases_passed"],
         "transfer_verified": verification["transfer_verified"],
     }
+    if legacy_ref:
+        proposal_body["source_ref"] = verification["source_ref"] = legacy_ref
     proposal_sha = _sha256_bytes(_canonical_json(proposal_body).encode("utf-8"))
 
     if confirmed is not True:
@@ -310,6 +380,8 @@ def learn_image_cmd(
         if is_v2:
             prev_out["block_count"] = len(clean_bp["blocks"])
             prev_out["relation_count"] = len(clean_bp["relations"])
+            if verification.get("source_ref"):
+                prev_out["source_ref"] = verification["source_ref"]
         return prev_out
 
     if not sha256_digest or sha256_digest != proposal_sha:

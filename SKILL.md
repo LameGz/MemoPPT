@@ -4,10 +4,10 @@ description: 收到用户发来的 PPT 或 PPTX、制作新幻灯片、学习好
 license: MIT
 compatibility: Python 3.10+. Trial fills require Playwright Chromium. Native visual verification uses Windows PowerPoint.
 metadata:
-  version: "5.0.0"
+  version: "5.1.0"
 ---
 
-# MemoPPT 5.0
+# MemoPPT 5.1
 
 Hermes 或其他 Coding Agent 负责和用户商量学习范围、选择设计与核对材料。MemoPPT 在本机测量、保存、试填和编译。无需连接模型供应商或新建知识库。
 
@@ -27,7 +27,7 @@ Hermes 或其他 Coding Agent 负责和用户商量学习范围、选择设计�
 2. 用户要求分析或准备学习时，用 `inspect <文件> --pages 2,4 --designs` 读取指定页。讲清哪种关系值得留、适合什么材料、哪些不能确认。默认不写审阅文件。`-o` 的完整清单含原文，只按需留在私有项目中。
 3. 将本轮确认与本次文件摘要、页码、模块一一对应。明确同意后才对 `learn` 使用 `--confirmed`。整页用 `--scope layouts`，局部用 `--scope modules`，两者都要才用 `--scope both`。只选一个模块时传 `--patterns` 限制范围。各页选择不同要分别调用。不要扩大范围。按页报告新增、重复、跳过和原因。
 4. 仅学版式时，不运行素材扫描、整稿归档、`mark-final` 或 `--save-templates`。用户授权的原有图库和知识库都可选。没有知识库就用本次材料，缺少证据就列清单。查图、收图和长期记忆需分别取得同意。
-5. **收到参考截图/信息图（PNG/JPG/WebP）时**：先用 `inspect-image <图片> --grid-out grid.png` 在本地只读测量色板、画幅与留白；具备多模态视觉的宿主结合网格图生成不含原文和原图的 **`memoppt.blueprint/2` 可组合多面板 Block-Graph**（支持气泡、胶囊标题、原生表格、趋势柱图、双栏 VS 流程、3D 主图叠标、折线/弯折箭头与合法叠放；亦向下兼容 `memoppt.blueprint/1`），先运行不带 `--confirmed` 的 `learn-image` 走完 3 组跨主题试填并同时通过 `deck_lint` 与 `topology_lint(strict=True)`，经用户明确同意后再带 `--confirmed --sha256` 存入隔离的 `image_archetypes` / `image_styles` 表（绝不混入 OOXML `personal_layouts`）。竖版长图仅允许 `--scope style`。新稿召回后可用 `apply-archetype`（可选 `--emit-recipe`）直接编译全部异构区块，或用只读 `recipe` 导出动态参数化的 `memoppt.design-recipe/1`。
+5. **收到参考截图/信息图/咨询 PDF 渲染页（PNG/JPG/WebP）时**：先用 `inspect-image <图片> --grid-out grid.png` 在本地只读测量色板、空间墨迹网格、主体栏数与品牌色覆盖；具备多模态视觉的宿主结合网格图生成不含原文和原图的 **`memoppt.blueprint/2` 可组合多面板 Block-Graph**，必须如实还原视觉层级（如白底外阴影卡 `elevated`、上下规则线栏 `ruled`、左侧强调条 `accent_left`、虚线呼出框 `dashed`、顶/侧导航 `nav_strip`/`nav_rail`、标题/副标题品牌色 `title_color_role`/`subtitle_color_role`、线性图标 `icon_kind`、原生多系列图表 `column_grouped`/`bar_grouped`/`line_series`、页脚 `footer` 及无路径溯源 `source_ref: {doc_tag, page_num, purpose}`），**禁止**把多系列数据图降级成 KPI 卡片、把有栏头/阴影/品牌色的页面退化成全 `header="none"` 素颜灰框。先运行不带 `--confirmed` 的 `learn-image` 依次通过原图空间/品牌色核验、3 组诚实试填（不暗中截断文案）、`deck_lint`、`topology_lint(strict=True)` 与 `visual_critic` 框内空洞校验，经用户明确同意后再带 `--confirmed --sha256` 存入隔离的 `image_archetypes` / `image_styles` 表（绝不混入 OOXML `personal_layouts`）。竖版长图仅允许 `--scope style`。新稿召回后优先按信息结构匹配，再用 `apply-archetype`（可选 `--emit-recipe`）编译全部异构区块，或用只读 `recipe` 导出动态参数化的 `memoppt.design-recipe/1`。
 6. **从复杂旧 PPTX 提取视觉风格 DNA 或多面板块图谱时**：
    - 风格 DNA：`learn-style <文件> --genre <体裁>` 两阶段预览并经 `--confirmed --sha256` 存入 `pptx_style_dna` 表，`compose --style-id` 透传（含无卡片 `flat` / 细线 `divider`），`styles --retire / --restore --confirmed` 对称停用恢复。
    - 多面板块图谱：`inspect-blocks <文件> [--pages ...]` 只读提取复杂旧稿的实测 `memoppt.blueprint/2`（不含原文原图）；`learn-blocks <文件> --genre <体裁> --page <页码>` 经 3 组跨主题试填与 `topology_lint(strict=True)` 预览后，带 `--confirmed --sha256` 存入 `image_archetypes`（永久保留 `origin="ooxml_measured"`，绝不污染 `personal_layouts`），新稿同样用 `apply-archetype` 或 `recipe` 复用。

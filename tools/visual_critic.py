@@ -157,6 +157,61 @@ _DOM_CRITIC_JS = r"""
     }
   }
 
+  // Compiler frames and their content are often absolute-positioned siblings.
+  const parts = new Map();
+  for (const el of document.querySelectorAll('[data-ppt-block-id]')) {
+    if (!isVisible(el) || el.closest('[data-ppt-texture]')) continue;
+    const id = el.dataset.pptBlockId;
+    if (!parts.has(id)) parts.set(id, []);
+    parts.get(id).push(el);
+  }
+  const content = [];
+  for (const [id, elements] of parts) {
+    for (const el of elements) {
+      if (el.dataset.pptBlockPart === 'frame') continue;
+      if (el.matches('img, table, svg, [data-ppt="chart"], [data-ppt-block-part="icon"]')) {
+        content.push({id, rect: el.getBoundingClientRect()});
+      } else if (textChars(el)) {
+        // Use actual line bounds even when the text box has a fixed height.
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        for (const rect of range.getClientRects()) {
+          if (rect.width && rect.height) content.push({id, rect});
+        }
+      }
+    }
+  }
+  let blockFramesChecked = 0;
+  for (const [id, elements] of parts) {
+    for (const frame of elements.filter(el => el.dataset.pptBlockPart === 'frame')) {
+      const r = frame.getBoundingClientRect();
+      if ((r.width >= VW*.92 && r.height >= VH*.85) || r.width < 130 || r.height < 110) continue;
+      const cs = getComputedStyle(frame);
+      const top = r.top + (parseFloat(cs.paddingTop) || 0);
+      const bottom = r.bottom - (parseFloat(cs.paddingBottom) || 0);
+      const innerH = bottom - top;
+      let minT = Infinity, maxB = -Infinity;
+      for (const {id: owner, rect: c} of content) {
+        if (owner !== id && (c.left < r.left || c.right > r.right || c.top < r.top || c.bottom > r.bottom)) continue;
+        if (c.bottom <= top || c.top >= bottom || c.right <= r.left || c.left >= r.right) continue;
+        minT = Math.min(minT, Math.max(top, c.top));
+        maxB = Math.max(maxB, Math.min(bottom, c.bottom));
+      }
+      if (!Number.isFinite(minT)) continue;
+      blockFramesChecked++;
+      const contentH = maxB - minT;
+      const fillRatio = contentH / innerH;
+      if (innerH >= 155 && fillRatio < .38 && innerH - contentH >= 110) {
+        boxVoids.push({
+          element: id, block_id: id, box_h: Math.round(r.height),
+          content_h: Math.round(contentH), inner_fill: Math.round(fillRatio*1000)/1000,
+          top_void_px: Math.round(minT-top), bottom_void_px: Math.round(bottom-maxB),
+          floating_center: false,
+        });
+      }
+    }
+  }
+
   // 2. Detached heading/tag pairs (flex row space-between pushing a small label > 280px from its heading)
   const detachedLabels = [];
   for (const el of allEls) {
@@ -209,6 +264,7 @@ _DOM_CRITIC_JS = r"""
   let visualArea = 0;
   for (const v of document.querySelectorAll('img, svg, table, [data-ppt="chart"], [data-ppt="diagram"]')) {
     if (!isVisible(v)) continue;
+    if (v.matches('[data-ppt-block-part="frame"], [data-ppt-texture]')) continue;
     if (v.closest('svg') && v.tagName.toLowerCase() !== 'svg') continue;
     if (v.closest('[data-ppt="chart"]') && v.getAttribute('data-ppt') !== 'chart') continue;
     const vr = v.getBoundingClientRect();
@@ -270,6 +326,7 @@ _DOM_CRITIC_JS = r"""
     total_chars: bodyTxt.length,
     overflow_px: Math.round(overflowPx),
     box_voids: boxVoids,
+    block_frames_checked: blockFramesChecked,
     bordered_box_count: borderedBoxes.length,
     detached_labels: detachedLabels,
     dead_gaps: deadGaps,
@@ -333,15 +390,19 @@ def _compute_canvas_ink_grid(png_bytes: bytes) -> dict[str, Any]:
 
 
 def critique_html_dir(
-    html_input: str | Path,
+    html_input: str | Path | list[Path],
     *,
     strict: bool = False,
     max_dead_ratio: float = 0.35,
 ) -> dict[str, Any]:
     from playwright.sync_api import sync_playwright
 
-    inp = Path(html_input)
-    if inp.is_file():
+    # Trial pages live in separate directories. Keep their relative assets intact
+    # and run all of them in a single Chromium session.
+    inp = None if isinstance(html_input, list) else Path(html_input)
+    if inp is None:
+        files = list(html_input)
+    elif inp.is_file():
         files = [inp]
     elif inp.is_dir():
         files = sorted(p for p in inp.glob("*.html") if p.is_file())
@@ -435,6 +496,7 @@ def critique_html_dir(
                         "visual_anchor_ratio": dom["visual_anchor_ratio"],
                         "distinct_font_sizes": dom["distinct_font_sizes"],
                         "box_voids": len(dom["box_voids"]),
+                        "block_frames_checked": dom["block_frames_checked"],
                         "detached_labels": len(dom["detached_labels"]),
                         "dead_gaps": len(dom["dead_gaps"]),
                     },

@@ -34,7 +34,7 @@ def _hex(rgb) -> str:
     return "#{:02X}{:02X}{:02X}".format(*map(int, rgb))
 
 
-def _palette(pixels: np.ndarray, bg: np.ndarray) -> dict[str, Any]:
+def _color_bins(pixels: np.ndarray):
     # Use the actual mean inside each RGB bin so flat brand colors survive unchanged.
     flat = pixels.reshape(-1, 3)
     bins = (flat // 16) @ np.array([256, 16, 1])
@@ -43,8 +43,13 @@ def _palette(pixels: np.ndarray, bg: np.ndarray) -> dict[str, Any]:
     top = top[counts[top] > 0]
     sums = np.stack([np.bincount(bins, weights=c) for c in flat.T], axis=1)
     colors = np.rint(sums[top] / counts[top, None]).astype(int)
+    return bins, counts, top, colors
+
+
+def _palette(pixels: np.ndarray, bg: np.ndarray, color_bins=None) -> dict[str, Any]:
+    bins, counts, top, colors = color_bins or _color_bins(pixels)
     swatches = [
-        {"hex": _hex(color), "share": round(int(counts[i]) / len(flat), 6)}
+        {"hex": _hex(color), "share": round(int(counts[i]) / len(bins), 6)}
         for i, color in zip(top[:12], colors)
     ]
     surface = next((c for c in colors if 6 <= dist(bg, c) <= 52 and np.ptp(c) < 50), bg)
@@ -77,9 +82,26 @@ def _runs(profile: np.ndarray) -> list[tuple[int, int]]:
     return [(int(run[0]), int(run[-1]) + 1) for run in runs]
 
 
-def _layout(pixels: np.ndarray, bg: np.ndarray) -> dict[str, Any]:
+def _layout(pixels: np.ndarray, bg: np.ndarray, color_bins=None) -> dict[str, Any]:
+    pixels = pixels.astype(np.int16, copy=False)
     h, w = pixels.shape[:2]
     ink = np.abs(pixels - bg).max(axis=2) > 22
+    body = ink[int(.16*h):int(.86*h)+1]
+    body_cols = _runs(body.mean(axis=0))
+    bins, counts, top, colors = color_bins or _color_bins(pixels)
+    accents = []
+    for index, color in zip(top, colors):
+        share = int(counts[index]) / (w*h)
+        if share < .002:
+            break
+        if np.ptp(color) < 36 or dist(color, bg) < 65:
+            continue
+        ys, xs = np.nonzero(bins.reshape(h, w) == index)
+        bbox = (xs.min()/w, ys.min()/h, (np.ptp(xs)+1)/w, (np.ptp(ys)+1)/h)
+        accents.append({"hex": _hex(color), "share": round(share, 6),
+                        "bbox": [round(float(n), 6) for n in bbox]})
+        if len(accents) == 8:
+            break
     edges = np.zeros_like(ink)
     for axis in (0, 1):
         edges |= np.abs(np.diff(pixels, axis=axis, prepend=pixels.take([0], axis=axis))).max(axis=2) > 18
@@ -102,6 +124,10 @@ def _layout(pixels: np.ndarray, bg: np.ndarray) -> dict[str, Any]:
             for row in np.array_split(edges, min(10, h))
         ],
         "candidate_regions": regions,
+        "ink_grid": [[round(float(cell.mean()), 4) for cell in np.array_split(row, 12, axis=1)]
+                     for row in np.array_split(ink, 8)],
+        "detected_body_columns": sum(b-a >= .04*w for a, b in body_cols),
+        "accent_color_coverage": accents,
     }
 
 
@@ -170,6 +196,7 @@ def inspect_image(source_path: str | Path, *, grid_out: str | Path | None = None
         if grid == path.resolve() or (grid.exists() and grid.samefile(path)):
             raise ValueError("grid_overwrites_source")
         _grid(rgb, grid, dark)
+    color_bins = _color_bins(pixels)
     return {
         "schema": OBSERVATION_SCHEMA,
         "dimensions": {
@@ -177,11 +204,47 @@ def inspect_image(source_path: str | Path, *, grid_out: str | Path | None = None
             "whole_slide_eligible": aspect in ("16:9", "16:10", "4:3"),
         },
         "has_alpha": alpha, "tone": "dark" if dark else "light",
-        "palette": _palette(pixels, bg), "layout_hints": _layout(pixels, bg),
+        "palette": _palette(pixels, bg, color_bins), "layout_hints": _layout(pixels, bg, color_bins),
         "provenance": {"geometry_basis": "pixel_measured", "vision_required": True, "source_stored": False},
         "supported_archetypes": list(SUPPORTED_ARCHETYPES),
         "grid_preview": str(grid) if grid else None,
     }
+
+
+def _cell_weights(start, size, count, margin=0):
+    pos = np.arange(count)
+    return np.maximum(0, np.minimum(pos+1, (start+size+margin)*count)
+                      - np.maximum(pos, (start-margin)*count))
+
+
+def _grid_mean(grid, box, margin):
+    """Area-weighted mean, including partial cells at the edges of the box."""
+    x, y, w, h = box
+    rows, cols = grid.shape
+    wx, wy = _cell_weights(x, w, cols, margin), _cell_weights(y, h, rows, margin)
+    return float(wy @ grid @ wx) / max(1e-9, wx.sum()*wy.sum())
+
+
+def _reference_grid(hints):
+    if hints.get("ink_grid"):
+        return np.asarray(hints["ink_grid"], dtype=float)
+    # Reconstruct approximate cell densities from older region-only observations.
+    grid = np.zeros((8, 12))
+    for region in hints.get("candidate_regions", []):
+        x, y, w, h = region["box"]
+        dx, dy = _cell_weights(x, w, 12), _cell_weights(y, h, 8)
+        grid += np.outer(dy, dx) * region.get("ink_ratio", 1)
+    return np.minimum(grid, 1)
+
+
+def _body_columns(boxes):
+    spans = sorted((x, x+w) for x, y, w, h in boxes if .16 <= y+h/2 <= .86 and w <= .55)
+    count, right = 0, -1
+    for left, end in spans:
+        if left >= right - 1e-6:
+            count += 1
+        right = max(right, end)
+    return count
 
 
 def check_blueprint_pixel_support(blueprint: dict[str, Any], observation: dict[str, Any]) -> dict[str, Any]:
@@ -196,13 +259,73 @@ def check_blueprint_pixel_support(blueprint: dict[str, Any], observation: dict[s
         any(dist(rgb(style[role]), color) <= 75 for color in measured)
         for role in ("background", "primary", "accent")
     ) / 3
-    reasons = [] if observation["dimensions"]["whole_slide_eligible"] else ["aspect_not_slide_eligible"]
+    hints = observation.get("layout_hints", {})
+    blocks = blueprint.get("blocks", [])
+    parents = {b["parent"] for b in blocks if b.get("parent")}
+    leaves = [b for b in blocks if b["kind"] != "group" or
+              (b.get("id") not in parents and not b.get("children"))]
+    boxes = [b["box"] for b in (leaves if blocks else blueprint.get("regions", []))]
+    grid = _reference_grid(hints)
+    rows, cols = grid.shape
+    active = [((j+.5)/cols, (i+.5)/rows) for i, j in np.argwhere(grid >= .035).tolist()]
+    covered = sum(any(x-.04 <= cx <= x+w+.04 and y-.04 <= cy <= y+h+.04
+                      for x, y, w, h in boxes) for cx, cy in active)
+    coverage = covered / max(1, len(active))
+    large = [b for b in boxes if b[2]*b[3] >= .015]
+    empty = sum(int(_grid_mean(grid, b, .03) < .012) for b in large) / max(1, len(large))
+    bp_cols, obs_cols = _body_columns(boxes), hints.get("detected_body_columns", 0)
+    delta = abs(bp_cols-obs_cols) if min(bp_cols, obs_cols) >= 2 else 0
+
+    colors = [rgb(style[k]) for k in ("primary", "accent", "accent_2") if style.get(k)]
+    colors.extend(rgb(c) for c in style.get("ladder", []))
+    brand_swatches = [s for s in hints.get("accent_color_coverage", []) if s["share"] >= .004]
+    brands = [rgb(s["hex"]) for s in brand_swatches]
+    brand_share_total = sum(float(s["share"]) for s in brand_swatches)
+    brand = sum(any(dist(b, c) <= 85 for c in colors) for b in brands)/len(brands) if brands else 1.0
+    tone_mismatch = observation["tone"] != style["tone"]
+    score = .30*coverage + .20*(1-empty) + .25*overlap + .25*brand
+    if delta >= 2:
+        score -= .15
+    elif delta == 1:
+        score -= .08
+    if tone_mismatch:
+        score -= .20
+    score = round(max(0., min(1., score)), 6)
+    eligible = observation["dimensions"]["whole_slide_eligible"]
+    reasons = [] if eligible else ["aspect_not_slide_eligible"]
+    if len(active) >= 3 and coverage < .35:
+        reasons.append("low_layout_ink_coverage")
+    if active and len(boxes) >= 3 and empty > .55:
+        reasons.append("hallucinated_empty_blocks")
+    if active and score < .50:
+        reasons.append("reference_structure_mismatch")
+    if eligible and tone_mismatch and overlap < .34:
+        reasons.append("tone_and_palette_mismatch")
+    if eligible and brands and brand_share_total >= .005 and brand == 0.0 and overlap < .67:
+        reasons.append("brand_palette_mismatch")
+    if eligible and delta >= 2 and brand < .5:
+        reasons.append("column_structure_mismatch")
     warnings = []
-    if observation["tone"] != style["tone"]:
+    if tone_mismatch:
         warnings.append("tone_mismatch")
     if overlap < 0.5:
         warnings.append("low_palette_overlap")
+    if delta:
+        warnings.append("column_count_mismatch")
+    if brand < .5:
+        warnings.append("brand_accent_missing")
+    body = [b for b in blocks if b["kind"] != "group"]
+    if len(body) >= 5 and not blueprint.get("relations"):
+        warnings.append("zero_relations_on_complex_graph")
+    evidence = [b.get("evidence") or b for b in blocks]
+    if evidence and all(e.get("confidence") == .8 and e.get("basis") == "host_inferred" for e in evidence):
+        warnings.append("default_confidence_only")
+    framed = [b for b in body if b.get("frame", "none") != "none" or .16 <= b["box"][1]+b["box"][3]/2 <= .86]
+    if len(framed) >= 3 and all(b.get("header", "none") == "none" for b in framed):
+        warnings.append("header_all_none")
     return {
         "supported": not reasons, "blocking_reasons": reasons,
         "warnings": warnings, "measured_palette_overlap": overlap,
+        "layout_ink_coverage": coverage, "empty_block_ratio": empty, "body_column_count": bp_cols,
+        "brand_color_match": brand, "column_count_delta": delta, "reference_alignment_score": score,
     }
