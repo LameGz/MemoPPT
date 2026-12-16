@@ -29,7 +29,11 @@ BLOCK_KINDS = (
     "free_svg",
 )
 COMBINATORS = ("stack", "grid", "split", "overlay")
-FRAMES = ("none", "hairline", "tint", "solid", "bubble", "chevron", "elevated", "ruled", "accent_left", "dashed")
+FRAMES = ("none", "hairline", "tint", "solid", "bubble", "chevron", "elevated", "ruled", "accent_left", "dashed",
+          "bracket")
+# Consulting typography scale: optional per-style pixel overrides (inclusive bounds).
+TYPE_SCALE_BOUNDS = {"title_px": (24, 56), "subtitle_px": (13, 30), "heading_px": (14, 32), "body_px": (12, 24),
+                     "label_px": (10, 18), "footer_px": (10, 16)}
 HEADERS = ("none", "text", "pill", "tab", "rule")
 TEXTURES = ("none", "dot", "grid", "circuit")
 DENSITIES = ("sparse", "balanced", "dense")
@@ -137,7 +141,7 @@ def _validate_style(raw: Any) -> dict[str, Any]:
         raise ValueError("invalid_style")
     req = {"tone", "background", "surface", "primary", "accent", "text", "muted"}
     allowed = req | {"accent_2", "ladder", "texture", "density", "pill_headers", "boxed_target", "dark_fill_ratio",
-                     "font_family"}
+                     "font_family", "type_scale"}
     if not req.issubset(raw) or set(raw) - allowed:
         raise ValueError("invalid_style")
     if raw["tone"] not in ("light", "dark"):
@@ -181,6 +185,15 @@ def _validate_style(raw: Any) -> dict[str, Any]:
         if not isinstance(ff, str) or not _FONT_RE.fullmatch(ff.strip()) or ff != ff.strip():
             raise ValueError("invalid_style_font_family")
         out["font_family"] = ff
+    if "type_scale" in raw:
+        ts = raw["type_scale"]
+        if not isinstance(ts, dict) or set(ts) - set(TYPE_SCALE_BOUNDS):
+            raise ValueError("invalid_type_scale")
+        for key, val in ts.items():
+            lo, hi = TYPE_SCALE_BOUNDS[key]
+            if type(val) not in (int, float) or not math.isfinite(val) or not lo <= val <= hi:
+                raise ValueError("invalid_type_scale_value")
+        out["type_scale"] = {k: (int(v) if float(v).is_integer() else round(float(v), 1)) for k, v in ts.items()}
     if (
         contrast_ratio(out["text"], out["background"]) < 4.5
         or contrast_ratio(out["text"], out["surface"]) < 4.5

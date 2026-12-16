@@ -297,6 +297,35 @@ _DOM_CRITIC_JS = r"""
     }
   }
 
+  // Use role containers so inline emphasis doesn't double-count a paragraph.
+  const titles = [], headings = [], bodies = [];
+  const titleSelector = 'h1, .cover-title, .slide-title, [data-ppt-role="title"], [data-ppt-role="display"]';
+  for (const el of document.querySelectorAll(titleSelector + ', [data-ppt-block-part="text"], p')) {
+    if (!isVisible(el) || !textChars(el) || el.closest('[data-ppt="notes"], [data-ppt="chart"], svg')) continue;
+    const cs = getComputedStyle(el);
+    const size = parseFloat(cs.fontSize), weight = parseFloat(cs.fontWeight);
+    if (!(size > 0)) continue;
+    if (el.matches(titleSelector)) titles.push(size);
+    else if (el.dataset.pptBlockPart === 'text' && weight >= 600) headings.push(size);
+    else if (el.tagName === 'P' && weight < 600) bodies.push(size);
+  }
+  function median(values) {
+    values.sort((a, b) => a - b);
+    const mid = Math.floor(values.length / 2);
+    return values.length % 2 ? values[mid] : (values[mid-1] + values[mid]) / 2;
+  }
+  const bodySize = bodies.length ? median(bodies) : null;
+  let redundantAxes = 0, missingFormats = 0;
+  for (const script of document.querySelectorAll('[data-ppt="chart"] script[type="application/json"]')) {
+    let spec;
+    try { spec = JSON.parse(script.textContent); }
+    catch { continue; } // html_to_scene reports malformed chart JSON.
+    if (spec?.data_labels !== true) continue;
+    if (spec.categories?.length * spec.series?.length >= 12 &&
+        spec.value_axis !== false && spec.gridlines !== false) redundantAxes++;
+    if (!spec.number_format && /[%％]|占比|比例/.test(bodyTxt)) missingFormats++;
+  }
+
   // 6. Table / Chart vs Card / Banner collision check (catches table overflowing into bottom takeaway bar!)
   const blockOverlaps = [];
   const tablesAndCharts = Array.from(document.querySelectorAll('table, [data-ppt="chart"]')).filter(isVisible);
@@ -333,6 +362,13 @@ _DOM_CRITIC_JS = r"""
     block_overlaps: blockOverlaps,
     visual_anchor_ratio: Math.round(visualRatio * 1000) / 1000,
     distinct_font_sizes: fontSizes.size,
+    title_count: titles.length,
+    heading_count: headings.length,
+    body_count: bodies.length,
+    title_to_body_ratio: bodySize && titles.length ? Math.max(...titles) / bodySize : null,
+    heading_to_body_ratio: bodySize && headings.length ? median(headings) / bodySize : null,
+    dense_charts_with_redundant_axis: redundantAxes,
+    charts_missing_unit_format: missingFormats,
     orphan_headings: orphanHeadings,
   };
 }
@@ -477,6 +513,23 @@ def critique_html_dir(
                         "bordered_box_count": dom["bordered_box_count"],
                     })
 
+                title_ratio = dom["title_to_body_ratio"]
+                heading_ratio = dom["heading_to_body_ratio"]
+                if dom["body_count"] >= 2 and (
+                    (title_ratio is not None and title_ratio < 1.8)
+                    or (dom["heading_count"] >= 2 and heading_ratio is not None and heading_ratio < 1.18)
+                ):
+                    s_warns.append({
+                        "code": "flat_type_hierarchy", "page": idx, "file": hf.name,
+                        "title_to_body_ratio": title_ratio, "heading_to_body_ratio": heading_ratio,
+                    })
+                for metric, code in (
+                    ("dense_charts_with_redundant_axis", "chart_redundant_y_axis"),
+                    ("charts_missing_unit_format", "chart_missing_unit_format"),
+                ):
+                    if dom[metric]:
+                        s_warns.append({"code": code, "page": idx, "file": hf.name, "count": dom[metric]})
+
                 for oh in dom["orphan_headings"]:
                     s_warns.append({"code": "orphan_heading_wrap", "page": idx, "file": hf.name, **oh})
 
@@ -495,6 +548,13 @@ def critique_html_dir(
                         "bordered_box_count": dom["bordered_box_count"],
                         "visual_anchor_ratio": dom["visual_anchor_ratio"],
                         "distinct_font_sizes": dom["distinct_font_sizes"],
+                        "title_count": dom["title_count"],
+                        "heading_count": dom["heading_count"],
+                        "body_count": dom["body_count"],
+                        "title_to_body_ratio": title_ratio,
+                        "heading_to_body_ratio": heading_ratio,
+                        "dense_charts_with_redundant_axis": dom["dense_charts_with_redundant_axis"],
+                        "charts_missing_unit_format": dom["charts_missing_unit_format"],
                         "box_voids": len(dom["box_voids"]),
                         "block_frames_checked": dom["block_frames_checked"],
                         "detached_labels": len(dom["detached_labels"]),

@@ -31,7 +31,9 @@ BLOCK_COMPILER_VERSION = "2.0"
 _W, _H = 1280, 720
 _ID = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}")
 _PAD = {"none": 0, "hairline": 14, "tint": 14, "solid": 14, "bubble": 14, "chevron": 10,
-        "elevated": 18, "ruled": 14, "accent_left": 16, "dashed": 14}
+        "elevated": 18, "ruled": 14, "accent_left": 16, "dashed": 14, "bracket": 0}
+# v5.2 consulting typography scale (px); ``style.type_scale`` overrides, deck_lint role floors still apply.
+_TYPE_SCALE = {"title_px": 36, "subtitle_px": 19, "heading_px": 20, "body_px": 14, "label_px": 12, "footer_px": 12}
 # v5.1 consulting frames are always native ``div[data-ppt="shape"]``; the legacy rectangular frames
 # switch to native shapes with ``props.native_frame`` (their v5.0 SVG grammar stays the default).
 _NATIVE_FRAMES = ("elevated", "ruled", "accent_left", "dashed")
@@ -196,17 +198,18 @@ class _Plan:
         self.avoid = {bid: [] for bid in self.by_id}
         for bid, overs in self.overlays.items():
             body = self.body(bid)
+            pad_x, pad_y = self.pads(bid)
             for oid in overs:
                 o = self.rect[oid]
                 side = self.by_id[oid].get("straddle")
                 if side == "top" and _overlap(o, body):
-                    self.inset[bid][0] = max(self.inset[bid][0], o[1] + o[3] - body[1] + 6 - _PAD[self.frame(bid)])
+                    self.inset[bid][0] = max(self.inset[bid][0], o[1] + o[3] - body[1] + 6 - pad_y)
                 elif side == "bottom" and _overlap(o, body):
-                    self.inset[bid][2] = max(self.inset[bid][2], body[1] + body[3] - o[1] + 6 - _PAD[self.frame(bid)])
+                    self.inset[bid][2] = max(self.inset[bid][2], body[1] + body[3] - o[1] + 6 - pad_y)
                 elif side == "left" and _overlap(o, body):
-                    self.inset[bid][3] = max(self.inset[bid][3], o[0] + o[2] - body[0] + 6 - _PAD[self.frame(bid)])
+                    self.inset[bid][3] = max(self.inset[bid][3], o[0] + o[2] - body[0] + 6 - pad_x)
                 elif side == "right" and _overlap(o, body):
-                    self.inset[bid][1] = max(self.inset[bid][1], body[0] + body[2] - o[0] + 6 - _PAD[self.frame(bid)])
+                    self.inset[bid][1] = max(self.inset[bid][1], body[0] + body[2] - o[0] + 6 - pad_x)
                 else:
                     self.avoid[bid].append(o)
 
@@ -231,6 +234,13 @@ class _Plan:
 
     def frame(self, bid):
         return self.by_id[bid]["frame"]
+
+    def pads(self, bid):
+        """``(horizontal, vertical)`` frame padding; wide elevated cards get executive breathing room."""
+        frame = self.by_id[bid]["frame"]
+        if frame == "elevated" and self.rect[bid][2] >= 260:
+            return 24.0, 22.0
+        return _PAD[frame], _PAD[frame]
 
     def header_h(self, bid):
         b = self.by_id[bid]
@@ -285,9 +295,9 @@ class _Plan:
     def inner(self, bid):
         x, y, w, h = self.body(bid)
         b = self.by_id[bid]
-        pad = _PAD[b["frame"]]
+        pad_x, pad = self.pads(bid)
         t, rgt, btm, lft = self.inset[bid]
-        pl = pr = pad
+        pl = pr = pad_x
         if b["frame"] == "chevron":
             pl, pr = h * 0.32 + 12, h * 0.5 + 8
         elif b["frame"] != "none" and b["props"].get("shape") == "pill":
@@ -330,6 +340,97 @@ class _Compiler:
         self.contrasts = []
         self.cur = None
         self.uid = 0
+        self.no_icon = False
+        ts = dict(_TYPE_SCALE, body_px=15 if self.style.get("density") == "sparse" else 14)
+        ts.update(self.style.get("type_scale") or {})
+        self.ts = ts
+        # An explicit ``style.type_scale`` opts the whole slide into the v5.2 consulting defaults.
+        self.consulting = bool(self.style.get("type_scale"))
+
+    # -- v5.2 consulting structures -------------------------------------------
+    def consult_card(self, b):
+        """Consulting frames (and any framed card on a ``type_scale`` slide) use the steady heading/body scale."""
+        return self.framed_card(b) and (b["frame"] in _NATIVE_FRAMES or self.consulting)
+
+    def rule_band(self, bid):
+        """Header band height above the rule of a ``ruled`` column with a tinted body panel (``None`` if off)."""
+        b = self.plan.by_id[bid]
+        p = b["props"]
+        if b["frame"] != "ruled" or not (p.get("body_fill") == "tint" or p.get("header_above_rule")):
+            return None
+        data = self.bind.get(bid, {})
+        head = data.get("heading") or data.get("title")
+        size = self.ts["heading_px"]
+        _, hh = _fit(head, size, self.plan.body(bid)[2], math.ceil(size * 1.3))
+        icon = 38 if p.get("icon_kind") in _ICON_PATHS else 0
+        return float(max(76 if icon else 36, icon + hh + 10))
+
+    def panel_tint(self, role):
+        surface, canvas = self.t["surface"], self.t["canvas"]
+        return surface if surface != canvas and _contrast(surface, canvas) >= 1.06 else _mix(canvas, role, 0.06)
+
+    def outer_bg(self, b):
+        ref = b.get("parent") or b.get("overlay_of")
+        return self.bg_of(ref) if ref else self.t["canvas"]
+
+    def draw_band_header(self, b, data):
+        """Icon + bold heading ABOVE the rule; returns the tinted panel content rect below it."""
+        x, y, w, h = self.plan.body(b["id"])
+        band = self.rule_band(b["id"])
+        role = self.role_color(b["accent_role"])
+        bg = self.outer_bg(b)
+        top = y
+        icon = b["props"].get("icon_kind")
+        if icon in _ICON_PATHS:
+            s, k = 30, 30 / 48
+            col = self.role_color(b["props"].get("icon_color_role") or b["accent_role"])
+            self.svg([x, y, s, s],
+                     f'<g transform="translate({_r(x)} {_r(y)}) scale({k:.4f})" fill="none" stroke="{col}" '
+                     f'stroke-width="3" stroke-linecap="round" stroke-linejoin="round">{_ICON_PATHS[icon]}</g>', "icon")
+            top += s + 8
+        head = data.get("heading") or data.get("title")
+        if _raw(head):
+            size = self.ts["heading_px"]
+            hcol = self.role_text("heading_color_role", bg) or self.strong_on(role, bg)
+            self.p(x, top, w, size, hcol, _plain(head), _raw(head), weight=700, lh=math.ceil(size * 1.3), bg=bg,
+                   part="header")
+        return [x + 16, y + band + 14, max(8.0, w - 32), max(8.0, h - band - 28)]
+
+    def r_bracket(self, b, data):
+        """Horizontal consulting bracket: ``‹──── label ────›`` (text-free SVG) + native centred takeaway."""
+        x, y, w, h = self.plan.body(b["id"])
+        bg = self.bg_of(b["id"])
+        role = self.role_color(b["accent_role"])
+        props = b["props"]
+        head = data.get("heading") or data.get("title") or data.get("label")
+        body = data.get("body") or data.get("text")
+        bodies = body if isinstance(body, list) else [body]
+        hsize = int(_clamp(_num(props.get("heading_size")) or 15, 14, 15))
+        lh = math.ceil(hsize * 1.3)
+        ly = y + lh / 2
+        tip = min(8.0, h / 4)
+        line = self.strong_on(role, bg) if b["accent_role"] != "primary" else role
+        d = [f'<path d="M{_r(x + 1)} {_r(ly)}H{_r(x + w - 1)}" fill="none" stroke="{line}" stroke-width="1.5" '
+             f'stroke-dasharray="4 3"/>',
+             f'<path d="M{_r(x + tip + 1)} {_r(ly - tip)}L{_r(x + 1)} {_r(ly)}L{_r(x + tip + 1)} {_r(ly + tip)}'
+             f'M{_r(x + w - tip - 1)} {_r(ly - tip)}L{_r(x + w - 1)} {_r(ly)}L{_r(x + w - tip - 1)} {_r(ly + tip)}" '
+             f'fill="none" stroke="{line}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>']
+        if _raw(head):
+            lw = min(w - 4 * tip - 16, _text_w(head, hsize) + 28)
+            if lw < _text_w(head, hsize):
+                self.warn("header_overflow")
+            lx = x + (w - lw) / 2
+            d.append(f'<rect x="{_r(lx)}" y="{_r(y)}" width="{_r(lw)}" height="{lh}" fill="{bg}"/>')
+            self.p(lx, y, lw, hsize, self.strong_on(role, bg), _plain(head), _raw(head), weight=700, align="center",
+                   lh=lh, bg=bg, part="header")
+        rule = props.get("bottom_rule", True)
+        if rule:
+            d.append(f'<rect x="{_r(x)}" y="{_r(y + h - 1)}" width="{_r(w)}" height="1" fill="{self.t["hairline"]}"/>')
+        self.svg([x, y, w, h], "".join(d), "frame")
+        paras = [self.para(t, size=max(14, self.ts["body_px"]), min_size=14, weight=600, color=self.ink_on(bg),
+                           align="center", lhr=1.32) for t in bodies]
+        self.emit_stack([x + 16, y + lh + 8, w - 32, max(8.0, h - lh - 8 - (6 if rule else 0))], [{"paras": paras}],
+                        valign="center")
 
     # -- colours -------------------------------------------------------------
     def role_color(self, role):
@@ -348,6 +449,8 @@ class _Compiler:
         fill = b["props"].get("fill")
         if frame in ("hairline", "bubble", "elevated", "dashed"):
             return self.tint_of(role) if fill == "tint" else self.t["surface"]
+        if frame == "ruled" and self.rule_band(bid) is not None:
+            return self.panel_tint(role)
         if frame in ("ruled", "accent_left"):
             return self.tint_of(role) if fill == "tint" else self.t["surface"] if fill == "surface" else None
         if frame == "tint":
@@ -425,7 +528,7 @@ class _Compiler:
             f'height:{h}px;{css}"></div>')
 
     def p(self, x, y, w, size, color, markup, raw, *, role="body", weight=400, align="left", lh=None, bg=None,
-          part="text"):
+          part="text", letter_spacing=None):
         if not markup:
             return 0
         lh = lh or math.ceil(size * 1.35)
@@ -436,10 +539,11 @@ class _Compiler:
         x, y, w = round(x), round(y), max(8, round(w))
         _, h = _fit(raw, size, w, lh)
         self.texts.append((self.cur["id"], [x, y, w, h]))
+        ls = f";letter-spacing:{letter_spacing:g}px" if letter_spacing else ""
         self.front.setdefault(self.cur["id"], []).append(
             f'<p {self.attrs(part)} data-ppt-role="{role}" style="position:absolute;left:{x}px;top:{y}px;'
             f'width:{w}px;font-size:{size}px;line-height:{lh}px;font-weight:{weight};color:{color};'
-            f'text-align:{align}">{markup}</p>')
+            f'text-align:{align}{ls}">{markup}</p>')
         return h
 
     def warn(self, code):
@@ -448,12 +552,12 @@ class _Compiler:
     # -- text fitting ------------------------------------------------------
     @staticmethod
     def para(raw, markup=None, *, size=16, min_size=14, weight=400, role="body", color=None, align="left",
-             gap=4, lhr=1.35):
+             gap=4, lhr=1.35, ls=None):
         floor = _ROLE_MIN_PX.get(role, 12)
         size = max(size, floor)
         return {"raw": _raw(raw), "markup": markup if markup is not None else _plain(raw), "size": size,
                 "min": max(floor, min(size, min_size)), "weight": weight, "role": role, "color": color, "align": align,
-                "gap": gap, "lhr": lhr}
+                "gap": gap, "lhr": lhr, "ls": ls}
 
     def stack_layout(self, w, groups, avail, gap=8):
         last = None
@@ -508,7 +612,7 @@ class _Compiler:
                     role = "kpi" if size >= 38 else "body"
                 color = p["color"] or self.ink_on(gbg or self.bg_of(self.cur["id"]))
                 self.p(x + lft, gy + py, w - lft - rgt, size, color, markup, p["raw"], role=role,
-                       weight=p["weight"], align=p["align"], lh=lh, bg=gbg)
+                       weight=p["weight"], align=p["align"], lh=lh, bg=gbg, letter_spacing=p.get("ls"))
             out.append([x, gy, w, gh])
             gy += gh + gap_s
         return out
@@ -569,6 +673,10 @@ class _Compiler:
         frame, props = b["frame"], b["props"]
         bgc = fill or "transparent"
         if frame == "elevated":
+            if props.get("borderless", True):
+                radius = int(_clamp(_num(props.get("radius_px")) if _num(props.get("radius_px")) is not None else 4,
+                                    0, 24))
+                return f"background:{bgc};border-radius:{radius}px;box-shadow:{_SHADOW};"
             subtle = _mix(self.t["canvas"], self.t["ink"], 0.08 if self.t["tone"] == "light" else 0.18)
             return f"background:{bgc};border-radius:10px;border:1px solid {subtle};box-shadow:{_SHADOW};"
         if frame == "ruled":
@@ -600,6 +708,15 @@ class _Compiler:
         fill = self.fill_of(bid)
         role = self.role_color(b["accent_role"])
         rx = h / 2 if b["props"].get("shape") == "pill" else min(12, h / 2)
+        band = self.rule_band(bid)
+        if band is not None:
+            css = f"background:{fill};border-top:2px solid {role};"
+            if b["props"].get("rule_bottom", True):
+                css += f"border-bottom:1.5px solid {role};"
+            self.shape([x, y + band, w, max(8.0, h - band)], css)
+            return True
+        if frame == "bracket":
+            return False  # drawn with its label by ``r_bracket``
         if frame in _RECT_FRAMES and (frame in _NATIVE_FRAMES or b["props"].get("native_frame")):
             self.shape([x, y, w, h], self.frame_css(b, fill, role, rx))
             return True
@@ -692,12 +809,12 @@ class _Compiler:
         return self.strong_on(self.role_color(role), bg) if role in block_graph.ACCENT_ROLES else None
 
     def framed_card(self, b):
-        return b["frame"] not in ("none", "solid", "chevron") and b["props"].get("shape") != "pill"
+        return b["frame"] not in ("none", "solid", "chevron", "bracket") and b["props"].get("shape") != "pill"
 
     def inline_icon(self, b, c, align):
         """A crisp 38px linear glyph at the top of the card content; returns the content rect below it."""
         icon = b["props"].get("icon_kind")
-        if icon not in _ICON_PATHS:
+        if icon not in _ICON_PATHS or self.no_icon:
             return c
         s = 38
         if c[3] < s + 10 + 20:
@@ -712,7 +829,10 @@ class _Compiler:
         return [c[0], c[1] + s + 10, c[2], c[3] - s - 10]
 
     def scaled_groups(self, b, c, build):
-        """Pace sparse copy in a tall framed card: grow type/gaps instead of stranding tiny text in a void."""
+        """Pace sparse copy in a tall framed card by relaxing paragraph gaps (``build(k)``, ``k`` in 0..1).
+
+        Body type never grows with the box: sibling cards keep one body size whatever their copy length.
+        """
         groups = build(0.0)
         if not (self.framed_card(b) and c[3] >= 150):
             return groups
@@ -737,15 +857,29 @@ class _Compiler:
         if v == "title":
             sub_col = self.role_text("subtitle_color_role", bg) or (
                 self.strong_on(role, bg) if b["accent_role"] != "primary" else muted)
-            groups = [{"paras": [
-                self.para(data.get("title"), size=props.get("size", 34), min_size=27, weight=700, role="title",
-                          color=self.role_text("title_color_role", bg) or ink, lhr=1.25, align=align or "left"),
-                self.para(data.get("subtitle"), size=20, min_size=19, role="subtitle", color=sub_col, gap=6,
-                          align=align or "left"),
-            ]}]
-            return self.emit_stack(c, groups, valign="center" if b["frame"] != "none" else "top")
+            ts = self.ts
+            # Heavy (800) display channel on consulting slides: deck_lint warns unless fonts.json has a heavy_face.
+            weight = int(_clamp(_num(props.get("title_weight")) or (800 if self.consulting else 700), 400, 900))
+            sub_px = ts["subtitle_px"]
+            title = self.para(data.get("title"), size=props.get("size", ts["title_px"]), min_size=27, weight=weight,
+                              role="title", color=self.role_text("title_color_role", bg) or ink, lhr=1.25,
+                              align=align or "left", ls=-0.4)
+            if props.get("subtitle_compact", False) or sub_px < 19:
+                # Authoritative compact lead: bold body copy (deck_lint subtitle floor is 14pt / ~19px).
+                sub = self.para(data.get("subtitle"), size=16 if sub_px >= 19 else max(14, round(sub_px)),
+                                min_size=14, weight=600, role="body", color=sub_col, gap=6, align=align or "left",
+                                lhr=1.32)
+            else:
+                sub = self.para(data.get("subtitle"), size=max(19, round(sub_px)), min_size=19, role="subtitle",
+                                color=sub_col, gap=6, align=align or "left")
+            return self.emit_stack(c, [{"paras": [title, sub]}], valign="center" if b["frame"] != "none" else "top")
         if v in ("kicker", "footer"):
             text = data.get("body") or data.get("text") or data.get("label") or data.get("title")
+            if v == "footer" and isinstance(text, list):
+                # Multi-line source / methodology footnotes: compact muted lines.
+                paras = [self.para(t, size=self.ts["footer_px"], min_size=12, role="label", color=muted,
+                                   align=align or "left", gap=2, lhr=1.25) for t in text if _raw(t)]
+                return self.emit_stack(c, [{"paras": paras}], valign=props.get("valign", "center"))
             text = "　·　".join(_raw(t) for t in text if _raw(t)) if isinstance(text, list) else text
             if v == "kicker":
                 raw = _raw(text)
@@ -753,10 +887,10 @@ class _Compiler:
                 size = int(_clamp(props.get("size", 14), 13, 15))
                 para = self.para(raw, size=size, min_size=12, weight=700, role="label",
                                  color=self.role_text("title_color_role", bg) or self.strong_on(role, bg),
-                                 align=align or "left", lhr=1.3)
+                                 align=align or "left", lhr=1.3, ls=0.3)
             else:
-                para = self.para(text, size=12, min_size=12, role="label", color=muted, align=align or "left",
-                                 lhr=1.35)
+                para = self.para(text, size=self.ts["footer_px"], min_size=12, role="label", color=muted,
+                                 align=align or "left", lhr=1.35)
             return self.emit_stack(c, [{"paras": [para]}], valign=props.get("valign", "center"))
         if v == "nav_strip":
             return self.r_nav_strip(b, c, data, bg)
@@ -791,11 +925,19 @@ class _Compiler:
         if props.get("icon_kind"):
             c = self.inline_icon(b, c, a)
 
+        consult = self.consult_card(b)
+
         def build(k):
-            hs, bs = round(17 + 4 * k), round((16 if v == "prose" else 15) + (2 if v == "prose" else 3) * k)
+            bcol = ink if v == "prose" else muted
+            if consult:
+                hs, bs = self.ts["heading_px"], max(14, self.ts["body_px"])
+                paras = [self.para(heading, size=hs, min_size=15, weight=700, color=hcol, align=a, lhr=1.3)]
+                paras += [self.para(t, size=bs, min_size=14, color=bcol, gap=round(6 + 4 * k), align=a, lhr=1.32)
+                          for t in bodies]
+                return [{"paras": paras}]
+            hs, bs = round(17 + 4 * k), 16 if v == "prose" else 15
             paras = [self.para(heading, size=hs, min_size=14, weight=700, color=hcol, align=a)]
-            paras += [self.para(t, size=bs, min_size=14, color=ink if v == "prose" else muted, gap=round(6 + 6 * k),
-                                align=a) for t in bodies]
+            paras += [self.para(t, size=bs, min_size=14, color=bcol, gap=round(6 + 6 * k), align=a) for t in bodies]
             return [{"paras": paras}]
 
         return self.emit_stack(c, self.scaled_groups(b, c, build), valign=props.get("valign", "top"))
@@ -823,22 +965,31 @@ class _Compiler:
         if any(_fit(_heading(it), size, sw - 12, lh)[1] > max(lh, c[3] - 6) for it in items):
             self.warn("text_overflow")
         base = c[1] + c[3] - 1
-        drawing = [f'<rect x="{_r(c[0])}" y="{_r(base - .5)}" width="{_r(c[2])}" height="1" fill="{self.t["hairline"]}"/>']
+        line = self.t["hairline"]
+        drawing = [f'<rect x="{_r(c[0])}" y="{_r(base - .5)}" width="{_r(c[2])}" height="1" fill="{line}"/>']
         muted, strong = self.muted_on(bg), self.strong_on(role, bg)
+        sep_h = _clamp(c[3] * 0.42, 8, 20)
         for i, it in enumerate(items):
             label = _heading(it)
             on = i == active
             h = _fit(label, size, sw - 12, lh)[1]
+            if i:
+                drawing.append(f'<rect x="{_r(c[0] + i * sw - .5)}" y="{_r(c[1] + (c[3] - 4 - sep_h) / 2)}" width="1" '
+                               f'height="{_r(sep_h)}" fill="{line}"/>')
             self.p(c[0] + i * sw + 6, c[1] + max(0.0, (c[3] - 4 - h) / 2), sw - 12, size, strong if on else muted,
                    _plain(label), _raw(label), role="label", weight=700 if on else 400, align="center", lh=lh,
                    part="nav")
             if on:
                 drawing.append(f'<rect x="{_r(c[0] + i * sw + 6)}" y="{_r(base - 2)}" width="{_r(sw - 12)}" height="3" '
                                f'rx="1.5" fill="{role}"/>')
-        self.svg([c[0], base - 3, c[2], 4], "".join(drawing), "nav")
+        self.svg([c[0], c[1], c[2], c[3]], "".join(drawing), "nav")
 
     def r_nav_rail(self, b, c, data, bg):
-        """Vertical sidebar navigation: stacked section labels with an active marker (contrast-safe ink)."""
+        """Vertical sidebar navigation: stacked section labels with an active marker (contrast-safe ink).
+
+        Narrow consulting rails (< 110px, down to ~56px) use the full rail width, compact centred labels,
+        subtle dividers and an active indicator flush with the rail's left edge.
+        """
         items = self.nav_items(data)
         if not items:
             self.warn("binding_items_missing")
@@ -849,22 +1000,32 @@ class _Compiler:
         filled = self.fill_of(b["id"]) is not None
         ink = self.ink_on(bg)
         mark = ink if filled else role
+        bx, _, bw, _ = self.plan.body(b["id"])
+        narrow = bw < 110
+        area = [bx, c[1], bw, c[3]] if narrow else c
+        mx = bx + 1 if narrow else c[0]
+        tx, tw = (bx + 6, bw - 10) if narrow else (c[0] + 10, c[2] - 10)
         slot = c[3] / n
+        divider = _mix(bg, ink, 0.28)
         drawing = []
         if not filled:
-            drawing.append(f'<rect x="{_r(c[0])}" y="{_r(c[1])}" width="1" height="{_r(c[3])}" fill="{self.t["hairline"]}"/>')
-        tx = c[0] + 10
+            drawing.append(f'<rect x="{_r(mx)}" y="{_r(c[1])}" width="1" height="{_r(c[3])}" fill="{self.t["hairline"]}"/>')
+        size = max(12, self.ts["label_px"]) if narrow else (14 if c[2] >= 90 else 12)
+        align = "center" if narrow else b["props"].get("align", "left")
         for i, it in enumerate(items):
             on = i == active
             col = ink if (filled or on) else self.muted_on(bg)
-            group = {"paras": [self.para(_heading(it), size=14 if c[2] >= 90 else 12, min_size=12, role="label",
-                                         weight=700 if on else 400, color=col, align=b["props"].get("align", "left"))]}
-            rows = self.emit_stack([tx, c[1] + i * slot + 2, c[2] - 10, slot - 4], [group], valign="center")
+            if i:
+                drawing.append(f'<rect x="{_r(tx + 2)}" y="{_r(c[1] + i * slot - .5)}" width="{_r(max(4.0, tw - 4))}" '
+                               f'height="1" fill="{divider}"/>')
+            group = {"paras": [self.para(_heading(it), size=size, min_size=12, role="label",
+                                         weight=700 if on else 400, color=col, align=align)]}
+            rows = self.emit_stack([tx, c[1] + i * slot + 2, tw, slot - 4], [group], valign="center")
             if on and rows:
                 y0, gh = rows[0][1], rows[0][3]
-                drawing.append(f'<rect x="{_r(c[0])}" y="{_r(y0)}" width="3" height="{_r(max(8.0, gh))}" rx="1.5" '
+                drawing.append(f'<rect x="{_r(mx)}" y="{_r(y0)}" width="3" height="{_r(max(8.0, gh))}" rx="1.5" '
                                f'fill="{mark}"/>')
-        self.svg(c, "".join(drawing), "nav")
+        self.svg(area, "".join(drawing), "nav")
 
     def r_bullets(self, b, c, data, bg):
         items = _items(data)
@@ -873,22 +1034,40 @@ class _Compiler:
             return []
         style = b["props"].get("bullet_style", "dot")
         role = self.role_color(b["accent_role"])
-        inset = style == "inset"
+        both = all(_raw(_heading(it)) and _raw(_body(it)) for it in items)
+        inline = (style == "inline_lead" or bool(b["props"].get("inline_lead", False))
+                  or (style == "dot" and self.style.get("density") == "dense" and both))
+        inset = style == "inset" and not inline
         sub_bg = self.tint_of(role, bg) if inset else bg
         ink, muted = self.ink_on(sub_bg), self.muted_on(sub_bg)
         hcol = self.role_text("heading_color_role", sub_bg) or ink
         align = b["props"].get("align") if b["props"].get("align") in ("left", "center", "right") else "left"
         if b["props"].get("icon_kind"):
             c = self.inline_icon(b, c, align)
+        consult = self.consult_card(b) or self.consulting
+        bs = max(14, self.ts["body_px"])
 
         def build(k):
             groups = []
             for i, it in enumerate(items):
                 head, body = _heading(it), _body(it)
-                paras = [self.para(head, size=round(16 + 4 * k), min_size=14, weight=700 if body else 400,
+                if inline:
+                    if _raw(head) and _raw(body):
+                        paras = [self.para(f"{_raw(head)}：{_raw(body)}",
+                                           f"<strong>{_plain(head)}：</strong>{_plain(body)}", size=bs, min_size=14,
+                                           color=ink, align=align, lhr=1.32)]
+                    else:
+                        paras = [self.para(head or body, size=bs, min_size=14, color=ink, align=align, lhr=1.32)]
+                    groups.append({"paras": paras, "indent": (14, 0), "pad": (0, 0), "bg": sub_bg, "i": i})
+                    continue
+                if consult:
+                    hs, ds, gap = max(15, bs + 1), bs, round(2 + 2 * k)
+                else:
+                    hs, ds, gap = round(16 + 4 * k), 15, round(2 + 4 * k)
+                paras = [self.para(head, size=hs, min_size=14, weight=700 if body else 400,
                                    color=hcol if body else ink, align=align)]
-                paras.append(self.para(body, size=round(15 + 3 * k), min_size=14, color=muted if head else ink,
-                                       gap=round(2 + 4 * k), align=align))
+                paras.append(self.para(body, size=ds, min_size=14, color=muted if head else ink, gap=gap,
+                                       align=align))
                 groups.append({"paras": paras, "indent": (12, 10) if inset else ((16, 0) if style == "dot" else (0, 0)),
                                "pad": (8, 8) if inset else (0, 0), "bg": sub_bg, "i": i})
             return groups
@@ -899,7 +1078,10 @@ class _Compiler:
         def deco(g, rect, ps):
             x, y, w, h = rect
             col = self.t["series"][g["i"] % len(self.t["series"])]
-            if inset:
+            if inline and ps:
+                lh = ps[0][2]
+                drawing.append(f'<circle cx="{_r(x + 4)}" cy="{_r(y + ps[0][0] + lh / 2)}" r="2.8" fill="{role}"/>')
+            elif inset:
                 drawing.append(f'<rect x="{_r(x + .5)}" y="{_r(y + .5)}" width="{_r(w - 1)}" height="{_r(h - 1)}" rx="8" '
                                f'fill="{sub_bg}" stroke="{self.t["hairline"]}" stroke-width="1"/>'
                                f'<rect x="{_r(x)}" y="{_r(y + 8)}" width="3" height="{_r(max(4, h - 16))}" rx="1.5" '
@@ -908,7 +1090,7 @@ class _Compiler:
                 lh = ps[0][2]
                 drawing.append(f'<circle cx="{_r(x + 5)}" cy="{_r(y + ps[0][0] + lh / 2)}" r="4" fill="{col}"/>')
 
-        out = self.emit_stack(c, groups, gap=8 if inset else 10, decorate=deco)
+        out = self.emit_stack(c, groups, gap=8 if inset or inline else 10, decorate=deco)
         self.svg(c, "".join(drawing), "markers")
         return out
 
@@ -1053,15 +1235,38 @@ class _Compiler:
         payload = {"type": ctype}
         if _raw(data.get("title")):
             payload["title"] = _raw(data.get("title"))
+        labels = bool(props.get("data_labels", True))
+        # v5.2 consulting chart defaults (opt-in via ``style.type_scale`` or ``props.chart_style="consulting"``):
+        # data labels replace the redundant value axis and cluttered gridlines; tighter clustered gaps.
+        consult = self.consulting or props.get("chart_style") == "consulting"
+        n_ser = len(out_series)
         payload.update({
             "categories": [_raw(_heading(_item(cat))) if isinstance(cat, dict) else _raw(cat) for cat in cats],
             "series": out_series,
-            "data_labels": bool(props.get("data_labels", True)),
-            "gridlines": bool(props.get("gridlines", True)),
-            "value_axis": bool(props.get("value_axis", True)),
+            "data_labels": labels,
+            "gridlines": bool(props.get("gridlines", not labels if consult else True)),
+            "value_axis": bool(props.get("value_axis", not labels if consult else True)),
+            "legend": props.get("legend") if props.get("legend") in ("right", "bottom", "top", "left", "none")
+            else ("right" if n_ser > 1 and c[2] >= 620 else "bottom"),
+            "data_label_size_pt": float(_clamp(_num(props.get("data_label_size_pt")) or 8.5, 6, 24)),
+            "data_label_bold": bool(props.get("data_label_bold", False)),
+            "gridline_color": self.t["hairline"],
+            "axis_color": self.t["muted"],
         })
+        fmt = props.get("number_format")
+        if isinstance(fmt, str) and fmt and len(fmt) <= 32 and not re.search(r"[<>&]", fmt):
+            payload["number_format"] = fmt
+        else:
+            fids = [v["fact"] for s in out_series for v in s["values"] if isinstance(v, dict)]
+            if fids and not literal and all(fid in self.values and self.values[fid][1] in ("%", "％") for fid in fids):
+                payload["number_format"] = '0"%"'
         if ctype in ("column", "bar"):
-            payload["gap_width"] = int(_clamp(_num(props.get("gap_width")) or 120, 0, 500))
+            gap = _num(props.get("gap_width"))
+            if gap is None:
+                gap = (65 if n_ser >= 3 else 100) if consult else 120
+            payload["gap_width"] = int(_clamp(gap, 0, 500))
+            ov = _num(props.get("overlap"))
+            payload["overlap"] = int(_clamp(ov if ov is not None else (-12 if n_ser >= 2 else 0), -100, 100))
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
         body = body.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
         x, y = round(c[0]), round(c[1])
@@ -1676,7 +1881,7 @@ class _Compiler:
         if not bottoms:
             return
         x, y, w, h = self.plan.body(bid)
-        need = max(bottoms) - y + _PAD[b["frame"]] + max(0.0, self.plan.inset[bid][2])
+        need = max(bottoms) - y + self.plan.pads(bid)[1] + max(0.0, self.plan.inset[bid][2])
         new_h = max(float(_num(b["props"].get("min_height_px")) or 48), need)
         if new_h >= h - 8:
             return
@@ -1697,10 +1902,22 @@ class _Compiler:
             if b["kind"] not in ("group", "free_svg", "media") and not data and b.get("required", True):
                 self.warn("binding_missing")
             fi, ti = len(self.back.get(bid, [])), len(self.texts)
+            if b["frame"] == "bracket" and b["kind"] == "text":
+                if data:
+                    self.r_bracket(b, data)
+                continue
             framed = self.draw_frame(bid)
-            self.draw_header(bid)
+            content = self.plan.content(bid)
+            if self.rule_band(bid) is not None:
+                content = self.draw_band_header(b, data)
+                if b["props"].get("variant", "prose") != "title":
+                    data = {k: v for k, v in data.items() if k not in ("heading", "title")}
+                self.no_icon = True
+            else:
+                self.draw_header(bid)
             if data or b["kind"] in ("group", "free_svg", "media"):
-                renderers[b["kind"]](b, self.plan.content(bid), data)
+                renderers[b["kind"]](b, content, data)
+            self.no_icon = False
             if framed and b["props"].get("compact_frame") and b["kind"] == "text":
                 self.compact_frame(bid, fi, ti)
         self.cur = None

@@ -614,8 +614,15 @@ def _populate_text_frame(
     tf.margin_right = Emu(_px_to_emu(pad.get("right", 0)))
     tf.margin_top = Emu(_px_to_emu_y(pad.get("top", 0)))
     tf.margin_bottom = Emu(_px_to_emu_y(pad.get("bottom", 0)))
-    # CSS vertically centers a single line within its line-box height (half-leading top & bottom)
-    use_middle = vertical_center or (line_count == 1)
+    # Balance leftover space if a naturally sized paragraph reflows to fewer
+    # lines. Preserve top alignment for explicit breaks and oversized frames.
+    lh_px = float(ts.get("line_height_px", 0.0))
+    inner_h = float((text_el.get("bbox") or {}).get("h", 0)) - pad.get("top", 0) - pad.get("bottom", 0)
+    fitted_body = (
+        role == "body" and line_count > 1 and len(runs_by_line or lines) == 1
+        and lh_px > 0 and abs(inner_h - line_count * lh_px) <= 1
+    )
+    use_middle = vertical_center or line_count == 1 or fitted_body
     tf.vertical_anchor = MSO_ANCHOR.MIDDLE if use_middle else MSO_ANCHOR.TOP
 
     body_pr = tf._txBody.find(f"{{{A}}}bodyPr")
@@ -626,27 +633,23 @@ def _populate_text_frame(
         if norm is not None:
             body_pr.remove(norm)
 
-    lh_px = float(ts.get("line_height_px", 0.0))
     align = _css_align_to_pp(ts.get("align", "left"))
 
-    if runs_by_line:
-        for p_idx, line_runs in enumerate(runs_by_line):
-            p = tf.paragraphs[0] if p_idx == 0 else tf.add_paragraph()
-            p.alignment = align
-            p.space_before = Pt(0)
-            p.space_after = Pt(0)
-            if lh_px > 0 and line_count > 1:
-                p.line_spacing = Pt(round(lh_px * PX_TO_PT, 2))
-            for r_spec in line_runs:
+    # Only explicit breaks create paragraphs. A Chromium soft wrap must
+    # remain free to reflow, with the same line-height/font-size ratio even
+    # on a smaller corporate master. DrawingML percentages use font metrics,
+    # not the CSS em, so keep the measured CSS pitch in scaled points.
+    for p_idx, line in enumerate(runs_by_line or lines):
+        p = tf.paragraphs[0] if p_idx == 0 else tf.add_paragraph()
+        p.alignment = align
+        p.space_before = Pt(0)
+        p.space_after = Pt(0)
+        if lh_px > 0 and line_count > 1:
+            p.line_spacing = Pt(round(lh_px * PX_TO_PT * _CUR_PT_SCALE, 2))
+        if runs_by_line:
+            for r_spec in line:
                 _add_styled_run(p, str(r_spec.get("text", "")), r_spec, ts, role, fonts_cfg)
-    else:
-        for p_idx, line in enumerate(lines):
-            p = tf.paragraphs[0] if p_idx == 0 else tf.add_paragraph()
-            p.alignment = align
-            p.space_before = Pt(0)
-            p.space_after = Pt(0)
-            if lh_px > 0 and line_count > 1:
-                p.line_spacing = Pt(round(lh_px * PX_TO_PT, 2))
+        else:
             _add_styled_run(p, str(line), ts, ts, role, fonts_cfg)
 
 
@@ -881,6 +884,42 @@ def _emit_styled_rect(
     return shp
 
 
+def _is_light(rgb: RGBColor) -> bool:
+    r, g, b = rgb
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b >= 128
+
+
+def _chart_text_rgb(slide: Any, el: dict[str, Any]) -> RGBColor:
+    color = (el.get("style") or {}).get("text_color")
+    if color:
+        return _hex_to_rgb(color)
+    fill = (el.get("box_style") or {}).get("fill") or {}
+    bg = fill.get("hex") if fill.get("alpha", 1) >= 0.5 else None
+    if not bg:
+        # Read existing slide XML without creating a fill on inherited masters.
+        bg_pr = slide._element.find("p:cSld/p:bg/p:bgPr", slide._element.nsmap)
+        if bg_pr is not None:
+            solid = bg_pr.find(f"{{{A}}}solidFill/{{{A}}}srgbClr")
+            blip = bg_pr.find(f"{{{A}}}blipFill/{{{A}}}blip")
+            if solid is not None:
+                bg = solid.get("val")
+            elif blip is not None and blip.get(qn("r:embed")):
+                from io import BytesIO
+                from PIL import Image
+
+                image = slide.part.related_part(blip.get(qn("r:embed")))
+                with Image.open(BytesIO(image.blob)) as im:
+                    box = el["bbox"]
+                    x = (box["x"] + box["w"] / 2) / 1280
+                    y = (box["y"] + box["h"] / 2) / 720
+                    rgb = im.convert("RGB").getpixel((
+                        max(0, min(im.width - 1, int(x * im.width))),
+                        max(0, min(im.height - 1, int(y * im.height))),
+                    ))
+                    bg = str(RGBColor(*rgb))
+    return _hex_to_rgb("#1E293B" if not bg or _is_light(_hex_to_rgb(bg)) else "#E8EEF5")
+
+
 def _emit_chart(
     slide: Any,
     el: dict[str, Any],
@@ -942,7 +981,10 @@ def _emit_chart(
     )
     gf.name = el["id"]
     chart = gf.chart
-    text_rgb = _hex_to_rgb((el.get("style") or {}).get("text_color", "#E8EEF5"))
+    text_rgb = _chart_text_rgb(slide, el)
+    is_light_slide = not _is_light(text_rgb)
+    gridline_hex = el.get("gridline_color") or ("#DCE3EC" if is_light_slide else "#2B3D57")
+    axis_hex = el.get("axis_color") or ("#94A3B8" if is_light_slide else "#475569")
     font_name = (fonts_cfg.get("minor") or {}).get("ea", "Microsoft YaHei")
     # Override python-pptx's 18pt chartSpace default so labels/axes never inherit oversized 18pt text
     chart.font.size = Pt(10)
@@ -961,9 +1003,14 @@ def _emit_chart(
     else:
         chart.has_title = False
 
-    chart.has_legend = len(el.get("series", [])) > 1
+    legend = el.get("legend") or ("bottom" if len(series) > 1 else "none")
+    chart.has_legend = legend != "none"
     if chart.has_legend:
-        chart.legend.position = XL_LEGEND_POSITION.BOTTOM
+        chart.legend.position = XL_LEGEND_POSITION.RIGHT if legend == "right" else XL_LEGEND_POSITION.BOTTOM
+        if legend == "right":
+            # python-pptx omits the default value. Make the requested side explicit.
+            chart.legend._element.get_or_add_legendPos().set("val", "r")
+        # python-pptx maps this directly to c:overlay. False reserves plot space.
         chart.legend.include_in_layout = False
         chart.legend.font.color.rgb = text_rgb
         chart.legend.font.size = Pt(10)
@@ -977,13 +1024,20 @@ def _emit_chart(
                 plot.gap_width = max(0, min(500, int(el["gap_width"])))
             except Exception:
                 pass
+        overlap = el.get("overlap")
+        if raw_type in ("column", "bar") and type(overlap) is int and -100 <= overlap <= 100:
+            plot.overlap = overlap
         if el.get("data_labels") is True:
             plot.has_data_labels = True
             dl = plot.data_labels
             dl.show_value = True
             dl.font.color.rgb = text_rgb
-            dl.font.size = Pt(10)
-            dl.font.bold = True
+            if el.get("number_format"):
+                dl.number_format = str(el["number_format"])
+                dl.number_format_is_linked = False
+            default_pt = 8.5 if len(categories) * len(series) >= 12 else 9.5
+            dl.font.size = Pt(float(el.get("data_label_size_pt") or default_pt))
+            dl.font.bold = el.get("data_label_bold", False)
             dl.font.name = font_name
             if raw_type in ("column", "bar"):
                 try:
@@ -1016,29 +1070,25 @@ def _emit_chart(
     # Style axes (respecting optional gridlines and value_axis booleans, defaulting to True)
     show_gridlines = el.get("gridlines", True)
     show_value_axis = el.get("value_axis", True)
-    for axis_attr in ("category_axis", "value_axis"):
-        try:
-            ax = getattr(chart, axis_attr)
+    if raw_type not in ("pie", "doughnut"):
+        for ax in (chart.category_axis, chart.value_axis):
             ax.tick_labels.font.color.rgb = text_rgb
             ax.tick_labels.font.size = Pt(10)
             ax.tick_labels.font.name = font_name
-            if axis_attr == "value_axis":
-                ax.has_major_gridlines = bool(show_gridlines)
-                if show_gridlines:
-                    ax.major_gridlines.format.line.color.rgb = RGBColor(0x2B, 0x3D, 0x57)
-                ax.visible = bool(show_value_axis)
-                if not show_value_axis:
-                    ax.tick_label_position = XL_TICK_LABEL_POSITION.NONE
-                    ax.major_tick_mark = XL_TICK_MARK.NONE
-                    ax.format.line.fill.background()
-                    # Ensure explicit val="1" on <c:delete> for strict desktop PowerPoint compatibility
-                    del_el = ax._element.find(qn("c:delete"))
-                    if del_el is not None:
-                        del_el.set("val", "1")
-            elif axis_attr == "category_axis" and not show_value_axis:
-                ax.major_tick_mark = XL_TICK_MARK.NONE
-        except Exception:
-            pass
+            ax.major_tick_mark = XL_TICK_MARK.NONE
+        baseline = chart.category_axis.format.line
+        baseline.color.rgb = _hex_to_rgb(axis_hex)
+        baseline.width = Pt(0.75)
+        ax = chart.value_axis
+        ax.has_major_gridlines = bool(show_gridlines)
+        if show_gridlines:
+            ax.major_gridlines.format.line.color.rgb = _hex_to_rgb(gridline_hex)
+        ax.visible = bool(show_value_axis)
+        if not show_value_axis:
+            ax.tick_label_position = XL_TICK_LABEL_POSITION.NONE
+            ax.format.line.fill.background()
+            # Keep the deletion flag explicit for desktop PowerPoint.
+            ax._element.get_or_add_delete_().set("val", "1")
 
     # Bind East-Asian typeface on chart text runs/defaults so CJK matches HTML Microsoft YaHei
     for rpr_el in chart._chartSpace.iter(f"{{{A}}}rPr", f"{{{A}}}defRPr"):

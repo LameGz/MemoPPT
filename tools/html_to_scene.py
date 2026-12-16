@@ -674,7 +674,7 @@ _EXTRACT_JS = r"""
         series: Array.isArray(p.series) ? p.series : [],
         parse_error: parseError,
         style: {
-          text_color: (parseRgba(cs.color) || { hex: '#E8EEF5' }).hex,
+          text_color: parseRgba(cs.color)?.hex || '#1E293B',
           font_family: chartTs.font_family,
         },
         padding: chartTs.padding,
@@ -685,7 +685,14 @@ _EXTRACT_JS = r"""
       if (typeof p.data_labels === 'boolean') chartEl.data_labels = p.data_labels;
       if (typeof p.gridlines === 'boolean') chartEl.gridlines = p.gridlines;
       if (typeof p.value_axis === 'boolean') chartEl.value_axis = p.value_axis;
-      if (typeof p.gap_width === 'number') chartEl.gap_width = p.gap_width;
+      if (['right', 'bottom', 'none'].includes(p.legend)) chartEl.legend = p.legend;
+      for (const key of ['number_format', 'gridline_color', 'axis_color']) {
+        if (typeof p[key] === 'string') chartEl[key] = p[key];
+      }
+      for (const key of ['gap_width', 'overlap', 'data_label_size_pt']) {
+        if (typeof p[key] === 'number') chartEl[key] = p[key];
+      }
+      if (typeof p.data_label_bold === 'boolean') chartEl.data_label_bold = p.data_label_bold;
       emit(el, chartEl);
       tagForBakeHide(el, 'all');
       markConsumed(el);

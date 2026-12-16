@@ -234,15 +234,25 @@ def _style_components(bp, resolved_dna):
         }
     else:
         palette = _palette_from_blueprint(bp)
+        st = bp.get("style") or {}
+        ts_in = st.get("type_scale") if isinstance(st.get("type_scale"), dict) else {}
+        fam = st.get("font_family") or "Microsoft YaHei"
+        t_px = int(round(ts_in["title_px"])) if "title_px" in ts_in else 36
+        h_px = int(round(ts_in["heading_px"])) if "heading_px" in ts_in else 20
+        b_px = int(round(ts_in["body_px"])) if "body_px" in ts_in else 14
+        c_px = int(round(ts_in["footer_px"])) if "footer_px" in ts_in else 12
         type_ladder = {
-            "family": "Microsoft YaHei",
-            "display": [34, 40, 700],
+            "family": fam,
+            "unit": "px",
+            "display": [t_px, max(t_px, 40), 800 if ts_in else 700],
             "kpi": [44, 52, 700],
-            "heading": [20, 700],
-            "prose": [15, 16, 400],
-            "caption": [13, 14, 400],
+            "heading": [h_px, 700],
+            "prose": [b_px, max(b_px, 15), 400],
+            "caption": [c_px, max(c_px, 13), 400],
             "max_levels": 5,
         }
+        if ts_in:
+            type_ladder["type_scale"] = dict(ts_in)
         panel_grammar = {
             "primary_mode": "outlined",
             "radius_px": 8,
@@ -488,7 +498,11 @@ def build_recipe_from_block_graph(
         anti.remove("boxed_every_bullet")
 
     budget = []
-    tiers = {"none": "T0", "hairline": "T1", "solid": "T3", "chevron": "T3"}
+    tiers = {
+        "none": "T0", "hairline": "T1", "elevated": "T1", "dashed": "T1",
+        "ruled": "T2", "accent_left": "T2", "bracket": "T2",
+        "solid": "T3", "chevron": "T3",
+    }
     for node in graph["blocks"]:
         x, y, w, h = node["box"]
         entry = {k: node.get(k) for k in (

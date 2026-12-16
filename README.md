@@ -9,7 +9,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0F766E?style=flat-square" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/version-5.1.0-0F172A?style=flat-square" alt="Version 5.1.0">
   <img src="https://img.shields.io/badge/Python-3.10%2B-2563EB?style=flat-square" alt="Python 3.10+">
-  <a href="tests"><img src="https://img.shields.io/badge/tests-606%20cases-0F766E?style=flat-square" alt="606 test cases"></a>
+  <a href="tests"><img src="https://img.shields.io/badge/tests-638%20cases-0F766E?style=flat-square" alt="638 test cases"></a>
 </p>
 
 <p align="center">
@@ -85,9 +85,9 @@ MemoPPT 的“学习”不是微调权重，而是把版式几何、配色、面
 
 5.0 上生产学完一批四大咨询报告后，暴露出块图谱词汇太素、品牌色丢失、多系列图表绕过原生入口、质检器跳过 SVG 框等问题；**v5.1.0** 集中补齐了这四块：
 
-- **咨询级原语与原生形状**：新增 `elevated`（原生 `a:outerShdw` 外阴影白卡）、`ruled`（上下彩色规则线）、`accent_left`（左强调条）、`dashed`（原生 `a:prstDash` 虚线框）、`nav_strip` / `nav_rail` 导航条、标题/副标题品牌色角色与线性图标；修掉无框 `stat` 强画满高巨砖。
-- **块图谱原生多系列图表**：新增 `column_grouped` / `bar_grouped` / `line_series`，直通 `<div data-ppt="chart">` 导出 PowerPoint 原生可编辑 `<c:barChart>`；移除柱图 18% 假基线与排名伪柱长。
-- **诚实试填与视觉质检**：`visual_critic` 新增按 `data-ppt-block-id` 聚合检测框内大面积死白并接入 `learn-image`；关闭默认 16 轮暗中截断文案；新增品牌色保留检查。
+- **咨询级字阶与结构原语**：新增 `style.type_scale`（接通重字标题与紧字距通道，并同步透传 `design_recipe`）、无描边外阴影白卡 `elevated`、`ruled` 支持“规线上标题+下方浅底要点面板”与同行粗体引导语要点 `inline_lead`、横向括注 `bracket`、左侧强调条 `accent_left`、原生虚线框 `dashed`（`a:prstDash`）、窄导航 `nav_rail` / `nav_strip`、多行来源脚注 `footer`；修掉无框 `stat` 巨砖与跨渲染器中文换行段距偏差。
+- **块图谱原生多系列图表精修**：新增 `column_grouped` / `bar_grouped` / `line_series`（直通 `<div data-ppt="chart">` 导出 PowerPoint 原生 `<c:barChart>`），支持自动推断 `0"%"` 单位格式、右侧纵排图例、开标签自动隐去冗余纵轴与深色网格线、浅色主题柔和线色与轻量 8.5pt 数据标签；移除柱图 18% 假基线与排名伪柱长。
+- **诚实试填与视觉质检**：`visual_critic` 新增按 `data-ppt-block-id` 聚合检测框内死白、字阶扁平告警（`flat_type_hierarchy`）与图表冗余轴告警，并接入 `learn-image`；关闭默认 16 轮暗中截断文案；新增品牌色保留检查。
 - **原图空间与品牌色硬核验**：`inspect-image` 增加 12×8 空间墨迹网格、主体栏数与品牌色定位，阻断跨图误配并支持无路径溯源字段 `source_ref`。
 
 ### 学习与复用命令示例
