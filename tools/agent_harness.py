@@ -47,7 +47,9 @@ ACTIONS = (
     "inspect-blocks",
     "learn-blocks",
     "slot-brief",
+    "audit-blueprint",
 )
+_POSITIONAL = ("source", "image")
 _TYPES = {"integer": int, "string": str, "boolean": bool}
 
 
@@ -59,10 +61,26 @@ def _create_parser():
     source.add_argument("--id", help="Stored archetype ID")
     source.add_argument("--blueprint", help="Path to a blueprint JSON file")
     brief.add_argument("--library", help="Optional personal layouts.sqlite")
+    audit = sub.add_parser("audit-blueprint", help="Read-only audit of reference elements a blueprint leaves unaccounted")
+    audit.add_argument("image", help="Reference PNG/JPG/WebP image path")
+    audit.add_argument("--blueprint", required=True, help="Host-inferred memoppt.blueprint/2 JSON")
+    audit.add_argument("--overlay-out", help="Optional PNG path for the audit overlay")
     return parser, commands
 
 
+def _audit_blueprint(args):
+    try:
+        import image_learn
+
+        rep = image_learn.audit_blueprint_cmd(args.image, args.blueprint, overlay_out=args.overlay_out)
+        return make_report("audit-blueprint", "passed", metrics=rep), 0
+    except (ImportError, OSError, ValueError, TypeError, KeyError) as exc:
+        return make_report("audit-blueprint", "error", problems=[str(exc)]), EXIT_ERROR
+
+
 def _dispatch(args):
+    if args.cmd == "audit-blueprint":
+        return _audit_blueprint(args)
     if args.cmd != "slot-brief":
         return hermes_ppt.execute(args)
     try:
@@ -146,7 +164,7 @@ def _request_args(action, parameters, parser, sub):
         if "enum" in spec and value not in spec["enum"]:
             raise ValueError("invalid_parameter_choice: " + name)
         option = "--" + name.replace("_", "-")
-        if name == "source":
+        if name in _POSITIONAL:
             positional.append(value)
         elif spec["type"] == "boolean":
             if value:

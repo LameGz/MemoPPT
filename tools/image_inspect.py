@@ -82,6 +82,77 @@ def _runs(profile: np.ndarray) -> list[tuple[int, int]]:
     return [(int(run[0]), int(run[-1]) + 1) for run in runs]
 
 
+def connected_components(mask: np.ndarray, ink: np.ndarray | None = None):
+    """Yield (x, y, width, height, ink pixels) for 8-connected horizontal runs.
+
+    When mask is a closing, count only the original ink in each component.
+    """
+    edges = np.diff(mask, axis=1, prepend=False, append=False)
+    ys, xs = np.nonzero(edges)
+    spans = xs.reshape(-1, 2).tolist()
+    rows = ys[::2].tolist()
+    parent = list(range(len(rows)))
+
+    def root(k):
+        while parent[k] != k:
+            parent[k] = parent[parent[k]]
+            k = parent[k]
+        return k
+
+    first = 0
+    for i, (left, right) in enumerate(spans):
+        prev = rows[i] - 1
+        while rows[first] < prev or (rows[first] == prev and spans[first][1] < left):
+            first += 1
+        j = first
+        while rows[j] == prev and spans[j][0] <= right:
+            parent[root(j)] = root(i)
+            j += 1
+
+    bounds = {}
+    for i, (left, right) in enumerate(spans):
+        y = rows[i]
+        n = right-left if ink is None else int(np.count_nonzero(ink[y, left:right]))
+        key = root(i)
+        x, top, end, _, count = bounds.get(key, (left, y, right, y, 0))
+        bounds[key] = min(x, left), top, max(end, right), y+1, count+n
+    for x, y, right, bottom, n in bounds.values():
+        yield x, y, right-x, bottom-y, n
+
+
+def _accent_components(pixels, bg):
+    h, w = pixels.shape[:2]
+    # Compression and antialiasing can scatter one badge across dozens of
+    # low-share RGB bins. Group chromatic pixels by hue before thresholding.
+    delta = (pixels-bg).astype(np.int32)
+    valid = (np.ptp(pixels, axis=2) >= 36) & ((delta*delta).sum(axis=2) >= 65**2)
+    r, g, b = pixels[valid].T
+    angle = np.arctan2(np.sqrt(3)*(g-b), 2*r-g-b)
+    hue = np.full((h, w), -1, dtype=np.int8)
+    hue[valid] = np.rint(angle*6/np.pi).astype(np.int8) % 12
+    components = []
+    for index, count in enumerate(np.bincount(hue[valid])):
+        if count < .0005*w*h:
+            continue
+        for x, y, a, b, n in connected_components(hue == index):
+            if a >= 8 and b >= 6:
+                components.append((n, index, x, y, a, b))
+    components.sort(key=lambda item: -item[0])
+    result = []
+    for i, (_, index, x, y, a, b) in enumerate(components[:16], 1):
+        aspect = a/b
+        shape = "segment"
+        if aspect >= 5 or aspect <= .2:
+            shape = "strip"
+        elif .5 <= aspect <= 2 and a*b < .015*w*h:
+            shape = "badge"
+        box = [round(v, 6) for v in (x/w, y/h, a/w, b/h)]
+        selected = pixels[y:y+b, x:x+a][hue[y:y+b, x:x+a] == index]
+        color = _hex(np.median(selected, axis=0))
+        result.append({"id": f"A{i}", "hex": color, "box": box, "shape": shape})
+    return result
+
+
 def _layout(pixels: np.ndarray, bg: np.ndarray, color_bins=None) -> dict[str, Any]:
     pixels = pixels.astype(np.int16, copy=False)
     h, w = pixels.shape[:2]
@@ -89,6 +160,7 @@ def _layout(pixels: np.ndarray, bg: np.ndarray, color_bins=None) -> dict[str, An
     body = ink[int(.16*h):int(.86*h)+1]
     body_cols = _runs(body.mean(axis=0))
     bins, counts, top, colors = color_bins or _color_bins(pixels)
+    components = _accent_components(pixels, bg)
     accents = []
     for index, color in zip(top, colors):
         share = int(counts[index]) / (w*h)
@@ -128,6 +200,7 @@ def _layout(pixels: np.ndarray, bg: np.ndarray, color_bins=None) -> dict[str, An
                      for row in np.array_split(ink, 8)],
         "detected_body_columns": sum(b-a >= .04*w for a, b in body_cols),
         "accent_color_coverage": accents,
+        "accent_components": components,
     }
 
 
@@ -159,7 +232,8 @@ def _grid(rgb: Image.Image, path: Path, dark: bool) -> None:
     preview.save(path, format="PNG")
 
 
-def inspect_image(source_path: str | Path, *, grid_out: str | Path | None = None) -> dict[str, Any]:
+def load_rgb_image(source_path: str | Path) -> tuple[Image.Image, bool]:
+    """Decode at native resolution, orient, and composite transparency on white."""
     path = Path(source_path)
     if path.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"}:
         raise ValueError("unsupported_image")
@@ -181,14 +255,25 @@ def inspect_image(source_path: str | Path, *, grid_out: str | Path | None = None
     except (OSError, SyntaxError, Image.DecompressionBombError) as exc:
         raise ValueError("unreadable_image") from exc
 
-    sample = rgb.copy()
-    sample.thumbnail((1000, 1000), Image.Resampling.BOX)
-    pixels = np.asarray(sample, dtype=np.int16)
+    return rgb, alpha
+
+
+def border_background(pixels: np.ndarray) -> np.ndarray:
     sy, sx = (max(1, n // 40) for n in pixels.shape[:2])
     border = np.concatenate([part.reshape(-1, 3) for part in (
         pixels[:sy], pixels[-sy:], pixels[:, :sx], pixels[:, -sx:],
     )])
-    bg = np.median(border, axis=0).astype(np.int16)
+    return np.median(border, axis=0).astype(np.int16)
+
+
+def inspect_image(source_path: str | Path, *, grid_out: str | Path | None = None) -> dict[str, Any]:
+    path = Path(source_path)
+    rgb, alpha = load_rgb_image(path)
+    w, h = rgb.size
+    sample = rgb.copy()
+    sample.thumbnail((1000, 1000), Image.Resampling.BOX)
+    pixels = np.asarray(sample, dtype=np.int16)
+    bg = border_background(pixels)
     dark = bg @ [0.299, 0.587, 0.114] < 110
     aspect = _aspect(w/h)
     grid = Path(grid_out).resolve() if grid_out is not None else None

@@ -195,7 +195,7 @@ def _top_level(html):
 def test_vocabularies_are_additive_supersets():
     assert set(("none", "hairline", "tint", "solid", "bubble", "chevron")) < set(block_graph.FRAMES)
     assert {"elevated", "ruled", "accent_left", "dashed"} <= set(block_graph.FRAMES)
-    assert {"hbar_compare", "vbar_trend", "progress", "column_grouped", "bar_grouped", "line_series"} == \
+    assert {"hbar_compare", "vbar_trend", "progress", "column_grouped", "bar_grouped", "line_series"} <= \
         set(block_graph.CHART_KINDS)
     assert len(block_graph.ICON_KINDS) == 16 and {"people", "globe", "chart", "check", "spark", "briefcase",
                                                      "heart", "compass"} <= set(block_graph.ICON_KINDS)

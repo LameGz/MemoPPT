@@ -46,7 +46,7 @@ from _ooxml import (  # noqa: E402
     write_json,
 )
 
-VALID_CHART_TYPES = {"column", "bar", "line", "pie", "area", "doughnut"}
+VALID_CHART_TYPES = {"bar_stacked", "column_stacked", "combo_column_line", "column", "bar", "line", "pie", "area", "doughnut"}
 
 # JavaScript injected into each HTML slide to extract scene IR and mark native nodes for baking
 _EXTRACT_JS = r"""
@@ -680,6 +680,10 @@ _EXTRACT_JS = r"""
         padding: chartTs.padding,
         box_style: chartBoxStyle,
       };
+      if (Number.isInteger(p.line_series_count)) chartEl.line_series_count = p.line_series_count;
+      if (Number.isFinite(p.target_line?.value)) {
+        chartEl.target_line = {value: p.target_line.value, label: String(p.target_line.label ?? '')};
+      }
       if (chartAccentShapes.length) chartEl.accent_shapes = chartAccentShapes;
       if (Array.isArray(p.point_colors)) chartEl.point_colors = p.point_colors;
       if (typeof p.data_labels === 'boolean') chartEl.data_labels = p.data_labels;
@@ -1317,6 +1321,8 @@ def extract_deck(
                                 extract_problems.append(
                                     f"slide {idx} {el['id']}: unsupported chart_type={ctype!r} (valid: {sorted(VALID_CHART_TYPES)})"
                                 )
+                            if "target_line" in el:
+                                el["target_line"]["value"] = float(el["target_line"]["value"])
                             if not el.get("categories") or not el.get("series"):
                                 extract_problems.append(
                                     f"slide {idx} {el['id']}: chart requires non-empty categories and series"

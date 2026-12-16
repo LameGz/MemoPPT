@@ -52,13 +52,57 @@ ACCENT_ROLES = (
 )
 ICON_KINDS = ("balance", "shield", "bolt", "chip", "layers", "target", "arrow", "clock",
               "people", "globe", "chart", "check", "spark", "briefcase", "heart", "compass")
-CHART_KINDS = ("hbar_compare", "vbar_trend", "progress", "column_grouped", "bar_grouped", "line_series")
+CHART_KINDS = ("hbar_compare", "vbar_trend", "progress", "column_grouped", "bar_grouped", "line_series",
+               "bar_stacked", "column_stacked", "combo_column_line")
 TEXT_VARIANTS = ("title", "prose", "bullets", "formula", "note", "kicker", "footer", "nav_strip", "nav_rail")
 TEXT_COLOR_PROPS = ("title_color_role", "subtitle_color_role", "heading_color_role", "icon_color_role", "border_role")
 STRADDLES = ("top", "bottom", "left", "right", "inside")
 TAILS = ("none", "bottom_left", "bottom_right", "left", "right")
 ORIGINS = ("image_host_inferred", "ooxml_measured", "hybrid_measured")
 GEOM_BASES = ("host_estimated", "ooxml_measured", "hybrid")
+
+# Strict per-kind ``props`` whitelist: only keys that ``block_compiler`` / ``slot_solver`` /
+# ``topology_lint`` actually consume (plus ``pptx_to_block_graph`` output). Anything else would be
+# silently ignored by the compiler, so a Host could wrongly believe it "learned" the element.
+ALLOWED_PROPS_COMMON = frozenset({
+    # Frame / surface rendering shared by every framed block.
+    "shape", "native_frame", "borderless", "radius_px", "rule_top", "rule_bottom", "border_role",
+    "header_straddle", "relative", "fill", "compact_frame", "min_height_px", "body_fill",
+    "header_above_rule", "heading_color_role", "align", "valign", "has_content",
+})
+ALLOWED_PROPS_BY_KIND = {
+    "text": frozenset({
+        "variant", "size", "title_weight", "subtitle_compact", "uppercase", "active_index", "count",
+        "bullet_style", "inline_lead", "icon_kind", "icon_color_role", "title_color_role", "subtitle_color_role",
+        "bottom_strip", "bottom_strip_role",
+    }),
+    "stat": frozenset({"count", "direction", "bars", "emphasis_index", "cell_frame", "sparkline"}),
+    "chart": frozenset({
+        "chart_kind", "chart_style", "count", "series_count", "data_labels", "data_label_bold",
+        "data_label_size_pt", "gap_width", "overlap", "gridlines", "value_axis", "legend", "number_format",
+        "target_line", "delta_cols", "line_series_count",
+    }),
+    "flow": frozenset({"steps", "count", "lanes", "direction", "divider", "icons", "node", "alert_markers",
+                       "alert_role"}),
+    "table": frozenset({"rows", "cols", "col_ratios", "col_weights"}),
+    "media": frozenset({"asset_policy", "pedestal", "slot_id", "tag_positions", "overlay_tags", "tags",
+                        "overlay_tag_count"}),
+    "icon": frozenset({"icon_kind", "icon_color_role", "layout"}),
+    "group": frozenset({"combinator", "cols", "count", "divider"}),
+    "free_svg": frozenset({"svg", "motif", "viewbox"}),
+}
+# Wave 2 compound visual primitives: boolean switches per kind.
+_WAVE2_BOOL_PROPS = {"text": ("bottom_strip",), "flow": ("alert_markers",), "stat": ("sparkline",),
+                     "chart": ("target_line",)}
+
+# Explicit accounting for reference elements the graph does not (or cannot yet) express.
+OMISSION_IMPORTANCES = ("critical", "minor", "decorative")
+OMISSION_REASONS = ("unsupported_primitive", "unsupported_chart", "watermark", "logo", "decorative",
+                    "intentionally_simplified", "missing_target_data")
+OMISSION_STATUSES = ("omitted", "approximated", "ignored")
+_OMISSION_KEYS = {"id", "kind", "box", "parent", "importance", "reason", "status"}
+_OMISSION_KIND_RE = re.compile(r"^[A-Za-z0-9_.-]{1,48}$")
+MAX_OMITTED_ELEMENTS = 32
 
 _ID_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$")
 _HEX_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
@@ -253,7 +297,7 @@ def _validate_style(raw: Any) -> dict[str, Any]:
     return out
 
 
-def _validate_block(raw: Any) -> dict[str, Any]:
+def _validate_block(raw: Any, *, strict_props: bool = True) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise ValueError("invalid_block")
     bid = raw.get("id")
@@ -303,6 +347,10 @@ def _validate_block(raw: Any) -> dict[str, Any]:
     props = raw.get("props") or {}
     if not isinstance(props, dict):
         raise ValueError("invalid_block_props")
+    if strict_props:
+        bad = set(props) - (ALLOWED_PROPS_COMMON | ALLOWED_PROPS_BY_KIND[kind])
+        if bad:
+            raise ValueError(f"unsupported_block_prop: {kind}.{','.join(sorted(bad))}")
     # Kind-specific light validation
     if kind == "text" and "variant" in props and props["variant"] not in TEXT_VARIANTS:
         raise ValueError("invalid_text_variant")
@@ -313,6 +361,16 @@ def _validate_block(raw: Any) -> dict[str, Any]:
     for key in TEXT_COLOR_PROPS:
         if key in props and props[key] not in ACCENT_ROLES:
             raise ValueError("invalid_block_color_role")
+    for key in _WAVE2_BOOL_PROPS.get(kind, ()):
+        if key in props and type(props[key]) is not bool:
+            raise ValueError(f"invalid_{key}")
+    for key in ("bottom_strip_role", "alert_role"):
+        if key in props and props[key] not in ACCENT_ROLES:
+            raise ValueError(f"invalid_{key}")
+    if kind == "chart":
+        for key in ("delta_cols", "line_series_count"):
+            if key in props and (type(props[key]) is not int or not 1 <= props[key] <= 2):
+                raise ValueError(f"invalid_{key}")
     if kind == "group" and "combinator" in props and props["combinator"] not in COMBINATORS:
         raise ValueError("invalid_group_combinator")
     if kind == "media":
@@ -362,8 +420,51 @@ def _box_overlap_ratio(a: list[float], b: list[float]) -> float:
     return inter / small if small > 0 else 0.0
 
 
-def validate_block_graph(raw: dict[str, Any]) -> dict[str, Any]:
-    """Validate and canonicalize a ``memoppt.blueprint/2`` Block-Graph."""
+def _validate_omitted(raw: Any, by_id: dict[str, Any]) -> list[dict[str, Any]]:
+    """Source-free accounting of reference elements the graph deliberately does not render."""
+    if not isinstance(raw, list) or len(raw) > MAX_OMITTED_ELEMENTS:
+        raise ValueError("invalid_omitted_elements")
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for item in raw:
+        if not isinstance(item, dict):
+            raise ValueError("invalid_omitted_element")
+        if set(item) - _OMISSION_KEYS:
+            raise ValueError("unknown_omitted_field: " + ",".join(sorted(set(item) - _OMISSION_KEYS)))
+        oid = item.get("id")
+        if not isinstance(oid, str) or not _ID_RE.fullmatch(oid):
+            raise ValueError("invalid_omitted_id")
+        if oid in seen:
+            raise ValueError(f"duplicate_omitted_id: {oid}")
+        seen.add(oid)
+        okind = item.get("kind")
+        if not isinstance(okind, str) or not _OMISSION_KIND_RE.fullmatch(okind) or ".." in okind:
+            raise ValueError("invalid_omitted_kind")
+        parent = item.get("parent")
+        if parent is not None and (not isinstance(parent, str) or parent not in by_id):
+            raise ValueError(f"invalid_omitted_parent: {oid}")
+        importance = item.get("importance", "minor")
+        if importance not in OMISSION_IMPORTANCES:
+            raise ValueError("invalid_omitted_importance")
+        reason = item.get("reason")
+        if reason not in OMISSION_REASONS:
+            raise ValueError("invalid_omitted_reason")
+        status = item.get("status", "omitted")
+        if status not in OMISSION_STATUSES:
+            raise ValueError("invalid_omitted_status")
+        entry: dict[str, Any] = {"id": oid, "kind": okind, "box": _check_box(item.get("box")),
+                                 "importance": importance, "reason": reason, "status": status}
+        if parent is not None:
+            entry["parent"] = parent
+        out.append(entry)
+    return out
+
+
+def validate_block_graph(raw: dict[str, Any], *, strict_props: bool = True) -> dict[str, Any]:
+    """Validate and canonicalize a ``memoppt.blueprint/2`` Block-Graph.
+
+    ``strict_props`` rejects any ``props`` key the compiler would silently ignore.
+    """
     if not isinstance(raw, dict):
         raise ValueError("invalid_block_graph")
     if raw.get("schema") != SCHEMA_V2:
@@ -373,6 +474,7 @@ def validate_block_graph(raw: dict[str, Any]) -> dict[str, Any]:
     allowed_top = {
         "schema", "origin", "geometry_basis", "source_content", "source_aspect",
         "canvas", "style", "blocks", "relations", "reading_order", "archetype_hint", "source_ref",
+        "omitted_elements",
     }
     if set(raw) - allowed_top:
         raise ValueError("unknown_block_graph_field: " + ",".join(sorted(set(raw) - allowed_top)))
@@ -395,7 +497,7 @@ def validate_block_graph(raw: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(raw_blocks, list) or not 2 <= len(raw_blocks) <= 24:
         raise ValueError("invalid_blocks_count")
 
-    blocks = [_validate_block(b) for b in raw_blocks]
+    blocks = [_validate_block(b, strict_props=strict_props) for b in raw_blocks]
     by_id: dict[str, dict[str, Any]] = {}
     for b in blocks:
         if b["id"] in by_id:
@@ -475,6 +577,10 @@ def validate_block_graph(raw: dict[str, Any]) -> dict[str, Any]:
         out["archetype_hint"] = str(raw["archetype_hint"])
     if "source_ref" in raw:
         out["source_ref"] = _validate_source_ref(raw["source_ref"])
+    if raw.get("omitted_elements") is not None:
+        omitted = _validate_omitted(raw["omitted_elements"], by_id)
+        if omitted:
+            out["omitted_elements"] = omitted
     return out
 
 

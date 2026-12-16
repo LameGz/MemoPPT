@@ -22,6 +22,7 @@ import argparse
 import hashlib
 import json
 import math
+from copy import deepcopy
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -32,7 +33,8 @@ from pptx import Presentation
 from pptx.chart.data import CategoryChartData
 from pptx.dml.color import RGBColor
 from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION, XL_TICK_LABEL_POSITION, XL_TICK_MARK
-from pptx.enum.shapes import MSO_AUTO_SHAPE_TYPE, PP_PLACEHOLDER
+from pptx.enum.dml import MSO_LINE_DASH_STYLE
+from pptx.enum.shapes import MSO_CONNECTOR, MSO_AUTO_SHAPE_TYPE, PP_PLACEHOLDER
 from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.oxml.ns import qn
@@ -943,6 +945,111 @@ def _sanitize_chart_axis_ids(chart_space: Any) -> None:
         node.set("val", replacements[value])
 
 
+def _split_combo(chart, el):
+    from html_fact_inject import combo_axes, _DEFAULT_CHART_COLORS
+
+    specs = el["series"]
+    split, secondary = combo_axes(specs, el.get("line_series_count", 1))
+    if split >= len(specs):
+        raise ValueError("combo_column_line requires both column and line series")
+    area = chart._chartSpace.find(".//" + qn("c:plotArea"))
+    bars = area.find(qn("c:barChart"))
+    lines = etree.Element(qn("c:lineChart"))
+    bars.addnext(lines)
+
+    def child(parent, tag, **attrs):
+        return etree.SubElement(parent, qn(tag), **attrs)
+
+    child(lines, "c:grouping", val="standard")
+    child(lines, "c:varyColors", val="0")
+    for i, ser in enumerate(bars.findall(qn("c:ser"))[split:], split):
+        lines.append(ser)
+        for tag in ("c:spPr", "c:invertIfNegative", "c:shape"):
+            for old in ser.findall(qn(tag)):
+                ser.remove(old)
+        color = str(_hex_to_rgb(specs[i].get("color") or _DEFAULT_CHART_COLORS[i % len(_DEFAULT_CHART_COLORS)]))
+        style = etree.Element(qn("c:spPr"))
+        ser.find(qn("c:tx")).addnext(style)
+        stroke = child(style, "a:ln", w=str(Pt(2.25)))
+        child(child(stroke, "a:solidFill"), "a:srgbClr", val=color)
+        marker = etree.Element(qn("c:marker"))
+        style.addnext(marker)
+        child(marker, "c:symbol", val="circle")
+        child(marker, "c:size", val="6")
+        dot = child(marker, "c:spPr")
+        child(child(dot, "a:solidFill"), "a:srgbClr", val=color)
+        child(child(child(dot, "a:ln", w=str(Pt(1))), "a:solidFill"), "a:srgbClr", val="FFFFFF")
+    labels = bars.find(qn("c:dLbls"))
+    if labels is not None:
+        labels = deepcopy(labels)
+        pos = labels.find(qn("c:dLblPos"))
+        if pos is not None:
+            pos.set("val", "t")
+        lines.append(labels)
+    child(lines, "c:marker", val="1")
+    child(lines, "c:smooth", val="0")
+    cat, val = [node.get("val") for node in bars.findall(qn("c:axId"))]
+    if secondary:
+        axis = deepcopy(area.find(qn("c:valAx")))
+        val = str(max(0, int(cat), int(val)) + 1)
+        for tag, value in (("axId", val), ("axPos", "r"), ("crossAx", cat), ("crosses", "max")):
+            axis.find(qn("c:" + tag)).set("val", value)
+        for grid in axis.findall(qn("c:majorGridlines")):
+            axis.remove(grid)
+        area.find(qn("c:catAx")).find(qn("c:crosses")).set("val", "autoZero")
+        area.find(qn("c:valAx")).addnext(axis)
+    child(lines, "c:axId", val=cat)
+    child(lines, "c:axId", val=val)
+
+
+def _draw_target(slide, frame, el, kind):
+    from html_fact_inject import bar_bounds
+
+    chart = frame.chart
+    low, high, target = bar_bounds(el["series"], kind.endswith("_stacked"), el["target_line"])
+    if target is None:
+        return
+    chart.value_axis.minimum_scale = low
+    chart.value_axis.maximum_scale = high
+    # Pin the inner plot rectangle so slide shapes use exactly the chart's scale.
+    left, top = .13, .18 if chart.has_title else .09
+    right = .78 if chart.has_legend and el.get("legend") == "right" else .96
+    bottom = .79 if chart.has_legend and right == .96 else .88
+    area = chart._chartSpace.find(".//" + qn("c:plotArea"))
+    layout = etree.Element(qn("c:layout"))
+    area.insert(0, layout)
+    manual = etree.SubElement(layout, qn("c:manualLayout"))
+    for key, value in (("layoutTarget", "inner"), ("xMode", "edge"), ("yMode", "edge"),
+                       ("wMode", "factor"), ("hMode", "factor"), ("x", left), ("y", top),
+                       ("w", right-left), ("h", bottom-top)):
+        etree.SubElement(manual, qn("c:" + key), val=str(value))
+    frac = (target - low) / (high - low)
+    x1, x2 = [frame.left + round(frame.width * f) for f in (left, right)]
+    y1, y2 = [frame.top + round(frame.height * f) for f in (top, bottom)]
+    if kind.startswith("bar"):
+        x1 = x2 = x1 + round(frac * (x2-x1))
+    else:
+        y1 = y2 = y2 - round(frac * (y2-y1))
+    shape = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, x1, y1, x2, y2)
+    shape.name = frame.name + "/target"
+    color = _hex_to_rgb("#BE123C")
+    shape.line.color.rgb = color
+    shape.line.width = Pt(1.5)
+    shape.line.dash_style = MSO_LINE_DASH_STYLE.DASH
+    label = el["target_line"].get("label")
+    if label:
+        width = min(Pt(100), frame.width)
+        box = slide.shapes.add_textbox(max(frame.left, x2-width), max(frame.top, y1-Pt(15)), width, Pt(15))
+        box.name = shape.name + "/label"
+        tf = box.text_frame
+        tf.margin_top = tf.margin_bottom = tf.margin_left = tf.margin_right = 0
+        tf.text = str(label)
+        para = tf.paragraphs[0]
+        para.alignment = PP_ALIGN.RIGHT
+        para.font.size = Pt(10)
+        para.font.color.rgb = color
+
+
 def _emit_chart(
     slide: Any,
     el: dict[str, Any],
@@ -952,6 +1059,9 @@ def _emit_chart(
     if el.get("parse_error"):
         raise ValueError(f"chart {el.get('id')} has parse_error: {el['parse_error']}")
     chart_type_map = {
+        "bar_stacked": XL_CHART_TYPE.BAR_STACKED,
+        "column_stacked": XL_CHART_TYPE.COLUMN_STACKED,
+        "combo_column_line": XL_CHART_TYPE.COLUMN_CLUSTERED,
         "column": XL_CHART_TYPE.COLUMN_CLUSTERED,
         "bar": XL_CHART_TYPE.BAR_CLUSTERED,
         "line": XL_CHART_TYPE.LINE_MARKERS,
@@ -1042,15 +1152,17 @@ def _emit_chart(
         chart.legend.font.name = font_name
 
     # Optional gap_width & data_labels on primary plot
+    stacked = raw_type.endswith("_stacked")
+    has_bars = stacked or raw_type in ("column", "bar", "combo_column_line")
     plot = chart.plots[0] if chart.plots else None
     if plot is not None:
-        if el.get("gap_width") is not None and raw_type in ("column", "bar"):
+        if el.get("gap_width") is not None and has_bars:
             try:
                 plot.gap_width = max(0, min(500, int(el["gap_width"])))
             except Exception:
                 pass
-        overlap = el.get("overlap")
-        if raw_type in ("column", "bar") and type(overlap) is int and -100 <= overlap <= 100:
+        overlap = 100 if stacked else el.get("overlap")
+        if has_bars and type(overlap) is int and -100 <= overlap <= 100:
             plot.overlap = overlap
         if el.get("data_labels") is True:
             plot.has_data_labels = True
@@ -1064,9 +1176,11 @@ def _emit_chart(
             dl.font.size = Pt(float(el.get("data_label_size_pt") or default_pt))
             dl.font.bold = el.get("data_label_bold", False)
             dl.font.name = font_name
-            if raw_type in ("column", "bar"):
+            if stacked:
+                dl.font.color.rgb = RGBColor(255, 255, 255)
+            if has_bars:
                 try:
-                    dl.position = XL_LABEL_POSITION.OUTSIDE_END
+                    dl.position = XL_LABEL_POSITION.CENTER if stacked else XL_LABEL_POSITION.OUTSIDE_END
                 except Exception:
                     pass
 
@@ -1132,6 +1246,23 @@ def _emit_chart(
             ax.format.line.fill.background()
             # Keep the deletion flag explicit for desktop PowerPoint.
             ax._element.get_or_add_delete_().set("val", "1")
+
+    if stacked and el.get("data_labels") is True:
+        # Desktop PowerPoint may override plot-level label colors with its theme.
+        from block_graph import _luminance
+
+        bars = chart._chartSpace.find(".//" + qn("c:barChart"))
+        for spec, node in zip(series, bars.findall(qn("c:ser"))):
+            labels = deepcopy(bars.find(qn("c:dLbls")))
+            color = _hex_to_rgb(spec.get("color") or "#2563EB")
+            ink = "FFFFFF" if _luminance(f"#{color}") < .18 else "101828"
+            labels.find(".//" + qn("a:srgbClr")).set("val", ink)
+            node.find(qn("c:cat")).addprevious(labels)
+
+    if raw_type == "combo_column_line":
+        _split_combo(chart, el)
+    elif has_bars and el.get("target_line"):
+        _draw_target(slide, gf, el, raw_type)
 
     # Bind East-Asian typeface on chart text runs/defaults so CJK matches HTML Microsoft YaHei
     for rpr_el in chart._chartSpace.iter(f"{{{A}}}rPr", f"{{{A}}}defRPr"):

@@ -26,6 +26,7 @@ import html
 from html.parser import HTMLParser
 import json
 import re
+import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -215,10 +216,38 @@ def _nice_axis_max(max_val: float, pad_top: bool = True) -> float:
     return nice * exp
 
 
+def combo_axes(series, count):
+    split = max(1, len(series) - max(1, int(count)))
+    def peak(group):
+        return max((abs(float(v)) for item in group for v in item["values"] if v is not None), default=0)
+    a, b = peak(series[:split]), peak(series[split:])
+    distinct = any(len({str(item[k]) for item in series if item.get(k) is not None}) > 1
+                   for k in ("scale", "unit"))
+    return split, distinct or max(a, b) > 3 * min(a, b)
+
+
+def bar_bounds(series, stacked, target):
+    rows = [item["values"] for item in series]
+    pos, neg = [0], [0]
+    for i in range(max(map(len, rows), default=0)):
+        vals = [float(row[i] or 0) for row in rows if i < len(row)]
+        if stacked:
+            pos.append(sum(v for v in vals if v > 0))
+            neg.append(sum(v for v in vals if v < 0))
+        else:
+            pos.extend(vals)
+            neg.extend(vals)
+    value = target.get("value") if isinstance(target, dict) else None
+    if type(value) not in (int, float) or not math.isfinite(value):
+        value = None
+    else:
+        pos.append(value)
+        neg.append(value)
+    return min(neg) * 1.1, max(pos) * 1.1 or 1.0, value
+
+
 def _render_chart_preview_svg(obj: dict[str, Any], *, stretch_plot: bool = False) -> str:
     """Render a deterministic inline SVG preview from the exact same chart JSON used by scene_to_pptx."""
-    import math
-
     ctype = str(obj.get("type") or "column").lower()
     title = str(obj.get("title") or "").strip()
     categories = [str(c) for c in (obj.get("categories") or [])]
@@ -253,6 +282,15 @@ def _render_chart_preview_svg(obj: dict[str, Any], *, stretch_plot: bool = False
                 all_vals.append(0.0)
     max_val = max(all_vals) if all_vals else 100.0
     y_max = _nice_axis_max(max_val, pad_top=show_labels)
+    stacked = ctype.endswith("_stacked")
+    combo = ctype == "combo_column_line"
+    split, secondary = combo_axes(series, obj.get("line_series_count", 1)) if combo else (len(series), False)
+    y_min, target = 0, None
+    if stacked or combo or (ctype in ("column", "bar") and obj.get("target_line")):
+        y_min, y_max, target = bar_bounds(series[:split] if secondary else series, stacked,
+                                           None if combo else obj.get("target_line"))
+    line_min, line_max = bar_bounds(series[split:], False, None)[:2] if secondary else (y_min, y_max)
+    span = y_max - y_min
     circular = ctype in ("pie", "doughnut")
     legend = obj.get("legend") or ("bottom" if len(series) > 1 else "none")
     if len(series) == 1 and (not circular or legend not in ("right", "bottom")):
@@ -279,7 +317,9 @@ def _render_chart_preview_svg(obj: dict[str, Any], *, stretch_plot: bool = False
     # OOXML gapWidth and overlap are percentages of one bar's width.
     overlap = obj.get("overlap")
     step = 1 - overlap / 100 if type(overlap) is int and -100 <= overlap <= 100 else 1
-    cluster = 1 + (len(series) - 1) * step
+    if stacked:
+        step = 0
+    cluster = 1 + (split - 1) * step
     slot_units = cluster + max(0, gap_width) / 100
 
     def _color_for(s_idx: int, pt_idx: int) -> str:
@@ -353,13 +393,13 @@ def _render_chart_preview_svg(obj: dict[str, Any], *, stretch_plot: bool = False
         return "".join(parts)
 
     plot_l = 42.0 if show_val_axis else 18.0
-    plot_r = W - 18.0 - legend_w
+    plot_r = W - 18.0 - legend_w - (35 if secondary and show_val_axis else 0)
     plot_t = 44.0 if title else 22.0
     plot_b = H - (44.0 if legend == "bottom" else 28.0)
     plot_w = max(40.0, plot_r - plot_l)
     plot_h = max(40.0, plot_b - plot_t)
 
-    if ctype == "bar":
+    if ctype in ("bar", "bar_stacked"):
         # Horizontal bar chart
         bar_l = 76.0
         bar_w_max = max(40.0, plot_r - bar_l)
@@ -372,23 +412,30 @@ def _render_chart_preview_svg(obj: dict[str, Any], *, stretch_plot: bool = False
             if show_grid and ti:
                 parts.append(f'<line x1="{gx:.1f}" y1="{plot_t:.1f}" x2="{gx:.1f}" y2="{plot_b:.1f}" {grid_stroke} stroke-width="1" />')
             if show_val_axis:
-                parts.append(f'<text x="{gx:.1f}" y="{plot_b + 14:.1f}" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.7">{_fmt_chart_num(y_max * ti / 4.0)}</text>')
+                parts.append(f'<text x="{gx:.1f}" y="{plot_b + 14:.1f}" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.7">{_fmt_chart_num(y_min + span * ti / 4.0)}</text>')
         parts.append(f'<line x1="{bar_l:.1f}" y1="{plot_t:.1f}" x2="{bar_l:.1f}" y2="{plot_b:.1f}" {axis_stroke} stroke-width="1" />')
         for c_idx, cat in enumerate(categories):
             cy_top = plot_t + c_idx * slot_h + (slot_h - cluster_h) / 2.0
             parts.append(
                 f'<text x="{bar_l - 8:.1f}" y="{plot_t + (c_idx + 0.5) * slot_h + 4:.1f}" text-anchor="end" font-size="11" fill="currentColor">{html.escape(cat)}</text>'
             )
+            offsets = [0.0, 0.0]
             for s_idx, ser in enumerate(series):
                 vals = ser.get("values") or []
                 v = float(vals[c_idx]) if c_idx < len(vals) else 0.0
-                bw = max(1.0, (max(0.0, v) / y_max) * bar_w_max)
+                start = offsets[v < 0]
+                if stacked:
+                    offsets[v < 0] += v
+                bx = bar_l + (start + min(v, 0) - y_min) / span * bar_w_max
+                bw = abs(v) / span * bar_w_max
                 by = cy_top + s_idx * bar_h * step
                 col = _color_for(s_idx, c_idx)
-                parts.append(f'<rect x="{bar_l:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{bar_h:.1f}" fill="{html.escape(col)}" />')
-                if show_labels:
+                parts.append(f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{bar_h:.1f}" fill="{html.escape(col)}" />')
+                if show_labels and stacked and bw:
+                    parts.append(f'<text x="{bx+bw/2}" y="{by+bar_h*.65}" font-size="{label_size}" text-anchor="middle" fill="white">{_label(v)}</text>')
+                elif show_labels and not stacked:
                     parts.append(
-                        f'<text x="{bar_l + bw + 5:.1f}" y="{by + bar_h * 0.65:.1f}" font-size="{min(label_size, bar_h):.1f}" font-weight="{weight}" fill="currentColor">{_label(v)}</text>'
+                        f'<text x="{bx + bw + 5:.1f}" y="{by + bar_h * 0.65:.1f}" font-size="{min(label_size, bar_h):.1f}" font-weight="{weight}" fill="currentColor">{_label(v)}</text>'
                     )
     else:
         # Column / Line / Area
@@ -404,8 +451,11 @@ def _render_chart_preview_svg(obj: dict[str, Any], *, stretch_plot: bool = False
             if show_val_axis:
                 parts.append(
                     f'<text x="{plot_l - 6:.1f}" y="{gy + 3.5:.1f}" text-anchor="end" font-size="10" '
-                    f'fill="currentColor" opacity="0.75">{_fmt_chart_num(y_max * frac)}</text>'
+                    f'fill="currentColor" opacity="0.75">{_fmt_chart_num(y_min + span * frac)}</text>'
                 )
+            if secondary and show_val_axis:
+                tick = line_min + (line_max - line_min) * frac
+                parts.append(f'<text x="{plot_r+5}" y="{gy+3}" font-size="10" fill="currentColor">{_fmt_chart_num(tick)}</text>')
         # Category axis baseline
         parts.append(
             f'<line x1="{plot_l:.1f}" y1="{plot_b:.1f}" x2="{plot_r:.1f}" y2="{plot_b:.1f}" '
@@ -414,15 +464,48 @@ def _render_chart_preview_svg(obj: dict[str, Any], *, stretch_plot: bool = False
         n_cats = len(categories)
         slot_w = plot_w / max(1, n_cats)
 
-        if ctype in ("line", "area"):
+        if ctype not in ("line", "area"):
+            bar_w = slot_w / slot_units
+            cluster_w = bar_w * cluster
+            if show_labels and len(series) > 1 and step > 0:
+                widest = max((len(_label(v)) for v in all_vals), default=1)
+                label_size = min(label_size, bar_w * step / (0.63 * widest))
+            for c_idx in range(n_cats):
+                cx_left = plot_l + c_idx * slot_w + (slot_w - cluster_w) / 2.0
+                offsets = [0.0, 0.0]
+                for s_idx, ser in enumerate(series[:split]):
+                    vals = ser.get("values") or []
+                    v = float(vals[c_idx]) if c_idx < len(vals) else 0.0
+                    bh = abs(v) / span * plot_h
+                    start = offsets[v < 0]
+                    if stacked:
+                        offsets[v < 0] += v
+                    bx = cx_left + s_idx * bar_w * step
+                    by = plot_b - (start + max(v, 0) - y_min) / span * plot_h
+                    col = _color_for(s_idx, c_idx)
+                    parts.append(
+                        f'<rect x="{bx:.1f}" y="{by:.1f}" width="{max(2.0, bar_w):.1f}" height="{bh:.1f}" '
+                        f'fill="{html.escape(col)}" />'
+                    )
+                    if show_labels and stacked and bh:
+                        parts.append(f'<text x="{bx+bar_w/2}" y="{by+bh/2+3}" font-size="{label_size}" text-anchor="middle" fill="white">{_label(v)}</text>')
+                    elif show_labels and not stacked:
+                        parts.append(
+                            f'<text x="{bx + bar_w / 2.0:.1f}" y="{max(plot_t - 4.0, by - 6.0):.1f}" '
+                            f'text-anchor="middle" font-size="{label_size:.1f}" font-weight="{weight}" fill="currentColor">{_label(v)}</text>'
+                        )
+
+        if combo or ctype in ("line", "area"):
             for s_idx, ser in enumerate(series):
+                if combo and s_idx < split:
+                    continue
                 vals = ser.get("values") or []
                 col = _color_for(s_idx, 0)
                 pts: list[tuple[float, float, float]] = []
                 for c_idx in range(n_cats):
                     v = float(vals[c_idx]) if c_idx < len(vals) else 0.0
                     px = plot_l + (c_idx + 0.5) * slot_w
-                    py = plot_b - (max(0.0, v) / y_max) * plot_h
+                    py = plot_b - ((v - line_min) / (line_max - line_min)) * plot_h
                     pts.append((px, py, v))
                 poly = " ".join(f"{x:.1f},{y:.1f}" for x, y, _ in pts)
                 if ctype == "area" and pts:
@@ -435,31 +518,6 @@ def _render_chart_preview_svg(obj: dict[str, Any], *, stretch_plot: bool = False
                         parts.append(
                             f'<text x="{px:.1f}" y="{py - 7:.1f}" text-anchor="middle" font-size="{label_size}" font-weight="{weight}" fill="currentColor">{_label(v)}</text>'
                         )
-        else:
-            bar_w = slot_w / slot_units
-            cluster_w = bar_w * cluster
-            if show_labels and len(series) > 1 and step > 0:
-                widest = max((len(_label(v)) for v in all_vals), default=1)
-                label_size = min(label_size, bar_w * step / (0.63 * widest))
-            for c_idx in range(n_cats):
-                cx_left = plot_l + c_idx * slot_w + (slot_w - cluster_w) / 2.0
-                for s_idx, ser in enumerate(series):
-                    vals = ser.get("values") or []
-                    v = float(vals[c_idx]) if c_idx < len(vals) else 0.0
-                    bh = max(1.0, (max(0.0, v) / y_max) * plot_h)
-                    bx = cx_left + s_idx * bar_w * step
-                    by = plot_b - bh
-                    col = _color_for(s_idx, c_idx)
-                    parts.append(
-                        f'<rect x="{bx:.1f}" y="{by:.1f}" width="{max(2.0, bar_w):.1f}" height="{bh:.1f}" '
-                        f'fill="{html.escape(col)}" />'
-                    )
-                    if show_labels:
-                        parts.append(
-                            f'<text x="{bx + bar_w / 2.0:.1f}" y="{max(plot_t - 4.0, by - 6.0):.1f}" '
-                            f'text-anchor="middle" font-size="{label_size:.1f}" font-weight="{weight}" fill="currentColor">{_label(v)}</text>'
-                        )
-
         # Category axis labels
         for c_idx, cat in enumerate(categories):
             lx = plot_l + (c_idx + 0.5) * slot_w
@@ -467,6 +525,18 @@ def _render_chart_preview_svg(obj: dict[str, Any], *, stretch_plot: bool = False
                 f'<text x="{lx:.1f}" y="{plot_b + 16:.1f}" text-anchor="middle" font-size="11" fill="currentColor">{html.escape(cat)}</text>'
             )
 
+    if target is not None:
+        frac = (target - y_min) / span
+        if ctype.startswith("bar"):
+            x1 = x2 = bar_l + frac * bar_w_max
+            y1, y2 = plot_t, plot_b
+        else:
+            y1 = y2 = plot_b - frac * plot_h
+            x1, x2 = plot_l, plot_r
+        parts.append(f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="#BE123C" stroke-width="1.5" stroke-dasharray="6 4"/>')
+        label = html.escape(str(obj["target_line"].get("label") or ""))
+        if label:
+            parts.append(f'<text x="{x2}" y="{y1-4}" text-anchor="end" font-size="11" fill="#BE123C">{label}</text>')
     _legend()
 
     parts.append("</svg>")
@@ -503,9 +573,27 @@ def _resolve_chart_json_obj(
     if not (isinstance(obj, dict) and isinstance(obj.get("series"), list)):
         return obj, False
     units: set[str] = set()
+    target = obj.get("target_line")
+    if isinstance(target, dict) and isinstance(target.get("value"), dict):
+        ref = target["value"]
+        fid = str(ref.get("fact"))
+        if fid not in facts:
+            errors.append(f"{hf_name}: chart target_line unknown fact {fid!r}")
+        else:
+            _format_fact(fid, facts[fid], "display", used_fact_numbers)
+            rec = facts[fid]
+            raw = rec.get("value") if isinstance(rec, dict) else rec
+            try:
+                num = float(str(raw).strip().replace(",", "").rstrip("%％"))
+                if not math.isfinite(num):
+                    raise ValueError
+                target["value"] = num
+            except (TypeError, ValueError):
+                errors.append(f"{hf_name}: chart target_line fact {fid!r} has invalid value {raw!r}")
     for s_idx, ser in enumerate(obj["series"]):
         if not isinstance(ser, dict) or not isinstance(ser.get("values"), list):
             continue
+        series_units: set[str] = set()
         new_vals: list[Any] = []
         for v in ser["values"]:
             if isinstance(v, dict) and "fact" in v:
@@ -519,7 +607,7 @@ def _resolve_chart_json_obj(
                 try:
                     new_vals.append(float(str(raw_num).strip().replace(",", "").rstrip("%％")))
                     unit = str(rec.get("unit") or "") if isinstance(rec, dict) else ""
-                    units.add(unit.replace('"', "").strip().replace("％", "%"))
+                    series_units.add(unit.replace('"', "").strip().replace("％", "%"))
                 except (TypeError, ValueError):
                     errors.append(f"{hf_name}: chart fact {fid!r} has non-numeric value {raw_num!r}")
             else:
@@ -528,6 +616,9 @@ def _resolve_chart_json_obj(
                         f"{hf_name}: chart series[{s_idx}] literal value {v!r} forbidden when --facts active; use {{\"fact\": \"Fxx\"}}"
                     )
                 new_vals.append(v)
+        units.update(series_units)
+        if obj.get("type") == "combo_column_line" and len(series_units - {""}) == 1:
+            ser.setdefault("unit", next(iter(series_units - {""})))
         ser["values"] = new_vals
     if "number_format" not in obj:
         # Preserve percentage-point inference for legacy partially annotated facts.

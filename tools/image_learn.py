@@ -66,6 +66,74 @@ def _is_v2_blueprint(bp: dict[str, Any]) -> bool:
     return isinstance(bp, dict) and bp.get("schema") == block_graph.SCHEMA_V2
 
 
+def audit_blueprint_cmd(
+    source_path: str | Path,
+    blueprint_path: str | Path,
+    *,
+    overlay_out: str | Path | None = None,
+) -> dict[str, Any]:
+    """Read-only completeness audit: which reference elements the blueprint neither renders nor accounts for."""
+    src = Path(source_path)
+    if not src.is_file():
+        raise ValueError(f"image_not_found: {source_path}")
+    bp_file = Path(blueprint_path)
+    if not bp_file.is_file():
+        raise ValueError(f"blueprint_not_found: {blueprint_path}")
+    raw_bp = json.loads(bp_file.read_text(encoding="utf-8-sig"))
+    if not _is_v2_blueprint(raw_bp):
+        raise ValueError("audit_requires_blueprint_v2")
+    clean_bp = block_graph.validate_block_graph(raw_bp)
+    import blueprint_audit
+
+    audit_rep = blueprint_audit.audit_blueprint(src, clean_bp, overlay_out=overlay_out)
+    return {**audit_rep, "source_sha256": _sha256_bytes(src.read_bytes()), "schema": audit_rep["schema"]}
+
+
+def _omission_counts(blueprint: dict[str, Any]) -> dict[str, int]:
+    items = blueprint.get("omitted_elements") or []
+    return {
+        "omitted_count": sum(1 for o in items if o["status"] != "ignored"),
+        "omitted_critical_count": sum(1 for o in items if o["importance"] == "critical" and o["status"] != "ignored"),
+        "ignored_count": sum(1 for o in items if o["status"] == "ignored"),
+    }
+
+
+def _learning_completeness(source: Path, blueprint: dict[str, Any]) -> dict[str, Any]:
+    """Completeness of what was learned from the reference, kept separate from trial reliability.
+
+    The CV audit is advisory: it never blocks a preview, and a missing/failing audit is reported as such.
+    """
+    declared = _omission_counts(blueprint)
+    try:
+        import blueprint_audit
+
+        audit_rep = blueprint_audit.audit_blueprint(source, blueprint)
+        metrics = audit_rep["metrics"]
+        out: dict[str, Any] = {
+            "status": audit_rep["completeness_status"],
+            "unaccounted_outer_count": metrics["unaccounted_outer_count"],
+            "unaccounted_intra_count": metrics["unaccounted_intra_count"],
+            "omitted_count": metrics["omitted_count"],
+            "omitted_critical_count": metrics["omitted_critical_count"],
+            "ignored_count": metrics["ignored_count"],
+            "finding_detectors": sorted({f["detector"] for f in audit_rep["findings"] if not f.get("accounted_by")}),
+        }
+    except Exception as exc:  # advisory heuristics must never hard-block learning
+        out = {
+            "status": "unaudited",
+            "unaccounted_outer_count": None,
+            "unaccounted_intra_count": None,
+            **declared,
+            "finding_detectors": [],
+            "audit_error": "audit_unavailable" if isinstance(exc, ImportError) else type(exc).__name__,
+        }
+    # Declared critical omissions are authoritative even if the heuristic audit disagrees.
+    out["omitted_critical_count"] = max(int(out["omitted_critical_count"] or 0), declared["omitted_critical_count"])
+    if out["omitted_critical_count"] > 0 and out["status"] in ("complete", "unaudited"):
+        out["status"] = "partial_explicit"
+    return out
+
+
 def _brand_preserved(blueprint: dict[str, Any], html: str) -> bool:
     """Require each relevant brand swatch to survive as paint in the trial."""
     style = blueprint["style"]
@@ -348,6 +416,19 @@ def learn_image_cmd(
     if not verification["all_passed"]:
         failed = [f"{c['name']}({c['stage']})" for c in verification["cases"] if not c["passed"]]
         raise ValueError("blueprint_trial_failed: " + ", ".join(failed))
+    completeness = None
+    if is_v2:
+        completeness = _learning_completeness(src, clean_bp)
+        # Never claim full reference fidelity when the Host explicitly left critical elements out.
+        if completeness["omitted_critical_count"] > 0:
+            verification["reference_fidelity"] = False
+        verification["learning_completeness"] = completeness
+        verification["trial_reliability"] = {
+            "blueprint_trial_passed": verification["blueprint_trial_passed"],
+            "visual_verified": verification["visual_verified"],
+            "transfer_verified": verification["transfer_verified"],
+            "topology_score": verification.get("topology_score"),
+        }
 
     proposal_body = {
         "genre": canon_genre,
@@ -380,6 +461,8 @@ def learn_image_cmd(
         if is_v2:
             prev_out["block_count"] = len(clean_bp["blocks"])
             prev_out["relation_count"] = len(clean_bp["relations"])
+            prev_out["learning_completeness"] = completeness
+            prev_out["trial_reliability"] = verification["trial_reliability"]
             if verification.get("source_ref"):
                 prev_out["source_ref"] = verification["source_ref"]
         return prev_out

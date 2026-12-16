@@ -39,7 +39,12 @@ _TYPE_SCALE = {"title_px": 36, "subtitle_px": 19, "heading_px": 20, "body_px": 1
 # switch to native shapes with ``props.native_frame`` (their v5.0 SVG grammar stays the default).
 _NATIVE_FRAMES = ("elevated", "ruled", "accent_left", "dashed")
 _RECT_FRAMES = ("hairline", "tint", "solid") + _NATIVE_FRAMES
-_MULTI_CHARTS = {"column_grouped": "column", "bar_grouped": "bar", "line_series": "line"}
+_MULTI_CHARTS = {"column_grouped": "column", "bar_grouped": "bar", "line_series": "line",
+                 "bar_stacked": "bar_stacked", "column_stacked": "column_stacked",
+                 "combo_column_line": "combo_column_line"}
+_BAR_TYPES = ("column", "bar", "bar_stacked", "column_stacked")
+_SHORT_FRAMES = ("solid", "hairline", "tint")
+_STRIP_H, _STRIP_GAP, _SPARK_H, _ALERT_ROOM = 30, 6, 26, 34
 _SHADOW = "0 8px 24px rgba(15,23,42,0.09)"
 _HEADER_H = {"none": 0, "text": 24, "pill": 28, "tab": 28, "rule": 30}
 _TAIL = 14
@@ -258,7 +263,15 @@ class _Plan:
         frame = self.by_id[bid]["frame"]
         if frame == "elevated" and self.rect[bid][2] >= 260:
             return 24.0, 22.0
+        if self.short_frame(bid):
+            return _PAD[frame], 4.0
         return _PAD[frame], _PAD[frame]
+
+    def short_frame(self, bid):
+        """Single-line framed text (badge / kicker bar / strip, ``h <= 48px``): 4px vertical padding, centred."""
+        b = self.by_id[bid]
+        _, _, w, h = self.rect[bid]
+        return b["kind"] == "text" and b["frame"] in _SHORT_FRAMES and h <= 48 and w >= max(80.0, 2 * h)
 
     def header_h(self, bid):
         b = self.by_id[bid]
@@ -870,7 +883,11 @@ class _Compiler:
 
     def r_text(self, b, c, data):
         props = b["props"]
+        if self.plan.short_frame(b["id"]) and "valign" not in props:
+            props = {**props, "valign": "center"}
         v = props.get("variant", "prose")
+        if v in ("prose", "note", "bullets", "formula"):
+            c = self.bottom_strip(b, c, data)
         bg = self.bg_of(b["id"])
         ink, muted = self.ink_on(bg), self.muted_on(bg)
         role = self.role_color(b["accent_role"])
@@ -968,6 +985,29 @@ class _Compiler:
             return [{"paras": paras}]
 
         return self.emit_stack(c, self.scaled_groups(b, c, build), valign=props.get("valign", "top"))
+
+    def bottom_strip(self, b, c, data):
+        """``props.bottom_strip``: a 30px solid takeaway strip flush at the card bottom; returns the rect above it."""
+        text = data.get("bottom_strip")
+        if not (b["props"].get("bottom_strip") or _raw(text)):
+            return c
+        if c[3] < _STRIP_H + _STRIP_GAP + 20:
+            self.warn("bottom_strip_no_room")
+            return c
+        if not _raw(text) and self.trial:
+            text = "关键结论 Key takeaway"
+        col = self.role_color(b["props"].get("bottom_strip_role") or "accent")
+        sy = c[1] + c[3] - _STRIP_H
+        self.svg([c[0], sy, c[2], _STRIP_H], f'<rect x="{_r(c[0])}" y="{_r(sy)}" width="{_r(c[2])}" '
+                 f'height="{_STRIP_H}" rx="4" fill="{col}"/>', "strip")
+        if _raw(text):
+            para = self.para(text, size=13, min_size=12, weight=700, role="label", color=self.ink_on(col),
+                             align="center", lhr=1.3)
+            self.emit_stack([c[0] + 8, sy, max(8.0, c[2] - 16), _STRIP_H], [{"paras": [para]}], valign="center",
+                            bg=col)
+        else:
+            self.warn("bottom_strip_missing")
+        return [c[0], c[1], c[2], c[3] - _STRIP_H - _STRIP_GAP]
 
     def r_inline_label(self, b, c, heading, body, ink, align):
         """Shallow wide note/prose bar: compact left icon + one horizontal ``<strong>heading：</strong>body``."""
@@ -1174,6 +1214,8 @@ class _Compiler:
         slot = self.slot(b["id"])
         locked = slot["type"].get("num_px") if slot.get("align_group") else None
         cols = [color_of(i) for i in range(n)]
+        sparks = self.spark_series(b, items)
+        sp = (_SPARK_H + 4) if sparks else 0
         if direction == "row":
             # Full-height tinted cells only when asked for; otherwise a clean editorial KPI strip.
             cell_tint = b["frame"] == "tint" or b["props"].get("cell_frame") == "tint"
@@ -1189,7 +1231,7 @@ class _Compiler:
                     drawing.append(f'<rect x="{_r(cell[0])}" y="{_r(cell[1])}" width="{_r(cw)}" height="{_r(c[3])}" '
                                    f'rx="10" fill="{fill}"/>')
                     num_size = int(locked or _clamp(min(c[3] * 0.36, cw / 3.2), 20, 34))
-                    inner = [cell[0] + 6, cell[1] + 6, cw - 12, cell[3] - (24 if ratios else 12)]
+                    inner = [cell[0] + 6, cell[1] + 6, cw - 12, cell[3] - (24 if ratios else 12) - sp]
                     by = cell[1] + cell[3] - 12
                 else:
                     fill = bg
@@ -1203,7 +1245,7 @@ class _Compiler:
                     raw0 = self.fact(it, num_size)[1]
                     while num_size > 18 and _text_w(raw0, num_size) > cw - 12:
                         num_size -= 1
-                    inner = [cell[0] + 4, cell[1] + 9, cw - 8, cell[3] - 9 - (14 if ratios else 0)]
+                    inner = [cell[0] + 4, cell[1] + 9, cw - 8, cell[3] - 9 - (14 if ratios else 0) - sp]
                     by = cell[1] + cell[3] - 7
                 paras = [self.para(self.fact(it, num_size)[1], (lambda s, it=it: self.fact(it, s)[0]), size=num_size,
                                    min_size=18, weight=700, role="kpi?", color=self.strong_on(col, fill), align=align,
@@ -1212,6 +1254,9 @@ class _Compiler:
                                    align=align, gap=2)]
                 if ratios:
                     drawing.append(self.ratio_bar(cell[0] + 12, by, cw - 24, 5, ratios[i], col, fill))
+                if sparks:
+                    drawing.append(self.sparkline([cell[0] + 10, inner[1] + inner[3] + 4, cw - 20, _SPARK_H],
+                                                  sparks[i], col))
                 self.emit_stack(inner, [{"paras": paras}], valign="center", bg=fill)
             self.svg(c, "".join(drawing), "cells")
             return
@@ -1222,16 +1267,59 @@ class _Compiler:
             paras = [self.para(_heading(it), size=15, min_size=14, color=self.muted_on(bg)),
                      self.para(self.fact(it, num_size)[1], (lambda s, it=it: self.fact(it, s)[0]), size=num_size,
                                min_size=22, weight=700, role="kpi?", color=self.strong_on(col, bg), lhr=1.2, gap=0)]
-            groups.append({"paras": paras, "pad": (0, 12 if ratios else 0), "i": i})
+            groups.append({"paras": paras, "pad": (0, (12 if ratios else 0) + sp), "i": i})
 
         def deco(g, rect, ps):
+            col = cols[g["i"]]
             if ratios:
-                col = cols[g["i"]]
                 bars.append(self.ratio_bar(rect[0], rect[1] + rect[3] - 7, rect[2] * 0.92, 6, ratios[g["i"]], col, bg))
+            if sparks:
+                top = rect[1] + rect[3] - (12 if ratios else 0) - _SPARK_H - 2
+                bars.append(self.sparkline([rect[0], top, rect[2] * 0.92, _SPARK_H], sparks[g["i"]], col))
 
         self.emit_stack(c, groups, gap=12, valign="center" if b["props"].get("valign") == "center" else "top",
                         decorate=deco)
         self.svg(c, "".join(bars), "bars")
+
+    def spark_series(self, b, items):
+        """Per-item numeric sparkline series (``None`` when the block declares no sparkline)."""
+        def series(it):
+            vals = it.get("sparkline")
+            if isinstance(vals, list) and len(vals) >= 3 and all(
+                    isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in vals):
+                return [float(v) for v in vals]
+            return None
+
+        found = [series(it) for it in items]
+        if not (b["props"].get("sparkline") or any(found)):
+            return None
+        out = []
+        for i, vals in enumerate(found):
+            if vals is None and self.trial:
+                vals = [float(3 + ((i + 1) * k * 7) % 11 + k) for k in range(7)]
+            elif vals is None:
+                self.warn("sparkline_missing")
+            out.append(vals)
+        return out
+
+    def sparkline(self, band, vals, col):
+        """Text-free mini trend: normalised polyline, translucent baseline and an end-point dot."""
+        if not vals:
+            return ""
+        sx, sy, sw, sh = band
+        pad = 3
+        lo, hi = min(vals), max(vals)
+        m = len(vals)
+        pts = [(sx + pad + k * (sw - 2 * pad) / (m - 1),
+                sy + sh / 2 if hi == lo else sy + sh - pad - (v - lo) / (hi - lo) * (sh - 2 * pad))
+               for k, v in enumerate(vals)]
+        base = sy + sh - pad
+        ex, ey = pts[-1]
+        return (f'<line x1="{_r(sx)}" y1="{_r(base)}" x2="{_r(sx + sw)}" y2="{_r(base)}" stroke="{self.t["hairline"]}" '
+                f'stroke-width="1" opacity=".7"/>'
+                f'<polyline points="{" ".join(f"{_r(a)},{_r(q)}" for a, q in pts)}" fill="none" stroke="{col}" '
+                f'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+                f'<circle cx="{_r(ex)}" cy="{_r(ey)}" r="3" fill="{col}"/>')
 
     def ratio_bar(self, x, y, w, h, ratio, color, bg):
         track = _mix(bg, self.t["ink"], 0.12 if self.t["tone"] == "light" else 0.22)
@@ -1283,19 +1371,12 @@ class _Compiler:
         for i, s in enumerate(series):
             values = []
             for v in s["values"]:
-                if isinstance(v, dict) and "fact" in v:
-                    fid = v["fact"]
-                    if not isinstance(fid, str) or not _ID.fullmatch(fid):
-                        raise ValueError("invalid_fact_id")
-                    if fid not in self.fact_ids:
-                        self.fact_ids.append(fid)
-                    values.append({"fact": fid})
-                elif isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
-                    literal = True
-                    values.append(v)
-                else:
+                val = self.chart_value(v)
+                if val is None:
                     self.warn("chart_series_invalid")
                     return
+                literal = literal or not isinstance(val, dict)
+                values.append(val)
             col = s.get("color")
             col = col.upper() if isinstance(col, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", col) else colors[i]
             out_series.append({"name": _raw(s.get("name")) or f"Series {chr(65 + i % 26)}", "color": col,
@@ -1312,8 +1393,8 @@ class _Compiler:
         n_ser = len(out_series)
         # v5.1.1: dense labelled column/bar charts get the consulting polish automatically (explicit props win);
         # line charts keep their axes and gridlines because those help read the curves.
-        auto = ctype in ("column", "bar") and labels and len(cats) * n_ser >= 6
-        consult = self.consulting or props.get("chart_style") == "consulting" or auto
+        auto = ctype in _BAR_TYPES and labels and len(cats) * n_ser >= 6
+        consult = (self.consulting or props.get("chart_style") == "consulting" or auto) and ctype != "combo_column_line"
         dark = self.t["tone"] == "dark"
         payload.update({
             "categories": [_raw(_heading(_item(cat))) if isinstance(cat, dict) else _raw(cat) for cat in cats],
@@ -1336,13 +1417,26 @@ class _Compiler:
             fids = [v["fact"] for s in out_series for v in s["values"] if isinstance(v, dict)]
             if fids and not literal and all(fid in self.values and self.values[fid][1] in ("%", "％") for fid in fids):
                 payload["number_format"] = '0"%"'
-        if ctype in ("column", "bar"):
+        stacked = ctype in ("bar_stacked", "column_stacked")
+        if ctype in _BAR_TYPES:
             gap = _num(props.get("gap_width"))
             if gap is None:
                 gap = (65 if n_ser >= 3 else 100) if consult else 120
             payload["gap_width"] = int(_clamp(gap, 0, 500))
             ov = _num(props.get("overlap"))
-            payload["overlap"] = int(_clamp(ov if ov is not None else (-12 if n_ser >= 2 else 0), -100, 100))
+            ov = ov if ov is not None else (100 if stacked else -12 if n_ser >= 2 else 0)
+            payload["overlap"] = int(_clamp(ov, -100, 100))
+        if ctype == "combo_column_line":
+            payload["line_series_count"] = int(_clamp(int(_num(props.get("line_series_count")) or 1), 1,
+                                                      max(1, n_ser - 1)))
+        target = self.chart_target(props, data, out_series)
+        if target:
+            payload["target_line"] = target
+        dcols = self.chart_delta_columns(props, data, len(cats))
+        if dcols:
+            dw = min(c[2] * 0.30, max(96.0, 68.0 * len(dcols)))
+            self.delta_strip([c[0] + c[2] - dw, c[1], dw, c[3]], dcols, bg, payload["legend"] == "bottom")
+            c = [c[0], c[1], max(40.0, c[2] - dw - 8), c[3]]
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
         body = body.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
         x, y = round(c[0]), round(c[1])
@@ -1350,8 +1444,126 @@ class _Compiler:
         self.back.setdefault(b["id"], []).append(
             f'<div data-ppt="chart" {self.attrs("plot")} style="position:absolute;left:{x}px;top:{y}px;width:{w}px;'
             f'height:{h}px;color:{self.ink_on(bg)}"><script type="application/json">{body}</script></div>')
-        self.native_charts.append({"block_id": b["id"], "type": ctype, "categories": len(cats),
-                                   "series": len(out_series)})
+        info = {"block_id": b["id"], "type": ctype, "categories": len(cats), "series": len(out_series)}
+        if target:
+            info["target_line"] = True
+        if dcols:
+            info["delta_cols"] = len(dcols)
+        self.native_charts.append(info)
+
+    def chart_value(self, v):
+        """A chart scalar: finite number or ``{"fact": id}`` (registered for ``fact_lock``); ``None`` if invalid."""
+        if isinstance(v, dict) and "fact" in v:
+            fid = v["fact"]
+            if not isinstance(fid, str) or not _ID.fullmatch(fid):
+                raise ValueError("invalid_fact_id")
+            if fid not in self.fact_ids:
+                self.fact_ids.append(fid)
+            return {"fact": fid}
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
+            return v
+        return None
+
+    def chart_target(self, props, data, series):
+        """``data.target_line = {"value": num | {"fact"}, "label"}`` (synthesised in trial mode)."""
+        raw = data.get("target_line")
+        if not isinstance(raw, dict):
+            if raw is not None:
+                self.warn("target_line_invalid")
+            if not props.get("target_line"):
+                return None
+            if not self.trial:
+                self.warn("target_line_missing")
+                return None
+            nums = [self.values[v["fact"]][0] if isinstance(v, dict) and v["fact"] in self.values else v
+                    for ser in series for v in ser["values"]]
+            nums = [v for v in nums if isinstance(v, (int, float))]
+            first = next((v for ser in series for v in ser["values"] if isinstance(v, dict)), None)
+            raw = {"value": round(max(nums) * 0.8, 2) if nums else first, "label": "目标 Target"}
+        value = self.chart_value(raw.get("value"))
+        if value is None:
+            self.warn("target_line_invalid")
+            return None
+        out = {"value": value}
+        if _raw(raw.get("label")):
+            out["label"] = _raw(raw.get("label"))
+        return out
+
+    def chart_delta_columns(self, props, data, ncat):
+        """Validated ``data.delta_columns`` (``[{"header", "values"}]``, capped at ``props.delta_cols``)."""
+        want = props.get("delta_cols")
+        if not want:
+            return []
+        raw = data.get("delta_columns")
+        if not (isinstance(raw, list) and raw):
+            if not self.trial:
+                self.warn("delta_columns_missing")
+                return []
+            heads = ("同比 YoY", "环比 QoQ")
+            raw = [{"header": heads[j % 2],
+                    "values": [{"value": ("+" if (i + j) % 3 else "-") + f"{2 + (i * 3 + j) % 7}%"}
+                               for i in range(ncat)]} for j in range(int(want))]
+        out = []
+        for col in raw[:int(want)]:
+            if not isinstance(col, dict) or not isinstance(col.get("values"), list) or len(col["values"]) != ncat:
+                self.warn("delta_columns_invalid")
+                return []
+            out.append({"header": col.get("header"),
+                        "values": [v if isinstance(v, dict) else {"value": v} for v in col["values"]]})
+        return out
+
+    def delta_sign(self, item):
+        if "fact" in item:
+            known = self.values.get(item["fact"])
+            return None if not known else (known[0] > 0) - (known[0] < 0)
+        val = item.get("value")
+        num = _num(val)
+        if num is None and isinstance(val, str):
+            txt = val.strip()
+            num = _num(txt.lstrip("+-").rstrip("%％"))
+            if num is not None and txt.startswith("-"):
+                num = -abs(num)
+        return None if num is None else (num > 0) - (num < 0)
+
+    def delta_strip(self, rect, dcols, bg, legend_bottom):
+        """Crisp delta columns beside the native plot: headers on top, one value per category row."""
+        x, y, w, h = rect
+        cw = w / len(dcols)
+        hsize, hlh = 12, 16
+        hdr = hlh + 8
+        top, bottom = y + hdr + 4, y + h - (26 if legend_bottom else 6)
+        ncat = len(dcols[0]["values"])
+        rh = (bottom - top) / max(1, ncat)
+        size, lh = 13, 18
+        if rh < lh:
+            self.warn("text_overflow")
+        line = self.t["hairline"]
+        pos, neg = self.strong_on(self.t["primary"], bg), self.strong_on(self.t["accent"], bg)
+        drawing = [f'<rect x="{_r(x)}" y="{_r(y)}" width="1" height="{_r(h)}" fill="{line}"/>',
+                   f'<rect x="{_r(x + 6)}" y="{_r(y + hdr - 2)}" width="{_r(w - 6)}" height="1" fill="{line}"/>']
+        for j, col in enumerate(dcols):
+            cx = x + j * cw
+            head = col["header"]
+            if _raw(head):
+                if _text_w(head, hsize) > cw - 6:
+                    self.warn("header_overflow")
+                self.p(cx + 4, y, cw - 6, hsize, self.muted_on(bg), _plain(head), _raw(head), role="label",
+                       weight=700, align="center", lh=hlh, part="delta-header")
+            for i, item in enumerate(col["values"]):
+                s = size
+                markup, raw = self.fact(item, s)
+                if not markup:
+                    continue
+                while s > 12 and _text_w(raw, s) > cw - 6:
+                    s -= 1
+                if _text_w(raw, s) > cw - 6:
+                    self.warn("text_overflow")
+                markup, raw = self.fact(item, s)
+                sign = self.delta_sign(item)
+                color = pos if sign and sign > 0 else neg if sign and sign < 0 else self.ink_on(bg)
+                self.p(cx + 4, top + i * rh + (rh - lh) / 2, cw - 6, s, color, markup, raw, role="label",
+                       weight=700, align="center", lh=lh, part="delta")
+        self.svg(rect, "".join(drawing), "delta")
 
     def chart_hbar_compare(self, b, c, items, bg):
         n = len(items)
@@ -1481,6 +1693,8 @@ class _Compiler:
         divider = b["props"].get("divider", "vs" if n == 2 else "line")
         role = self.role_color(b["accent_role"])
         icons = b["props"].get("icons") or _NODE_ICONS
+        raw_alerts = data.get("alerts")
+        want_alerts = bool(b["props"].get("alert_markers")) or (isinstance(raw_alerts, list) and bool(raw_alerts))
         drawing = []
         for li, lane in enumerate(lanes):
             lx = c[0] + li * (lw + gap)
@@ -1494,6 +1708,13 @@ class _Compiler:
             k = len(steps)
             row = b["props"].get("direction", "row" if lw / k >= 110 else "column") == "row"
             col = self.t["series"][li % len(self.t["series"])] if n > 1 else role
+            alerts = self.flow_alerts(raw_alerts, k, li) if want_alerts else []
+            if alerts and not row:
+                self.warn("alert_markers_need_row_flow")
+                alerts = []
+            if alerts:
+                ly, lh_ = ly + _ALERT_ROOM, lh_ - _ALERT_ROOM
+                drawing += self.alert_markers(alerts, lx, ly, lw / k, bg)
             if row:
                 sw = lw / k
                 r = _clamp(min(sw * 0.2, lh_ * 0.16), 13, 24)
@@ -1541,6 +1762,46 @@ class _Compiler:
                     self.p(dx - 17, cy - 10, 34, 14, self.ink_on(vs_fill), "VS", "VS", role="label", weight=700,
                            align="center", lh=20, bg=vs_fill, part="divider")
         self.svg(c, "".join(drawing), "flow")
+
+    def flow_alerts(self, raw, k, lane):
+        """Normalised ``[(after_step, label)]`` alert markers for one lane (1-based gap between steps)."""
+        if k < 2:
+            return []
+        out = []
+        if isinstance(raw, list) and raw:
+            for i, a in enumerate(raw):
+                a = _item(a)
+                if int(_num(a.get("lane")) or 0) != lane:
+                    continue
+                step = _num(a.get("after_step"))
+                step = int(step) if step is not None else len(out) + 1
+                if not 1 <= step <= k - 1:
+                    self.warn("alert_marker_out_of_range")
+                    continue
+                out.append((step, _heading(a)))
+        elif lane == 0:
+            labels = ("风险 Risk", "瓶颈 Gap", "预警 Alert")
+            out = [(i + 1, labels[i] if self.trial else None) for i in range(min(3, k - 1))]
+        return out
+
+    def alert_markers(self, alerts, lx, ly, sw, bg):
+        """Alert circles with a vector ``!`` above the arrows plus native, editable labels beside them."""
+        acol = self.role_color(self.cur["props"].get("alert_role") or "accent_2")
+        mark = self.ink_on(acol)
+        out = []
+        size, lh = 12, 16
+        for step, label in alerts:
+            mx, my = lx + step * sw, ly - 16
+            out.append(f'<circle cx="{_r(mx)}" cy="{_r(my)}" r="10" fill="{acol}"/>'
+                       f'<rect x="{_r(mx - 1.4)}" y="{_r(my - 6)}" width="2.8" height="7.5" rx="1.4" fill="{mark}"/>'
+                       f'<circle cx="{_r(mx)}" cy="{_r(my + 4.6)}" r="1.6" fill="{mark}"/>')
+            if _raw(label):
+                lw = min(sw - 28, _text_w(label, size) + 8)
+                if _fit(label, size, lw, lh)[1] > lh:
+                    self.warn("text_overflow")
+                self.p(mx + 14, my - lh / 2, lw, size, self.strong_on(acol, bg), _plain(label), _raw(label),
+                       role="label", weight=700, align="center", lh=lh, bg=bg, part="alert")
+        return out
 
     def node(self, cx, cy, r, col, icon, shape):
         s = r * 1.15 / 48
@@ -2258,6 +2519,8 @@ def _trial_binding(b, th, name, cur, facts, has_children, tier=0):
             out.update(heading=nxt("labels"), body=nxt("sentences"))
             if tier >= 4:
                 del out["heading"]
+        if p.get("bottom_strip") and v in ("prose", "note", "bullets", "formula"):
+            out["bottom_strip"] = th["short_headers"][(cur["i"] + 1) % len(th["short_headers"])]
     elif kind == "chart" and p.get("chart_kind") in _MULTI_CHARTS:
         nser = int(p.get("series_count") or 3)
         cats = []
@@ -2267,8 +2530,24 @@ def _trial_binding(b, th, name, cur, facts, has_children, tier=0):
         out["categories"] = cats
         out["series"] = [{"name": th["series"][k % len(th["series"])], "values": [{"fact": fact()} for _ in cats]}
                          for k in range(nser)]
+        if p.get("target_line"):
+            out["target_line"] = {"value": {"fact": fact()}, "label": "目标"}
+        if p.get("delta_cols"):
+            heads = ("同比", "环比")
+            out["delta_columns"] = []
+            for j in range(int(p["delta_cols"])):
+                vals_j = []
+                for i in range(len(cats)):
+                    fid = f"F{len(facts) + 1}"
+                    facts[fid] = {"value": (1 if (i + j) % 3 else -1) * (2 + (i * 3 + j) % 7), "unit": "%",
+                                  "source": "synthetic/" + name}
+                    vals_j.append({"fact": fid})
+                out["delta_columns"].append({"header": heads[j % 2], "values": vals_j})
     elif kind in ("stat", "chart"):
         out["items"] = [{"label": nxt("labels"), "fact": fact()} for _ in range(n)]
+        if kind == "stat" and p.get("sparkline"):
+            for i, it in enumerate(out["items"]):
+                it["sparkline"] = [vals[(i + k) % len(vals)] for k in range(6)]
     elif kind == "flow":
         lanes = int(p.get("lanes") or 1)
         steps = lambda: [{"label": nxt("labels"), "body": nxt("sentences")} for _ in range(n)]  # noqa: E731
@@ -2277,6 +2556,9 @@ def _trial_binding(b, th, name, cur, facts, has_children, tier=0):
             out["lanes"] = [{"title": titles[k % 2], "steps": steps()} for k in range(lanes)]
         else:
             out["steps"] = steps()
+        if p.get("alert_markers") and n >= 2:
+            out["alerts"] = [{"after_step": i + 1, "label": th["micro_labels"][(cur["i"] + i) % 8]}
+                             for i in range(min(3, n - 1))]
     elif kind == "table":
         rows, cols = int(p.get("rows") or 3), int(p.get("cols") or 3)
         out["columns"] = [nxt("headers") for _ in range(cols)]
