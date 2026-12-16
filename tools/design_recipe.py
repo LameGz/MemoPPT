@@ -266,6 +266,35 @@ def _style_components(bp, resolved_dna):
     return palette, type_ladder, panel_grammar
 
 
+_AVOID_EFFECTS = ("ban", "avoid_block", "demote")
+
+
+def negative_constraints(prefs: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Source-free ``negative_constraints`` digest of a ``memoppt.prefs/1`` snapshot (``None`` if no rules)."""
+    if not prefs:
+        return None
+    import prefs_contract
+    prefs = prefs_contract.validate_prefs(prefs)
+    if not prefs["rules"]:
+        return None
+    out: dict[str, Any] = {"prefs_sha256": prefs["prefs_sha256"], "avoid": [], "prefer": [], "hints": []}
+    for r in prefs["rules"]:
+        entry = {k: r[k] for k in ("rule_id", "target_kind", "target", "effect", "value", "support")}
+        if r["status"] == "hint":
+            out["hints"].append(entry)
+        elif r["status"] == "banned" or r["effect"] in _AVOID_EFFECTS:
+            out["avoid"].append(entry)
+        else:
+            out["prefer"].append(entry)
+    return out
+
+
+def _attach_prefs(recipe: dict[str, Any], prefs: dict[str, Any] | None) -> None:
+    nc = negative_constraints(prefs)
+    if nc:
+        recipe["negative_constraints"] = nc
+
+
 def _write_recipe(recipe, target, force_overwrite):
     if target.exists() and not force_overwrite:
         raise ValueError(f"target_recipe_exists: {target.name}")
@@ -286,8 +315,12 @@ def build_recipe(
     out_path: str | Path | None = None,
     with_scaffold: bool = False,
     force_overwrite: bool = False,
+    prefs: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Assemble a read-only ``memoppt.design-recipe/1`` from personal library rules."""
+    """Assemble a read-only ``memoppt.design-recipe/1`` from personal library rules.
+
+    ``prefs`` (``memoppt.prefs/1``) demotes / bans recalled archetypes and attaches ``negative_constraints``.
+    """
     arc_rec = None
     dna_rec = None
     canon_genre = normalize_genre(genre) if genre and genre != "general" else genre
@@ -298,7 +331,7 @@ def build_recipe(
         dna_rec = style_dna_store.get_style_dna(library, style_id)
 
     if arc_rec is None and dna_rec is None:
-        arcs = image_store.read_archetypes(library, canon_genre)
+        arcs = image_store.read_archetypes(library, canon_genre, prefs=prefs)
         dnas = style_dna_store.read_style_dnas(library, canon_genre)
         if arcs:
             arc_rec = image_store.get_archetype(library, arcs[0]["archetype_id"])
@@ -322,6 +355,7 @@ def build_recipe(
                 else None
             ),
             force_overwrite=force_overwrite,
+            prefs=prefs,
         )
         v2_out["recipe"]["provenance"].update({
             "archetype_id": arc_rec["archetype_id"],
@@ -355,6 +389,7 @@ def build_recipe(
                 graph_id=arc_rec["archetype_id"],
                 trial_mode=not bool(bindings_path),
                 fact_values=fact_values,
+                prefs=prefs,
             )
             sc_path = Path(project) / "recipes" / f"{arc_rec['archetype_id']}.scaffold.html"
             if sc_path.exists() and not force_overwrite:
@@ -431,6 +466,7 @@ def build_recipe(
             },
         },
     }
+    _attach_prefs(recipe, prefs)
     validate_recipe(recipe)
 
     recipe_file = None
@@ -477,6 +513,7 @@ def build_recipe(
 
 def build_recipe_from_block_graph(
     graph_v2: dict[str, Any], *, style_dna_rec=None, project=None, out_path=None, force_overwrite=False,
+    prefs: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Preserve every node and directed edge. Return the same envelope as build_recipe."""
     graph = block_graph.validate_block_graph(graph_v2)
@@ -535,6 +572,7 @@ def build_recipe_from_block_graph(
                            "contrast_min": 4.5, "ssim_min": 0.88},
         },
     }
+    _attach_prefs(recipe, prefs)
     validate_recipe(recipe)
     recipe_file = None
     if out_path or project:

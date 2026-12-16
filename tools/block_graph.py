@@ -60,6 +60,7 @@ STRADDLES = ("top", "bottom", "left", "right", "inside")
 TAILS = ("none", "bottom_left", "bottom_right", "left", "right")
 ORIGINS = ("image_host_inferred", "ooxml_measured", "hybrid_measured")
 GEOM_BASES = ("host_estimated", "ooxml_measured", "hybrid")
+MEDIA_FITS = ("auto", "contain", "cover")
 
 # Strict per-kind ``props`` whitelist: only keys that ``block_compiler`` / ``slot_solver`` /
 # ``topology_lint`` actually consume (plus ``pptx_to_block_graph`` output). Anything else would be
@@ -86,7 +87,7 @@ ALLOWED_PROPS_BY_KIND = {
                        "alert_role"}),
     "table": frozenset({"rows", "cols", "col_ratios", "col_weights"}),
     "media": frozenset({"asset_policy", "pedestal", "slot_id", "tag_positions", "overlay_tags", "tags",
-                        "overlay_tag_count"}),
+                        "overlay_tag_count", "fit", "focal"}),
     "icon": frozenset({"icon_kind", "icon_color_role", "layout"}),
     "group": frozenset({"combinator", "cols", "count", "divider"}),
     "free_svg": frozenset({"svg", "motif", "viewbox"}),
@@ -378,6 +379,15 @@ def _validate_block(raw: Any, *, strict_props: bool = True) -> dict[str, Any]:
         if policy != "new_text_free_asset":
             raise ValueError("media_requires_new_text_free_asset")
         props = {**props, "asset_policy": "new_text_free_asset"}
+        if "fit" in props and props["fit"] not in MEDIA_FITS:
+            raise ValueError("invalid_media_fit")
+        if "focal" in props:
+            focal = props["focal"]
+            if (not isinstance(focal, (list, tuple)) or len(focal) != 2
+                    or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not 0.0 <= v <= 1.0
+                           for v in focal)):
+                raise ValueError("invalid_media_focal")
+            props["focal"] = [round(float(v), 4) for v in focal]
 
     slots = _validate_slots(raw.get("slots") or {})
     evidence = raw.get("evidence") or {"basis": "host_inferred", "confidence": 0.8}

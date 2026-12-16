@@ -48,6 +48,7 @@ ACTIONS = (
     "learn-blocks",
     "slot-brief",
     "audit-blueprint",
+    "media-verify",
 )
 _POSITIONAL = ("source", "image")
 _TYPES = {"integer": int, "string": str, "boolean": bool}
@@ -61,10 +62,19 @@ def _create_parser():
     source.add_argument("--id", help="Stored archetype ID")
     source.add_argument("--blueprint", help="Path to a blueprint JSON file")
     brief.add_argument("--library", help="Optional personal layouts.sqlite")
+    brief.add_argument("--prefs", help="External memoppt.prefs/1 JSON snapshot (ignores local store)")
+    brief.add_argument("--scope", default="global", help="Scope ID for preference lookup")
+    brief.add_argument("--no-local-store", action="store_true", help="Disable all local SQLite reads/writes")
+    brief.add_argument("--store", choices=("auto", "local", "none"), default="auto")
     audit = sub.add_parser("audit-blueprint", help="Read-only audit of reference elements a blueprint leaves unaccounted")
     audit.add_argument("image", help="Reference PNG/JPG/WebP image path")
     audit.add_argument("--blueprint", required=True, help="Host-inferred memoppt.blueprint/2 JSON")
     audit.add_argument("--overlay-out", help="Optional PNG path for the audit overlay")
+    mv = sub.add_parser("media-verify", help="Verify host-supplied memoppt.assets/1 or /2 manifest against slot requirements")
+    mv.add_argument("--manifest", required=True, help="Path to memoppt.assets/1 or memoppt.assets/2 JSON")
+    mv.add_argument("--requests", help="Optional memoppt.media-requests/2 JSON from resolve --requests-only")
+    mv.add_argument("--min-ppi", type=int, default=96, help="Minimum effective PPI before blocking")
+    mv.add_argument("--warn-ppi", type=int, default=150, help="Effective PPI threshold for advisory warning")
     return parser, commands
 
 
@@ -78,24 +88,65 @@ def _audit_blueprint(args):
         return make_report("audit-blueprint", "error", problems=[str(exc)]), EXIT_ERROR
 
 
+def _media_verify(args):
+    try:
+        import image_handoff
+
+        req_obj = json.loads(Path(args.requests).read_text(encoding="utf-8-sig")) if args.requests else None
+        rep = image_handoff.media_verify(
+            args.manifest, requests_payload=req_obj, min_ppi=args.min_ppi, warn_ppi=args.warn_ppi
+        )
+        code = 0 if rep["status"] == "passed" else 1
+        return make_report("media-verify", rep["status"], problems=rep["problems"], warnings=rep["warnings"], metrics=rep), code
+    except (ImportError, OSError, ValueError, TypeError, KeyError) as exc:
+        return make_report("media-verify", "error", problems=[str(exc)]), EXIT_ERROR
+
+
 def _dispatch(args):
     if args.cmd == "audit-blueprint":
         return _audit_blueprint(args)
+    if args.cmd == "media-verify":
+        return _media_verify(args)
     if args.cmd != "slot-brief":
         return hermes_ppt.execute(args)
     try:
         import slot_solver
 
+        lib_p = None
         if args.id is not None:
+            if getattr(args, "no_local_store", False) or getattr(args, "store", "auto") == "none":
+                raise ValueError("no_local_store_requires_blueprint_path")
             import image_store
             from personal_library import library_path
 
-            bp = image_store.get_archetype(library_path(args.library), args.id)["blueprint"]
+            lib_p = library_path(args.library)
+            bp = image_store.get_archetype(lib_p, args.id)["blueprint"]
         else:
             bp = json.loads(Path(args.blueprint).read_text(encoding="utf-8-sig"))
+            if not (getattr(args, "no_local_store", False) or getattr(args, "store", "auto") == "none") and args.library:
+                from personal_library import library_path
+
+                lib_p = library_path(args.library)
         if not isinstance(bp, dict):
             raise ValueError("invalid_blueprint")
-        brief = slot_solver.format_slot_brief(bp, archetype_id=args.id)
+        prefs_obj = None
+        try:
+            import prefs_contract
+
+            prefs_obj = prefs_contract.load_prefs_snapshot(
+                prefs_path=getattr(args, "prefs", None),
+                db_path=lib_p,
+                store_mode=getattr(args, "store", "auto"),
+                no_local_store=getattr(args, "no_local_store", False),
+                scope_id=getattr(args, "scope", "global"),
+            )
+        except ImportError:
+            if getattr(args, "prefs", None):
+                prefs_obj = json.loads(Path(args.prefs).read_text(encoding="utf-8-sig"))
+        try:
+            brief = slot_solver.format_slot_brief(bp, archetype_id=args.id, prefs=prefs_obj)
+        except TypeError:
+            brief = slot_solver.format_slot_brief(bp, archetype_id=args.id)
         return make_report("slot-brief", "passed", metrics=brief), 0
     except (ImportError, OSError, ValueError, TypeError) as exc:
         return make_report("slot-brief", "error", problems=[str(exc)]), EXIT_ERROR
@@ -124,9 +175,15 @@ def _spec(parser, action):
         schema["oneOf"] = [{"required": ["id"]}, {"required": ["blueprint"]}]
     # Argparse can report a missing approval at execution time. JSON clients
     # should see the consent requirement before they present a tool call.
-    if action in ("learn", "feedback", "import-patterns"):
+    if action in ("learn", "import-patterns"):
         required.append("confirmed")
         fields["confirmed"] = {"type": "boolean", "const": True}
+    if action == "feedback":
+        schema["if"] = {"properties": {"emit_only": {"const": False}}}
+        schema["then"] = {
+            "required": ["confirmed", "sha256", "slot_map"],
+            "properties": {"confirmed": {"const": True}},
+        }
     if action in ("patterns", "layout", "refine", "insights", "learn-image", "archetypes", "learn-style", "styles", "learn-blocks"):
         flag = "confirmed" if action in ("refine", "learn-image", "learn-style", "learn-blocks") else ("apply" if action == "insights" else "retire")
         schema["if"] = {"required": [flag]}
@@ -206,6 +263,11 @@ def _execute(raw):
                     formats=[
                         "memoppt.patterns/1",
                         "memoppt.assets/1",
+                        "memoppt.assets/2",
+                        "memoppt.media-requests/2",
+                        "memoppt.edit-events/1",
+                        "memoppt.edit-map/1",
+                        "memoppt.prefs/1",
                         "memoppt.image-observation/1",
                         "memoppt.blueprint/1",
                         "memoppt.blueprint/2",

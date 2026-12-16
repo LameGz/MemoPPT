@@ -269,7 +269,11 @@ def _solve_icon(b, w, h, ctx, prior, force):
 
 
 def _solve_media(b, w, h, ctx, prior, force):
-    return {}, {}, {}, True
+    w_px, h_px = max(1.0, float(w)), max(1.0, float(h))
+    fit = "cover" if b["props"].get("fit") == "cover" else "contain"
+    grid = {"box_px": [round(w_px), round(h_px)], "aspect": round(w_px / h_px, 4),
+            "min_px": [max(320, round(w_px)), max(240, round(h_px))], "suggested_fit": fit}
+    return {}, grid, {}, True
 
 
 _SOLVERS = {"table": _solve_table, "text": _solve_text, "stat": _solve_stat, "chart": _solve_chart,
@@ -345,8 +349,133 @@ def _merge(solved: dict[str, Any], prior: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def solve_block_slots(graph: dict[str, Any], *, _plan: Any = None) -> dict[str, dict[str, Any]]:
-    """Solve the typed slot contract (type / grid / budget / align_group) of every non-group block."""
+# ---------------------------------------------------------------------------
+# memoppt.prefs/1 consumption (active rules tighten budgets; hints are advisory only)
+# ---------------------------------------------------------------------------
+
+_ROLE_OF_VARIANT = {"title": "title", "footer": "footer", "kicker": "kicker", "nav_strip": "nav", "nav_rail": "nav",
+                    "formula": "formula", "bullets": "body", "prose": "body", "note": "body"}
+_PRIMARY_CHARS = {"title": ("title_chars",)}
+_FONT_KEY = {"title": ("title_px", 24, 56), "footer": ("label_px", 12, 16), "kicker": ("label_px", 12, 16),
+             "nav": ("label_px", 12, 16), "formula": ("formula_px", 18, 40)}
+_KIND_FONT = {"table": ("cell_px", 13, 24), "stat": ("label_px", 12, 16), "chart": ("axis_px", 11, 14),
+              "flow": ("body_px", 13, 18), "icon": ("body_px", 14, 18)}
+
+
+def block_role(b: dict[str, Any]) -> str:
+    if b["kind"] == "text":
+        return _ROLE_OF_VARIANT.get(b["props"].get("variant", "prose"), "body")
+    return b["kind"]
+
+
+def _triples(budget: dict[str, Any]) -> list[str]:
+    return [k for k, v in budget.items() if isinstance(v, list) and len(v) == 3
+            and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in v)]
+
+
+def _primary_fields(role: str, budget: dict[str, Any]) -> list[str]:
+    keys = _triples(budget)
+    pref = _PRIMARY_CHARS.get(role) or ("chars", "body_chars", "item_chars", "step_body_chars", "label_chars")
+    return [next(k for k in pref if k in keys)] if any(k in keys for k in pref) else []
+
+
+def _apply_max_chars(tri: list[int], val: float) -> list[int]:
+    lo, tgt, hi = tri
+    new_hi = max(1, min(int(hi), int(val)))
+    new_tgt = min(int(tgt), new_hi - 2 if new_hi - 2 > 0 else new_hi)
+    return [min(int(lo), new_tgt), new_tgt, new_hi]
+
+
+def _apply_scale(tri: list[int], val: float) -> list[int]:
+    phys = int(tri[2])
+    s = max(0.6, min(1.15, float(val)))
+    hi = max(1, min(phys, round(tri[2] * s)))
+    tgt = max(1, min(hi, round(tri[1] * s)))
+    return [max(1, min(tgt, round(tri[0] * s))), tgt, hi]
+
+
+def _font_spec(b: dict[str, Any], role: str, type_: dict[str, Any], density: str):
+    if role in _FONT_KEY:
+        return _FONT_KEY[role]
+    if b["kind"] == "text":
+        key = "body_px"
+        return key, (13 if density == "dense" else 14), 24
+    return _KIND_FONT.get(b["kind"])
+
+
+def apply_prefs_to_slot(b: dict[str, Any], slot: dict[str, Any], prefs: dict[str, Any] | None, *,
+                        genre: str | None = None, density: str = "balanced") -> tuple[dict[str, Any], list[str]]:
+    """Apply active role/block_kind rules to one solved slot. Never exceeds the physical solved capacity."""
+    import prefs_contract  # noqa: E402 - tiny stateless module
+    role = block_role(b)
+    hits: list[str] = []
+    rules = prefs_contract.rules_for(prefs, target_kind="role", targets=(role,), genre=genre) + \
+        prefs_contract.rules_for(prefs, target_kind="block_kind", targets=(b["kind"],), genre=genre)
+    if not rules or b["kind"] in ("group", "media", "free_svg"):
+        return slot, hits
+    slot = {**slot, "type": dict(slot["type"]), "budget": dict(slot["budget"])}
+    bu = slot["budget"]
+    for r in sorted(rules, key=lambda r: (("budget_scale", "max_chars", "font_shift").index(r["effect"])
+                                          if r["effect"] in ("budget_scale", "max_chars", "font_shift") else 9,
+                                          r["rule_id"])):
+        eff, val = r["effect"], r["value"]
+        if eff == "max_chars":
+            fields = _primary_fields(role, bu)
+            for k in fields:
+                bu[k] = _apply_max_chars(bu[k], val)
+        elif eff == "budget_scale":
+            fields = _triples(bu)
+            for k in fields:
+                bu[k] = _apply_scale(bu[k], val)
+        elif eff == "font_shift":
+            spec = _font_spec(b, role, slot["type"], density)
+            fields = []
+            if spec and isinstance(slot["type"].get(spec[0]), (int, float)):
+                key, lo, hi = spec
+                old = int(slot["type"][key])
+                new = int(max(min(lo, old), min(max(hi, old), old + int(val))))
+                if new != old:
+                    slot["type"][key] = new
+                    fields = [key]
+                    if new > old:  # larger type -> proportionally fewer characters fit
+                        for k in _triples(bu):
+                            bu[k] = _apply_scale(bu[k], max(0.6, old / new))
+        else:
+            continue
+        if fields:
+            hits.append(r["rule_id"])
+    if hits:
+        slot["prefs_applied"] = hits
+        slot["prefs_sha256"] = prefs.get("prefs_sha256")
+    return slot, hits
+
+
+def advisory_hints(graph: dict[str, Any], prefs: dict[str, Any] | None, *, genre: str | None = None) -> list[str]:
+    """Human-readable hint lines for ``status == "hint"`` rules (numeric budgets stay untouched)."""
+    import prefs_contract
+    out = []
+    for b in graph["blocks"]:
+        if b["kind"] == "group":
+            continue
+        role = block_role(b)
+        rules = prefs_contract.rules_for(prefs, target_kind="role", targets=(role,), status="hint", genre=genre) + \
+            prefs_contract.rules_for(prefs, target_kind="block_kind", targets=(b["kind"],), status="hint",
+                                     genre=genre)
+        for r in rules:
+            out.append(f"{b['id']} [{r['target_kind']}={r['target']}] hint {r['effect']}={r['value']} "
+                       f"(support {r['support']}, {r['rule_id']})")
+    return out
+
+
+def solve_block_slots(graph: dict[str, Any], *, _plan: Any = None, prefs: dict[str, Any] | None = None,
+                      genre: str | None = None) -> dict[str, dict[str, Any]]:
+    """Solve the typed slot contract (type / grid / budget / align_group) of every non-group block.
+
+    ``prefs`` (``memoppt.prefs/1``) applies only ``active`` rules; ``hint`` rules never change numbers.
+    """
+    if prefs:
+        import prefs_contract
+        prefs = prefs_contract.validate_prefs(prefs)
     if _plan is None:
         g = block_graph.validate_block_graph(graph)
         from block_compiler import _Plan  # lazy: block_compiler imports this module
@@ -376,6 +505,9 @@ def solve_block_slots(graph: dict[str, Any], *, _plan: Any = None) -> dict[str, 
         if any(out[i]["type"].get(k) != v for i in ids for k, v in force.items()):
             for i in ids:
                 out[i] = solve(by_id[i], force)
+    if prefs and prefs.get("rules"):
+        for bid in out:
+            out[bid], _ = apply_prefs_to_slot(by_id[bid], out[bid], prefs, genre=genre, density=ctx["density"])
     return out
 
 
@@ -413,17 +545,29 @@ def _brief_line(bid: str, kind: str, slot: dict[str, Any], b: dict[str, Any]) ->
                 f"{_range(bu['step_body_chars'])}{tag}")
     if kind == "chart":
         return f"{bid} [chart] axis={t['axis_px']}px | 类目≤{bu['cat_max_chars']}字{tag}"
+    if kind == "media" and gr.get("box_px"):
+        bw, bh = gr["box_px"]
+        return f"{bid} [media] {bw}x{bh}px aspect={gr['aspect']} | fit={gr['suggested_fit']}{tag}"
     return f"{bid} [{kind}]{tag}"
 
 
-def format_slot_brief(graph: dict[str, Any], *, archetype_id: str | None = None) -> dict[str, Any]:
+def format_slot_brief(graph: dict[str, Any], *, archetype_id: str | None = None,
+                      prefs: dict[str, Any] | None = None, genre: str | None = None) -> dict[str, Any]:
     """Concise per-block slot brief for a copy-writing host (sizes, grids and character budgets)."""
     g = block_graph.validate_block_graph(graph)
-    slots = solve_block_slots(g)
+    if prefs:
+        import prefs_contract
+        prefs = prefs_contract.validate_prefs(prefs)
+    prefs = prefs if prefs and prefs["rules"] else None  # an empty snapshot is identical to no prefs
+    slots = solve_block_slots(g, prefs=prefs, genre=genre)
     by_id = {b["id"]: b for b in g["blocks"]}
     lines = [_brief_line(bid, by_id[bid]["kind"], slot, by_id[bid]) for bid, slot in slots.items()]
+    hints = advisory_hints(g, prefs, genre=genre) if prefs else []
+    applied = sorted({r for s in slots.values() for r in s.get("prefs_applied", ())})
+    text = "\n".join(lines + ([f"提示(advisory): {h}" for h in hints]))
     return {"solver": SOLVER_VERSION, "archetype_id": archetype_id, "slots_by_id": slots,
-            "summary_lines": lines, "text_brief": "\n".join(lines)}
+            "summary_lines": lines, "text_brief": text, "advisory_hints": hints,
+            "prefs_applied": {"rule_ids": applied, "prefs_sha256": prefs.get("prefs_sha256") if prefs else None}}
 
 
 # ---------------------------------------------------------------------------

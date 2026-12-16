@@ -49,11 +49,12 @@ _CHART_SCRIPT_RE = re.compile(
 class _SlotParser(HTMLParser):
     """Edit only slot spans. Re-serializing the whole HTML can damage SVG attributes."""
 
-    def __init__(self, text, name, facts, assets, used, errors):
+    def __init__(self, text, name, facts, assets, used, errors, *, strict_assets=False):
         super().__init__()
         self.lines = [0] + [m.end() for m in re.finditer("\n", text)]
         self.name, self.facts, self.assets = name, facts, assets
         self.used, self.errors = used, errors
+        self.strict_assets = bool(strict_assets)
         self.changes = []
         self.fact_count = self.asset_count = 0
         self.active = None
@@ -83,12 +84,28 @@ class _SlotParser(HTMLParser):
             self.depth = 1
         elif tag == "img":
             slot = (attr.get("data-asset-slot") or "").strip()
+            if not slot:
+                return
             if slot not in self.assets:
+                if self.strict_assets:
+                    self.errors.append(f"{self.name}: unbound data-asset-slot={slot!r}")
                 return
             info = self.assets[slot]
             path = str(info["path"])
             attr["src"] = path if path.startswith(("file://", "data:")) else Path(path).resolve().as_uri()
             attr["data-asset-id"] = info["id"]
+            fit = info.get("fit_mode")
+            focal = info.get("focal")
+            if fit in ("contain", "cover") or (isinstance(focal, list) and len(focal) == 2):
+                style = str(attr.get("style") or "")
+                decls = [d.strip() for d in style.split(";") if d.strip()]
+                if fit in ("contain", "cover"):
+                    decls = [d for d in decls if not d.lower().startswith("object-fit:")]
+                    decls.append(f"object-fit:{fit}")
+                if isinstance(focal, list) and len(focal) == 2:
+                    decls = [d for d in decls if not d.lower().startswith("object-position:")]
+                    decls.append(f"object-position:{round(float(focal[0]) * 100, 1)}% {round(float(focal[1]) * 100, 1)}%")
+                attr["style"] = ";".join(decls)
             attr.pop("srcset", None)
             markup = " ".join(k if v is None else f'{k}="{html.escape(v, quote=True)}"' for k, v in attr.items())
             self.changes.append((start, end, f"<img {markup} />"))
@@ -636,10 +653,11 @@ def inject_html_dir(
     out_dir: str | Path,
     *,
     facts_path: str | Path | None = None,
-    resolved_assets: dict[str, dict[str, str]] | None = None,
+    resolved_assets: dict[str, dict[str, Any]] | None = None,
     tokens_css_path: str | Path | None = None,
     keep_sources: bool = False,
     ordered_files: list[Path] | None = None,
+    strict_assets: bool = False,
 ) -> dict[str, Any]:
     src = Path(html_dir)
     if src.is_file():
@@ -694,7 +712,9 @@ def inject_html_dir(
             (out / "source" / out_name).write_bytes(original)
         text = original.decode("utf-8")
 
-        slots = _SlotParser(text, hf.name, facts, resolved_assets, used_fact_numbers, errors)
+        slots = _SlotParser(
+            text, hf.name, facts, resolved_assets, used_fact_numbers, errors, strict_assets=strict_assets
+        )
         text = slots.inject(text)
         facts_injected += slots.fact_count
         assets_bound += slots.asset_count

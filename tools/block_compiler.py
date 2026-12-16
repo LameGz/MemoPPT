@@ -22,6 +22,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import block_graph  # noqa: E402
+import prefs_contract  # noqa: E402
 import slot_solver  # noqa: E402
 from archetype_compiler import (  # noqa: E402
     _contrast, _ensure_contrast, _fact_values, _fit, _fmt_num, _mix, _num, _plain, _raw, _units,
@@ -352,9 +353,37 @@ class _Plan:
 # Compiler
 # ---------------------------------------------------------------------------
 
+_COVER_SAFE_DISTORTION = 0.15
+
+
+def resolve_media_fit(fit: str | None, *, asset_kind: str | None = None, distortion: float | None = None) -> str:
+    """Media ``object-fit``: never ``fill``. ``auto`` is ``contain`` (screenshots, charts, diagrams, logos,
+    unknown) and only becomes ``cover`` for photos whose crop distortion is low."""
+    if fit in ("contain", "cover"):
+        return fit
+    if asset_kind == "photo" and distortion is not None and 0 <= distortion <= _COVER_SAFE_DISTORTION:
+        return "cover"
+    return "contain"
+
+
+_WARN_FLAG_SKIP = ("binding_missing",)
+
+
+def _fit_warning_blocks(warnings: list[str]) -> list[str]:
+    out: list[str] = []
+    for w in warnings:
+        code, _, rest = w.partition(":")
+        if code in _WARN_FLAG_SKIP or not rest:
+            continue
+        out += [bid for bid in rest.split("|") if bid and bid not in out]
+    return out
+
+
 class _Compiler:
-    def __init__(self, graph, bindings, page_id, graph_id, trial, fact_values):
+    def __init__(self, graph, bindings, page_id, graph_id, trial, fact_values, prefs=None):
         self.g, self.page_id, self.graph_id, self.trial = graph, page_id, graph_id, trial
+        self.prefs = prefs
+        self.prefs_skipped, self.prefs_avoid_hits = [], []
         self.plan = _Plan(graph)
         self.t = self.plan.t
         self.style = graph["style"]
@@ -377,7 +406,17 @@ class _Compiler:
         self.ts = ts
         # An explicit ``style.type_scale`` opts the whole slide into the v5.2 consulting defaults.
         self.consulting = bool(self.style.get("type_scale"))
-        self.slots = slot_solver.solve_block_slots(graph, _plan=self.plan)
+        self.slots = slot_solver.solve_block_slots(graph, _plan=self.plan, prefs=prefs)
+
+    def avoided(self, b):
+        """Active ``avoid_block`` rule hitting an optional (``required=False``) block, else ``None``."""
+        if not self.prefs or b.get("required", True) or b["kind"] == "group":
+            return None
+        hits = prefs_contract.rules_for(self.prefs, target_kind="block_kind", targets=(b["kind"],),
+                                        effects=("avoid_block",)) + \
+            prefs_contract.rules_for(self.prefs, target_kind="role", targets=(slot_solver.block_role(b),),
+                                     effects=("avoid_block",))
+        return hits[0]["rule_id"] if hits else None
 
     def slot(self, bid):
         return self.slots.get(bid) or {"type": {}, "grid": {}, "budget": {}, "align_group": None}
@@ -1959,6 +1998,9 @@ class _Compiler:
         if not isinstance(slot, str) or not _ID.fullmatch(slot):
             raise ValueError("invalid_slot_id")
         rx, ry, rw, rh = (round(v) for v in c)
+        p = b["props"]
+        fit = resolve_media_fit(p.get("fit"))
+        focal = p.get("focal") or [0.5, 0.5]
         if self.trial:
             s = min(w / 460, h / 300)
             tx, ty = x + (w - 460 * s) / 2, y + (h - 300 * s) / 2
@@ -1970,12 +2012,20 @@ class _Compiler:
                               f'stroke-width="2" fill="none"/><path d="M96 0L230 -56 364 0 230 56Z" fill="#FFFFFF" '
                               f'opacity=".18"/></g>')
             self.svg(c, f'<g transform="translate({_r(tx)} {_r(ty)}) scale({s:.4f})">{"".join(layers)}</g>', "media")
+        elif "fit" in p or "focal" in p:
+            # Explicit fit/focal: scene_to_pptx maps object-fit + object-position to a distortion-free srcRect.
+            fx, fy = (f"{round(v * 100, 2):g}%" for v in focal)
+            self.back.setdefault(b["id"], []).append(
+                f'<img data-asset-slot="{slot}" {self.attrs("media")} data-ppt-slot-id="{slot}" '
+                f'data-ppt-fit-mode="{fit}" alt="" style="position:absolute;left:{rx}px;top:{ry}px;width:{rw}px;'
+                f'height:{rh}px;object-fit:{fit};object-position:{fx} {fy}"/>')
         else:
             self.back.setdefault(b["id"], []).append(
                 f'<img data-asset-slot="{slot}" {self.attrs("media")} alt="" style="position:absolute;left:{rx}px;'
                 f'top:{ry}px;width:{rw}px;height:{rh}px;object-fit:contain"/>')
         subject = _plain(data.get("subject"))
         self.image_requests.append({
+            "fit_mode": fit, "focal": list(focal),
             "block_id": b["id"], "slot_id": slot, "page_id": self.page_id, "graph_id": self.graph_id,
             "subject": _raw(data.get("subject")) if subject else "", "asset_policy": "new_text_free_asset",
             "box_px": [rx, ry, rw, rh], "aspect_ratio": round(rw / max(1, rh), 4), "background_hex": bg,
@@ -2275,6 +2325,11 @@ class _Compiler:
         for bid in self.plan.emit_order():
             b = self.plan.by_id[bid]
             self.cur = b
+            avoid = self.avoided(b)
+            if avoid:
+                self.prefs_skipped.append(bid)
+                self.prefs_avoid_hits.append(avoid)
+                continue
             data = self.bind.get(bid, {})
             if b["kind"] not in ("group", "free_svg", "media") and not data and b.get("required", True):
                 self.warn("binding_missing")
@@ -2320,18 +2375,32 @@ class _Compiler:
 
 def compile_block_graph_html(
     graph: dict[str, Any], bindings: dict[str, Any], *, page_id: str = "p01", graph_id: str = "bg_preview",
-    trial_mode: bool = False, fact_values: dict[str, Any] | None = None,
+    trial_mode: bool = False, fact_values: dict[str, Any] | None = None, prefs: dict[str, Any] | None = None,
+    archetype_id: str | None = None,
 ) -> dict[str, Any]:
     """Compile a ``memoppt.blueprint/2`` Block-Graph plus new bindings into one editable 1280x720 slide.
 
     ``bindings`` maps block ids to their new content (optionally wrapped in ``{"blocks": {...}}``).
     ``fact_values`` maps fact ids to numbers (or ``{"value", "unit"}``) and only drives bar geometry.
+    ``prefs`` (``memoppt.prefs/1``) feeds the slot solver and drops optional blocks hit by an active
+    ``avoid_block`` rule. ``archetype_id`` (or a non-default ``graph_id``) is stamped on the slide container.
     """
     g = block_graph.validate_block_graph(graph)
     if not all(isinstance(v, str) and _ID.fullmatch(v) for v in (page_id, graph_id)):
         raise ValueError("invalid_slide_id")
-    comp = _Compiler(g, _bind(bindings, g), page_id, graph_id, bool(trial_mode), fact_values)
+    if archetype_id is not None and (not isinstance(archetype_id, str) or not _ID.fullmatch(archetype_id)):
+        raise ValueError("invalid_archetype_id")
+    prefs = prefs_contract.validate_prefs(prefs) if prefs else None
+    prefs = prefs if prefs and prefs["rules"] else None  # an empty snapshot is identical to no prefs
+    comp = _Compiler(g, _bind(bindings, g), page_id, graph_id, bool(trial_mode), fact_values, prefs)
     parts = comp.build()
+    warned = _fit_warning_blocks(comp.warnings)
+    if warned:
+        marks = {f'data-ppt-block-id="{bid}"': f'data-ppt-block-id="{bid}" data-ppt-fit-warning="1"' for bid in warned}
+        pat = re.compile("|".join(re.escape(k) for k in marks))
+        parts = [pat.sub(lambda m: marks[m.group(0)], p_) for p_ in parts]
+    arch = archetype_id or (graph_id if graph_id != "bg_preview" else None)
+    body_attr = f' data-ppt-archetype-id="{arch}"' if arch else ""
     font = f'"{g["style"]["font_family"]}",' if g["style"].get("font_family") else ""
     html = (
         '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/>'
@@ -2340,10 +2409,15 @@ def compile_block_graph_html(
         f'<meta name="ppt-block-compiler" content="{BLOCK_COMPILER_VERSION}"/>'
         '<style>*{margin:0;padding:0;box-sizing:border-box}body{position:relative;width:1280px;height:720px;'
         f'overflow:hidden;background:{g["style"]["background"]};font-family:{font}"Microsoft YaHei",Arial,sans-serif'
-        '}p{overflow-wrap:anywhere}</style></head><body data-ppt-slide>'
+        f'}}p{{overflow-wrap:anywhere}}</style></head><body data-ppt-slide{body_attr}>'
         + "\n".join(parts) + "</body></html>"
     )
+    applied = sorted({r for s in comp.slots.values() for r in s.get("prefs_applied", ())} | set(comp.prefs_avoid_hits))
     return {
+        "prefs_sha256": prefs["prefs_sha256"] if prefs else None,
+        "prefs_applied": applied,
+        "prefs_skipped_blocks": list(comp.prefs_skipped),
+        "archetype_id": arch,
         "html": html,
         "fact_ids": list(comp.fact_ids),
         "image_requests": comp.image_requests,

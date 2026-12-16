@@ -583,11 +583,13 @@ _EXTRACT_JS = r"""
 
   function blockTags(el) {
     const tags = {};
-    for (const key of ['block_id', 'block_kind', 'block_part', 'relation']) {
+    for (const key of ['block_id', 'block_kind', 'block_part', 'slot_id', 'relation']) {
       const attr = 'data-ppt-' + key.replace('_', '-');
       const value = el.closest('[' + attr + ']')?.getAttribute(attr);
       if (value) tags[key] = value;
     }
+    const warning = el.closest('[data-ppt-fit-warning]');
+    if (warning) tags.has_fit_warning = !/^(false|0|no)$/i.test(warning.getAttribute('data-ppt-fit-warning'));
     return tags;
   }
 
@@ -1096,6 +1098,7 @@ _EXTRACT_JS = r"""
 
   return {
     viewport: { width: SLIDE_W, height: SLIDE_H },
+    archetype_id: root.getAttribute('data-ppt-archetype-id'),
     speaker_notes: speakerNotes,
     baked_photo_warnings: bakedPhotoWarnings,
     elements,
@@ -1457,6 +1460,8 @@ def extract_deck(
                     },
                     "elements": extracted["elements"],
                 }
+                if extracted.get("archetype_id"):
+                    slide_entry["archetype_id"] = extracted["archetype_id"]
                 if extracted.get("speaker_notes"):
                     slide_entry["speaker_notes"] = extracted["speaker_notes"]
                 slides_ir.append(slide_entry)

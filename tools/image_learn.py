@@ -515,6 +515,7 @@ def apply_archetype_cmd(
     force_overwrite: bool = False,
     profile: str = "editorial",
     emit_recipe: bool = False,
+    prefs: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     rec = image_store.get_archetype(library, archetype_id)
     bp = rec["blueprint"]
@@ -546,6 +547,7 @@ def apply_archetype_cmd(
             graph_id=archetype_id,
             trial_mode=False,
             fact_values=facts_map,
+            prefs=prefs,
         )
         expected_cver = block_compiler.BLOCK_COMPILER_VERSION
     else:
@@ -619,6 +621,7 @@ def apply_archetype_cmd(
             project=pdir,
             out_path=pdir / "recipes" / f"{page_id}.recipe.json",
             force_overwrite=force_overwrite,
+            prefs=prefs,
         )
         recipe_file = rec_out["recipe_file"]
 

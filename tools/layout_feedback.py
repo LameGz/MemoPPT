@@ -76,9 +76,19 @@ def _paired_slides(original, edited, eligible, identical):
         yield page, slide, final, changed, pt_scale
 
 
-def record_feedback(db: Path, generated, final, slot_map, sha256: str, confirmed: bool,
-                    accepted_as_is: bool = False) -> dict:
-    """Bind both file digests before any database operation. No image/text archival."""
+def emit_edit_events(generated, final, *, edit_map=None, delivery_group_id=None, scope_id="global"):
+    from edit_events import diff_pptx_edits
+    return diff_pptx_edits(generated, final, edit_map=edit_map,
+                           delivery_group_id=delivery_group_id, scope_id=scope_id)
+
+
+def record_feedback(db: Path, generated, final, slot_map=None, sha256: str = "", confirmed: bool = False,
+                    accepted_as_is: bool = False, *, emit_only: bool = False, edit_map=None,
+                    delivery_group_id=None, scope_id="global") -> dict:
+    """Emit stateless events or validate the legacy submission before recording."""
+    if emit_only:
+        return emit_edit_events(generated, final, edit_map=edit_map if edit_map is not None else slot_map,
+                                delivery_group_id=delivery_group_id, scope_id=scope_id)
     if confirmed is not True:
         raise ValueError("confirmation required")
     slots = slot_map if isinstance(slot_map, dict) else json.loads(_read(slot_map))

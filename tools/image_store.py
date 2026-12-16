@@ -22,6 +22,7 @@ from typing import Any
 
 from _taxonomy import normalize_genre
 import block_graph
+import prefs_contract
 
 
 def _canonical_json(obj: Any) -> str:
@@ -71,6 +72,40 @@ def initialize(con: sqlite3.Connection) -> None:
            archetype_id TEXT NOT NULL,
            outcome TEXT NOT NULL,
            PRIMARY KEY (delivery, page)
+        )""",
+        # v5.2 learned-edit signals: opaque ids, enums and numbers only (never slide text).
+        """CREATE TABLE IF NOT EXISTS edit_signals (
+           event_id TEXT PRIMARY KEY,
+           delivery_sha TEXT,
+           delivery_group_id TEXT,
+           scope_id TEXT,
+           genre TEXT,
+           archetype_id TEXT,
+           block_id TEXT,
+           block_kind TEXT,
+           role TEXT,
+           signal TEXT,
+           field TEXT,
+           before_val REAL,
+           after_val REAL,
+           delta_ratio REAL,
+           bucket TEXT,
+           confidence TEXT,
+           is_repair INTEGER,
+           created_at TEXT
+        )""",
+        """CREATE TABLE IF NOT EXISTS edit_rules (
+           rule_id TEXT PRIMARY KEY,
+           scope_id TEXT,
+           genre TEXT,
+           target_kind TEXT,
+           target TEXT,
+           effect TEXT,
+           value REAL,
+           support INTEGER,
+           contra INTEGER,
+           status TEXT,
+           updated_at TEXT
         )""",
     ):
         con.execute(sql)
@@ -341,19 +376,54 @@ def read_styles(
     ]
 
 
+class ArchetypeList(list):
+    """``read_archetypes`` result; ``excluded_by_rule`` lists archetypes filtered by banned prefs rules."""
+
+    excluded_by_rule: list[dict[str, Any]]
+
+    def __init__(self, items=(), excluded_by_rule=None):
+        super().__init__(items)
+        self.excluded_by_rule = list(excluded_by_rule or [])
+
+
+_DEMOTE_CAP = 0.15
+
+
+def _archetype_rules(prefs: dict[str, Any] | None, aid: str, arch: str, genre: str | None):
+    if not prefs:
+        return None, 0.0
+    targets = (aid, arch)
+    banned = [r for r in prefs_contract.rules_for(prefs, target_kind="archetype", targets=targets,
+                                                  status=("active", "banned"), genre=genre)
+              if r["status"] == "banned" or r["effect"] == "ban"]
+    if banned:
+        return banned[0], 0.0
+    demote = sum(r["value"] for r in prefs_contract.rules_for(prefs, target_kind="archetype", targets=targets,
+                                                              genre=genre, effects=("demote",)))
+    return None, min(_DEMOTE_CAP, float(demote))
+
+
 def read_archetypes(
     path: Path | str | None,
     genre: str | None = None,
     *,
     archetype: str | None = None,
     include_inactive: bool = False,
+    prefs: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
+    """Recall stored archetypes ranked by outcome score.
+
+    ``prefs`` (``memoppt.prefs/1``) applies active ``demote`` rules (total penalty capped at 0.15) and
+    drops archetypes hit by a ``ban`` / ``banned`` rule (reported in ``result.excluded_by_rule``).
+    """
+    if prefs:
+        prefs = prefs_contract.validate_prefs(prefs)
     if not path or not Path(path).is_file():
-        return []
+        return ArchetypeList()
     g_norm = normalize_genre(genre, strict=True) if (genre or "").strip() else None
     with closing(sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)) as con:
         if not _has_table(con, "image_archetypes"):
-            return []
+            return ArchetypeList()
         outcomes: dict[str, tuple[int, int]] = {}
         if _has_table(con, "image_outcomes"):
             for aid, ad, rep in con.execute(
@@ -374,7 +444,13 @@ def read_archetypes(
         ).fetchall()
 
     items: list[dict[str, Any]] = []
+    excluded: list[dict[str, Any]] = []
     for aid, g, arch, orig, gbasis, spec_s, ver_s, cver, act in rows:
+        ban_rule, penalty = _archetype_rules(prefs, aid, arch, g)
+        if ban_rule is not None:
+            excluded.append({"archetype_id": aid, "excluded_by_rule": ban_rule["rule_id"],
+                             "prefs_sha256": prefs["prefs_sha256"]})
+            continue
         adopted, replaced = outcomes.get(aid, (0, 0))
         spec = json.loads(spec_s)
         schema = spec.get("schema", "memoppt.blueprint/1")
@@ -396,15 +472,17 @@ def read_archetypes(
         if schema == "memoppt.blueprint/2":
             entry["block_count"] = len(spec.get("blocks", []))
             entry["relation_count"] = len(spec.get("relations", []))
+        if prefs:
+            entry["pref_penalty"] = round(penalty, 4)
         items.append(entry)
     items.sort(
         key=lambda c: (
-            -((1 + c["adopted"]) / (2 + c["adopted"] + c["replaced"])),
+            -((1 + c["adopted"]) / (2 + c["adopted"] + c["replaced"]) - c.get("pref_penalty", 0.0)),
             -c["adopted"],
             c["archetype_id"],
         )
     )
-    return items
+    return ArchetypeList(items, excluded)
 
 
 def get_archetype(
@@ -497,3 +575,280 @@ def record_image_outcome(
             "INSERT OR REPLACE INTO image_outcomes (delivery, page, archetype_id, outcome) VALUES (?,?,?,?)",
             (delivery, int(page), archetype_id, outcome),
         )
+
+
+# ---------------------------------------------------------------------------
+# v5.2 learned edits: edit_signals -> edit_rules -> memoppt.prefs/1
+# ---------------------------------------------------------------------------
+
+_SIG_TOKEN = re.compile(r"[A-Za-z0-9_.:-]{0,64}")
+_PAGE_OUTCOMES = {"adopted": "adopted", "replaced": "replaced", "slide_deleted": "replaced"}
+# signal -> (target_kind, effect, direction)
+_SIGNAL_EFFECTS: dict[str, tuple[str, str, int]] = {
+    "text_shortened": ("role", "max_chars", -1),
+    "text_lengthened": ("role", "max_chars", 1),
+    "font_down": ("role", "font_shift", -1),
+    "font_up": ("role", "font_shift", 1),
+    "block_shrunk": ("role", "budget_scale", -1),
+    "block_enlarged": ("role", "budget_scale", 1),
+    "block_deleted": ("block_kind", "avoid_block", 1),
+    "block_restored": ("block_kind", "avoid_block", -1),
+    "media_enlarged": ("block_kind", "min_area", 1),
+    "media_shrunk": ("block_kind", "min_area", -1),
+    "replaced": ("archetype", "demote", 1),
+    "slide_deleted": ("archetype", "demote", 1),
+    "adopted": ("archetype", "demote", -1),
+}
+_RELAX_ONLY = ("demote", "avoid_block", "min_area")  # rules that only exist in their positive direction
+_SIGNAL_COLS = ("event_id", "delivery_sha", "delivery_group_id", "scope_id", "genre", "archetype_id", "block_id",
+                "block_kind", "role", "signal", "field", "before_val", "after_val", "delta_ratio", "bucket",
+                "confidence", "is_repair", "created_at")
+
+
+def _sig_token(value: Any, default: str = "") -> str:
+    if value is None:
+        return default
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        raise ValueError("invalid_edit_event_token")
+    s = str(value)
+    if not _SIG_TOKEN.fullmatch(s) or ".." in s:
+        raise ValueError("invalid_edit_event_token")
+    return s
+
+
+def _sig_num(value: Any) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value or value in (
+            float("inf"), float("-inf")):
+        raise ValueError("invalid_edit_event_value")
+    return float(value)
+
+
+def _normalize_signal(ev: dict[str, Any], top: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(ev, dict):
+        raise ValueError("invalid_edit_event")
+    pick = lambda k, *alts: next((src[x] for src in (ev, top) for x in (k, *alts) if src.get(x) is not None), None)  # noqa: E731
+    delivery_sha = _sig_token(pick("delivery_sha", "delivery"))
+    row = {
+        "delivery_sha": delivery_sha,
+        "delivery_group_id": _sig_token(pick("delivery_group_id"), delivery_sha),
+        "scope_id": _sig_token(pick("scope_id"), "global") or "global",
+        "genre": _sig_token(pick("genre")),
+        "archetype_id": _sig_token(pick("archetype_id")),
+        "block_id": _sig_token(ev.get("block_id")),
+        "block_kind": _sig_token(ev.get("block_kind")),
+        "role": _sig_token(ev.get("role")),
+        "signal": _sig_token(ev.get("signal")),
+        "field": _sig_token(ev.get("field")),
+        "before_val": _sig_num(ev.get("before_val", ev.get("before"))),
+        "after_val": _sig_num(ev.get("after_val", ev.get("after"))),
+        "delta_ratio": _sig_num(ev.get("delta_ratio")),
+        "bucket": _sig_token(ev.get("bucket")),
+        "confidence": _sig_token(ev.get("confidence")),
+        "is_repair": int(bool(ev.get("is_repair"))),
+        "created_at": ev["created_at"] if isinstance(ev.get("created_at"), str)
+        and re.fullmatch(r"[0-9T:.+Z -]{4,40}", ev["created_at"]) else None,
+    }
+    if row["delta_ratio"] is None and row["before_val"] and row["after_val"] is not None:
+        row["delta_ratio"] = round((row["after_val"] - row["before_val"]) / row["before_val"], 6)
+    page = ev.get("page", ev.get("page_num"))
+    row["_page"] = page if type(page) is int and page >= 1 else None
+    eid = ev.get("event_id")
+    if eid is None:
+        eid = "ev_" + sha256(_canonical_json({k: row[k] for k in _SIGNAL_COLS if k not in ("event_id", "created_at")}
+                                             | {"page": row["_page"]}).encode("utf-8")).hexdigest()[:20]
+    row["event_id"] = _sig_token(eid)
+    if not row["event_id"]:
+        raise ValueError("invalid_edit_event_id")
+    return row
+
+
+def _classify(row: dict[str, Any]) -> tuple[str, str, str, int] | None:
+    """Map a stored signal to ``(target_kind, target, effect, direction)`` (``None`` = no rule vote)."""
+    spec = _SIGNAL_EFFECTS.get(row["signal"])
+    if spec is None:
+        delta = (row["after_val"] - row["before_val"]) if None not in (row["after_val"], row["before_val"]) \
+            else row["delta_ratio"]
+        field = row["field"].lower()
+        if not delta:
+            return None
+        direction = 1 if delta > 0 else -1
+        if "char" in field or "len" in field:
+            spec = ("role", "max_chars", direction)
+        elif "font" in field:
+            spec = ("role", "font_shift", direction)
+        elif "area" in field and row["block_kind"] == "media":
+            spec = ("block_kind", "min_area", direction)
+        elif field in ("w", "h", "width", "height", "size", "box", "scale"):
+            spec = ("role", "budget_scale", direction)
+        else:
+            return None
+    kind, effect, direction = spec
+    target = {"role": row["role"] or row["block_kind"], "block_kind": row["block_kind"],
+              "archetype": row["archetype_id"]}[kind]
+    return (kind, target, effect, direction) if target else None
+
+
+def _rule_value(effect: str, rows: list[dict[str, Any]], support: int) -> float | None:
+    def med(vals):
+        vals = sorted(v for v in vals if v is not None)
+        return None if not vals else (vals[len(vals) // 2] if len(vals) % 2 else (vals[len(vals) // 2 - 1]
+                                                                                  + vals[len(vals) // 2]) / 2)
+    if effect == "max_chars":
+        return med(r["after_val"] for r in rows)
+    if effect == "font_shift":
+        return med((r["after_val"] - r["before_val"]) if None not in (r["after_val"], r["before_val"]) else None
+                   for r in rows)
+    if effect == "budget_scale":
+        return med((r["after_val"] / r["before_val"]) if r["before_val"] and r["after_val"] is not None
+                   else (1 + r["delta_ratio"] if r["delta_ratio"] is not None else None) for r in rows)
+    if effect == "min_area":
+        return med(r["after_val"] for r in rows)
+    if effect == "demote":
+        return min(0.25, 0.05 * support)
+    return 1.0
+
+
+def _rule_id(scope: str, genre: str, kind: str, target: str, effect: str) -> str:
+    return "rule_" + sha256(f"{scope}|{genre}|{kind}|{target}|{effect}".encode("utf-8")).hexdigest()[:12]
+
+
+def _aggregate_rules(rows: list[dict[str, Any]], banned: set[str], confirmed_ban: bool) -> list[dict[str, Any]]:
+    """1 vote per ``delivery_group_id``; >=3 agreeing groups, >=80% consistency and 0 contra -> active."""
+    votes: dict[tuple, dict[str, list[dict[str, Any]]]] = {}
+    for r in rows:
+        if r["is_repair"]:
+            continue
+        cls = _classify(r)
+        if cls is None:
+            continue
+        kind, target, effect, direction = cls
+        votes.setdefault((r["scope_id"], "", kind, target, effect), {}).setdefault(
+            r["delivery_group_id"] or r["delivery_sha"], []).append({**r, "_dir": direction})
+    rules = []
+    for (scope, genre, kind, target, effect), groups in sorted(votes.items()):
+        signs = {}
+        for gid, evs in groups.items():
+            s = sum(e["_dir"] for e in evs)
+            if s:
+                signs[gid] = 1 if s > 0 else -1
+        pos = [g for g, s in signs.items() if s > 0]
+        neg = [g for g, s in signs.items() if s < 0]
+        if not pos and not neg:
+            continue
+        dominant = 1 if len(pos) >= len(neg) else -1
+        agree, against = (pos, neg) if dominant > 0 else (neg, pos)
+        if dominant < 0 and effect in _RELAX_ONLY:
+            continue
+        support, contra = len(agree), len(against)
+        used = [e for g in agree for e in groups[g] if e["_dir"] == dominant]
+        value = _rule_value(effect, used, support)
+        if value is None:
+            continue
+        rid = _rule_id(scope, genre, kind, target, effect)
+        active = support >= 3 and support / (support + contra) >= 0.8 and contra == 0
+        status = "active" if active else "hint"
+        rule = {"rule_id": rid, "scope": scope, "genre": genre, "target_kind": kind, "target": target,
+                "effect": effect, "value": prefs_contract.clamp_value(effect, value), "support": support,
+                "contra": contra, "status": status}
+        if kind == "archetype" and (rid in banned or (confirmed_ban and active)):
+            rule.update(effect="ban", value=1, status="banned")
+        rules.append(rule)
+    return rules
+
+
+def _proposal_sha(rules: list[dict[str, Any]]) -> str:
+    return sha256(_canonical_json(sorted(rules, key=lambda r: r["rule_id"])).encode("utf-8")).hexdigest()
+
+
+def _read_rules(con: sqlite3.Connection, scope_id: str, genre: str | None = None) -> list[dict[str, Any]]:
+    if not _has_table(con, "edit_rules"):
+        return []
+    rows = con.execute(
+        """SELECT rule_id, scope_id, genre, target_kind, target, effect, value, support, contra, status
+           FROM edit_rules WHERE scope_id=? AND (genre='' OR ? IS NULL OR genre=?) ORDER BY rule_id""",
+        (scope_id, genre, genre)).fetchall()
+    return [{"rule_id": rid, "scope": sc, "genre": g or "", "target_kind": tk, "target": t, "effect": e,
+             "value": prefs_contract.clamp_value(e, v), "support": int(s or 0), "contra": int(c or 0),
+             "status": st} for rid, sc, g, tk, t, e, v, s, c, st in rows]
+
+
+def ingest_edit_events(db_path: Path | str, edit_events_payload: dict[str, Any] | list[dict[str, Any]], *,
+                       confirmed_ban: bool = False) -> dict[str, Any]:
+    """Idempotently store numeric edit signals, wire page outcomes and re-aggregate ``edit_rules``.
+
+    ``edit_events_payload`` is ``{"delivery_sha", "delivery_group_id", "scope_id", "genre", "archetype_id",
+    "events": [...]}`` (top-level values are per-event defaults) or a bare event list. Each event carries
+    opaque tokens (``event_id``, ``block_id``, ``block_kind``, ``role``, ``signal``, ``field``, ``bucket``,
+    ``confidence``, optional ``page``) and numbers (``before_val``/``after_val``/``delta_ratio``). No text is
+    ever persisted; ``is_repair`` events are stored but never vote. ``confirmed_ban`` turns active archetype
+    demotions into ``banned`` rules.
+    """
+    if not db_path:
+        raise ValueError("missing_layout_library")
+    if isinstance(edit_events_payload, list):
+        top, events = {}, edit_events_payload
+    elif isinstance(edit_events_payload, dict) and isinstance(edit_events_payload.get("events", []), list):
+        top, events = edit_events_payload, edit_events_payload.get("events", [])
+    else:
+        raise ValueError("invalid_edit_events_payload")
+    rows = [_normalize_signal(ev, top) for ev in events]
+    lib = Path(db_path)
+    lib.parent.mkdir(parents=True, exist_ok=True)
+    placeholders = ",".join("?" * len(_SIGNAL_COLS))
+    new_rows = []
+    with closing(sqlite3.connect(lib)) as con, con:
+        initialize(con)
+        for row in rows:
+            cur = con.execute(f"INSERT OR IGNORE INTO edit_signals ({','.join(_SIGNAL_COLS)}) VALUES ({placeholders})",
+                              tuple(row[c] for c in _SIGNAL_COLS))
+            if cur.rowcount:
+                new_rows.append(row)
+    outcomes = 0
+    for row in new_rows:
+        outcome = _PAGE_OUTCOMES.get(row["signal"])
+        if outcome and row["_page"] and row["archetype_id"]:
+            record_image_outcome(lib, delivery=row["delivery_sha"] or row["delivery_group_id"], page=row["_page"],
+                                 archetype_id=row["archetype_id"], outcome=outcome)
+            outcomes += 1
+    with closing(sqlite3.connect(lib)) as con, con:
+        all_rows = [{k: ("" if v is None and k not in ("before_val", "after_val", "delta_ratio") else v)
+                     for k, v in zip(_SIGNAL_COLS, r)}
+                    for r in con.execute(f"SELECT {','.join(_SIGNAL_COLS)} FROM edit_signals ORDER BY event_id")]
+        banned = {rid for (rid,) in con.execute("SELECT rule_id FROM edit_rules WHERE status='banned'")}
+        rules = _aggregate_rules(all_rows, banned, confirmed_ban)
+        con.execute("DELETE FROM edit_rules")
+        con.executemany(
+            """INSERT INTO edit_rules (rule_id, scope_id, genre, target_kind, target, effect, value, support, contra,
+               status, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)""",
+            [(r["rule_id"], r["scope"], r["genre"], r["target_kind"], r["target"], r["effect"], r["value"],
+              r["support"], r["contra"], r["status"]) for r in rules])
+    scopes = sorted({r["scope_id"] for r in rows}) or ["global"]
+    scoped = [r for r in rules if r["scope"] in scopes]
+    return {
+        "inserted": len(new_rows),
+        "duplicates": len(rows) - len(new_rows),
+        "outcomes_recorded": outcomes,
+        "scopes": scopes,
+        "rules": scoped,
+        "active": sum(r["status"] == "active" for r in scoped),
+        "hint": sum(r["status"] == "hint" for r in scoped),
+        "banned": sum(r["status"] == "banned" for r in scoped),
+        "proposal_sha256": _proposal_sha(scoped),
+    }
+
+
+def export_prefs_snapshot(db_path: Path | str | None, *, scope_id: str = "global",
+                          genre: str | None = None) -> dict[str, Any]:
+    """Read-only ``memoppt.prefs/1`` export of one scope's rules (other scopes are never returned)."""
+    if not db_path or not Path(db_path).is_file():
+        return prefs_contract.empty_prefs(source="local", scope_id=scope_id)
+    with closing(sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=ro", uri=True)) as con:
+        rules = _read_rules(con, scope_id, genre or None)
+        groups = con.execute("SELECT COUNT(DISTINCT delivery_group_id) FROM edit_signals WHERE scope_id=?",
+                             (scope_id,)).fetchone()[0] if _has_table(con, "edit_signals") else 0
+    return prefs_contract.validate_prefs({
+        "schema": prefs_contract.PREFS_SCHEMA, "source": "local", "scope_id": scope_id, "revision": f"r{groups}",
+        "proposal_sha256": _proposal_sha(rules) if rules else "", "rules": rules})
+

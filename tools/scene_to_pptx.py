@@ -1272,6 +1272,9 @@ def _emit_chart(
     _sanitize_chart_axis_ids(chart._chartSpace)
 
 
+from edit_events import ANCHOR_EXT_URI, attach_edit_map
+
+
 def build_pptx(
     scene_path: str | Path,
     output_pptx: str | Path,
@@ -1283,6 +1286,7 @@ def build_pptx(
     override_master_bg: bool = False,
     manifest_path: str | Path | None = None,
     force_overwrite: bool = False,
+    edit_map_path: str | Path | None = None,
 ) -> dict[str, Any]:
     scene_file = Path(scene_path)
     work_dir = scene_file.parent
@@ -1558,7 +1562,14 @@ def build_pptx(
                 emitted_shapes += 1
 
     out_file.parent.mkdir(parents=True, exist_ok=True)
+    mapping = attach_edit_map(prs, scene, requested=edit_map_path is not None)
+    destination = Path(edit_map_path) if edit_map_path else out_file.with_suffix(".edit_map.json")
+    if mapping and destination.resolve() in (out_file.resolve(), scene_file.resolve()):
+        raise ValueError("edit map must have its own destination")
     prs.save(str(out_file))
+    if mapping:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(json.dumps(mapping, ensure_ascii=False, indent=2), encoding="utf-8")
 
     return make_report(
         "scene_to_pptx",

@@ -149,6 +149,47 @@ COMPOSITION_RECIPES: list[dict[str, str]] = [
 ]
 
 
+def _effective_store_mode(store_mode: str = "auto", no_local_store: bool = False) -> str:
+    try:
+        import prefs_contract
+
+        return prefs_contract.resolve_store_mode(store_mode=store_mode, no_local_store=no_local_store)
+    except ImportError:
+        if no_local_store or store_mode == "none":
+            return "none"
+        if store_mode == "auto" and os.environ.get("MEMOPPT_HOST", "").strip().lower() == "hermes":
+            return "none"
+        return "local"
+
+
+def _load_prefs_optional(
+    *,
+    prefs_path: str | Path | None = None,
+    db_path: str | Path | None = None,
+    store_mode: str = "auto",
+    no_local_store: bool = False,
+    scope_id: str = "global",
+    genre: str | None = None,
+) -> dict[str, Any] | None:
+    if prefs_path is None and _effective_store_mode(store_mode, no_local_store) == "none":
+        return None
+    try:
+        import prefs_contract
+
+        return prefs_contract.load_prefs_snapshot(
+            prefs_path=prefs_path,
+            db_path=db_path,
+            store_mode=store_mode,
+            no_local_store=no_local_store,
+            scope_id=scope_id,
+            genre=genre,
+        )
+    except ImportError:
+        if prefs_path:
+            return json.loads(Path(prefs_path).read_text(encoding="utf-8"))
+        return None
+
+
 def cmd_prepare(
     project_dir: str | Path,
     genre: str,
@@ -161,10 +202,17 @@ def cmd_prepare(
     pages: str | None = None,
     library: str | Path | None = None,
     mix_genres: bool = False,
+    prefs_path: str | Path | None = None,
+    no_local_store: bool = False,
+    store_mode: str = "auto",
+    scope_id: str = "global",
 ) -> dict[str, Any]:
     pdir = Path(project_dir)
     pdir.mkdir(parents=True, exist_ok=True)
-    personal_lib = personal_library.library_path(library)
+    eff_store = _effective_store_mode(store_mode, no_local_store)
+    if eff_store == "none" and (db_path or library):
+        raise ValueError("no_local_store_conflicts_with_db_or_library")
+    personal_lib = None if eff_store == "none" else personal_library.library_path(library)
     if db_path and personal_lib and Path(db_path).expanduser().resolve() == personal_lib.resolve():
         raise ValueError("personal_library_and_archive_must_be_separate")
     canon_genre = normalize_genre(genre, strict=True)
@@ -177,7 +225,7 @@ def cmd_prepare(
     approved_rules: list[dict[str, Any]] = []
     avoid_rules: list[dict[str, Any]] = []
     outline_rules = []
-    if judgments_path and Path(judgments_path).is_file():
+    if eff_store != "none" and judgments_path and Path(judgments_path).is_file():
         deck_rules = recall_judgments(judgments_path, genre=canon_genre,page_type="deck_outline",top_k=3)
         outline_rules = sorted(deck_rules["approved_rules"]+deck_rules["avoid_rules"],key=lambda r:r["id"],reverse=True)[:3]
         rcl = recall_judgments(judgments_path, genre=canon_genre, top_k=3)
@@ -186,7 +234,7 @@ def cmd_prepare(
 
     exemplars: list[dict[str, Any]] = []
     self_built_templates: list[dict[str, Any]] = []
-    if db_path and Path(db_path).is_file():
+    if eff_store != "none" and db_path and Path(db_path).is_file():
         ex_rep = query_archive_exemplars(db_path, genre=canon_genre, top_k=3)
         exemplars = ex_rep.get("exemplars", [])
         tpl_rep = recall_templates(db_path, genre=canon_genre, top_k=8, per_intent=2)
@@ -216,27 +264,49 @@ def cmd_prepare(
     exemplar_htmls = _select_exemplar_htmls(canon_genre)
 
     wanted_genre = None if mix_genres else canon_genre
-    lib_p = personal_library.library_path(library)
-    layouts = personal_library.recall(wanted_genre, library)
-    patterns = pattern_store.read_patterns(lib_p, wanted_genre)
-    import image_store, style_dna_store
-    image_styles = image_store.read_styles(lib_p, wanted_genre)
-    image_archetypes = [
-        {**a, "recipe_command": f"memoppt recipe --id {a['archetype_id']}"}
-        for a in image_store.read_archetypes(lib_p, wanted_genre)
-    ]
-    pptx_styles = [
-        {
-            "style_id": s["style_id"],
-            "genre": s["genre"],
-            "tone": s["dna"]["tone"],
-            "panel_mode": s["dna"]["panel"]["mode"],
-            "chrome": [c["kind"] for c in s["dna"].get("chrome", [])],
-            "support_pages": s["support_pages"],
-            "recipe_command": f"memoppt recipe --style-id {s['style_id']}",
-        }
-        for s in style_dna_store.read_style_dnas(lib_p, wanted_genre)
-    ]
+    prefs_snap = _load_prefs_optional(
+        prefs_path=prefs_path,
+        db_path=personal_lib,
+        store_mode=eff_store,
+        no_local_store=(eff_store == "none"),
+        scope_id=scope_id,
+        genre=canon_genre,
+    )
+    if eff_store == "none":
+        lib_p = None
+        personal_profile = None
+        layouts = []
+        patterns = []
+        image_styles = []
+        image_archetypes = []
+        pptx_styles = []
+    else:
+        lib_p = personal_lib
+        personal_profile = pattern_store.identity(lib_p)
+        layouts = personal_library.recall(wanted_genre, library)
+        patterns = pattern_store.read_patterns(lib_p, wanted_genre)
+        import image_store, style_dna_store
+        image_styles = image_store.read_styles(lib_p, wanted_genre)
+        try:
+            arc_rows = image_store.read_archetypes(lib_p, wanted_genre, prefs=prefs_snap)
+        except TypeError:
+            arc_rows = image_store.read_archetypes(lib_p, wanted_genre)
+        image_archetypes = [
+            {**a, "recipe_command": f"memoppt recipe --id {a['archetype_id']}"}
+            for a in arc_rows
+        ]
+        pptx_styles = [
+            {
+                "style_id": s["style_id"],
+                "genre": s["genre"],
+                "tone": s["dna"]["tone"],
+                "panel_mode": s["dna"]["panel"]["mode"],
+                "chrome": [c["kind"] for c in s["dna"].get("chrome", [])],
+                "support_pages": s["support_pages"],
+                "recipe_command": f"memoppt recipe --style-id {s['style_id']}",
+            }
+            for s in style_dna_store.read_style_dnas(lib_p, wanted_genre)
+        ]
     existing_prep_path = pdir / "prepare.json"
     delivery_group_id = None
     if existing_prep_path.is_file():
@@ -250,7 +320,10 @@ def cmd_prepare(
         delivery_group_id = secrets.token_hex(8)
     prep = {
         "delivery_group_id": delivery_group_id,
-        "personal_profile": pattern_store.identity(lib_p),
+        "store_mode": eff_store,
+        "scope_id": scope_id,
+        "prefs": prefs_snap,
+        "personal_profile": personal_profile,
         "personal_layouts": layouts,
         "mix_genres": mix_genres,
         "personal_patterns": patterns,
@@ -375,41 +448,59 @@ def cmd_draft(project, payload, output, facts=None, allow_render_skip=False, for
 
 def cmd_resolve(
     project_dir: str | Path,
-    payload_path: str | Path,
+    payload_path: str | Path | None = None,
     db_path: str | Path | None = None,
     supplied_path: str | Path | None = None,
+    *,
+    requests_only: bool = False,
+    no_local_store: bool = False,
+    store_mode: str = "auto",
+    scope: str | None = None,
 ) -> dict[str, Any]:
     pdir = Path(project_dir)
     pdir.mkdir(parents=True, exist_ok=True)
-    payload = json.loads(Path(payload_path).read_text(encoding="utf-8"))
+    eff_store = _effective_store_mode(store_mode, no_local_store)
+    if eff_store == "none" and db_path:
+        raise ValueError("no_local_store_conflicts_with_db")
+    payload = json.loads(Path(payload_path).read_text(encoding="utf-8")) if payload_path else {"slides": []}
+    slides = payload.get("slides", [])
+    media_reqs_v2 = image_handoff.collect_media_requests(pdir, slides)
+    if requests_only:
+        req_out = write_json(pdir / "media_requests.json", media_reqs_v2)
+        return make_report(
+            "hermes_ppt",
+            "passed",
+            metrics={
+                "action": "resolve",
+                "requests_only": True,
+                "requests_file": str(req_out),
+                "request_count": len(media_reqs_v2["requests"]),
+                "media_requests": media_reqs_v2,
+            },
+        )
+    if not payload_path:
+        raise ValueError("resolve_requires_payload_unless_requests_only")
     canon_genre = normalize_genre(str(payload.get("genre") or "executive_report"), strict=True)
 
     used_shas: set[str] = set()
     auto_bound: list[dict[str, Any]] = []
     pending_sheets: list[dict[str, Any]] = []
     missing_assets: list[dict[str, Any]] = []
-    slides = payload.get("slides", [])
     requests = image_handoff.requests(pdir, slides)
-    supplied = image_handoff.supplied(supplied_path, slides)
+    supplied = image_handoff.supplied(supplied_path, slides, requests_payload=media_reqs_v2)
+    eff_scope = scope or payload.get("scope")
 
-    for idx, sl in enumerate(payload.get("slides", []), 1):
-        pid = str(sl.get("page_id") or f"p{idx:02d}")
-        if sl.get("intent"):
-            sl["intent"] = normalize_intent(str(sl["intent"]), strict=True)
-        media = sl.get("media")
-        if not isinstance(media, dict):
-            continue
-        if pid in requests or pid in supplied:
-            for key in ("resolved_path","_resolve_verified","candidates","sha256"):
+    def _resolve_one_slot(idx: int, pid: str, slot_key: str, media: dict[str, Any]) -> None:
+        if slot_key in requests or slot_key in supplied:
+            for key in ("resolved_path", "_resolve_verified", "candidates", "sha256"):
                 media.pop(key, None)
-        if pid in supplied:
-            media.update(supplied[pid])
+        if slot_key in supplied:
+            media.update(supplied[slot_key])
             used_shas.add(media["sha256"])
-            auto_bound.append({"page_id": pid, "asset_id": media["asset_id"], "origin":"supplied"})
-            continue
-        # Preserve the old resolve/re-resolve flow for uncomposed pages.
+            auto_bound.append({"page_id": pid, "slot_id": slot_key, "asset_id": media["asset_id"], "origin": "supplied"})
+            return
         if media.get("_resolve_verified") and media.get("resolved_path") and Path(media["resolved_path"]).is_file():
-            continue
+            return
         media.pop("resolved_path", None)
         media.pop("_resolve_verified", None)
 
@@ -419,7 +510,7 @@ def cmd_resolve(
         required = bool(media.get("required", True))
 
         cands: list[dict[str, Any]] = []
-        if db_path and Path(db_path).is_file():
+        if eff_store != "none" and db_path and Path(db_path).is_file():
             qrep = query_assets_db(
                 db_path,
                 query=query,
@@ -428,6 +519,7 @@ def cmd_resolve(
                 used_shas=used_shas,
                 top_k=6,
                 genre=canon_genre,
+                scope=eff_scope,
             )
             cands = qrep.get("candidates", [])
 
@@ -436,15 +528,13 @@ def cmd_resolve(
                 missing_assets.append({
                     "page": idx,
                     "page_id": pid,
+                    "slot_id": slot_key,
                     "entity_id": entity_id,
                     "subject": query,
                     "allow_ai_generation": False,
                 })
-            continue
+            return
 
-        # Auto-bind ONLY when entity_id was hard-verified on a trusted source AND exactly 1 candidate exists,
-        # AND if the caller explicitly specified an asset_id, it must match the candidate!
-        # Soft FTS text-only matches ALWAYS go through a contact sheet (with #0 reject) even when len==1!
         req_aid = str(media.get("asset_id") or "").strip()
         cand_ok = len(cands) == 1 and bool(entity_id) and bool(cands[0].get("entity_verified"))
         if cand_ok and req_aid:
@@ -459,23 +549,55 @@ def cmd_resolve(
             media["license"] = chosen.get("license", "unknown")
             media["_resolve_verified"] = True
             used_shas.add(chosen["sha256"])
-            auto_bound.append({"page_id": pid, "asset_id": media["asset_id"], "rel_path": chosen["rel_path"]})
+            auto_bound.append({"page_id": pid, "slot_id": slot_key, "asset_id": media["asset_id"], "rel_path": chosen["rel_path"]})
         else:
-            cs_path = pdir / "contact_sheets" / f"cs_{pid}.png"
-            cs_rep = build_contact_sheet([c["abs_path"] for c in cands], cs_path, aspect=aspect, cols=3, title_banner=f"{pid}: {query[:36]}")
+            cs_path = pdir / "contact_sheets" / f"cs_{slot_key}.png"
+            cs_rep = build_contact_sheet([c["abs_path"] for c in cands], cs_path, aspect=aspect, cols=3, title_banner=f"{slot_key}: {query[:36]}")
             media["candidates"] = [
                 {"pick": i, "sha256": c["sha256"], "abs_path": c["abs_path"], "rel_path": c["rel_path"], "license": c.get("license", "unknown")}
                 for i, c in enumerate(cands, 1)
             ]
-            # Assert strict 1:1 numbering between contact sheet tiles and candidates[].pick!
             idx_map = cs_rep.get("index_map") or []
             assert len(idx_map) == len(media["candidates"]), "contact sheet index_map drifted from candidates"
             pending_sheets.append({
                 "page": idx,
                 "page_id": pid,
+                "slot_id": slot_key,
                 "contact_sheet": str(cs_path),
                 "candidate_count": len(cands),
             })
+
+    for idx, sl in enumerate(slides, 1):
+        pid = str(sl.get("page_id") or f"p{idx:02d}")
+        if sl.get("intent"):
+            sl["intent"] = normalize_intent(str(sl["intent"]), strict=True)
+        mslots = sl.get("media_slots")
+        if isinstance(mslots, dict):
+            for bid, m in mslots.items():
+                if isinstance(m, dict):
+                    sid = str(m.get("slot_id") or f"{pid}_{bid}")
+                    m.setdefault("slot_id", sid)
+                    _resolve_one_slot(idx, pid, sid, m)
+        media = sl.get("media")
+        if isinstance(media, dict):
+            sid = str(media.get("slot_id") or pid)
+            _resolve_one_slot(idx, pid, sid, media)
+
+    # Also auto-attach any supplied v2 slots targeting archetype media blocks not yet listed in payload
+    slides_by_pid = {str(s.get("page_id") or f"p{i:02d}"): s for i, s in enumerate(slides, 1)}
+    already_bound_slots = {a.get("slot_id") for a in auto_bound}
+    for sid, entry in supplied.items():
+        if sid in already_bound_slots:
+            continue
+        pid = str(entry["page_id"])
+        sl = slides_by_pid.get(pid)
+        if sl is None:
+            continue
+        mslots = sl.setdefault("media_slots", {})
+        bid = str(entry.get("block_id") or sid)
+        mslots[bid] = dict(entry)
+        used_shas.add(entry["sha256"])
+        auto_bound.append({"page_id": pid, "slot_id": sid, "asset_id": entry["asset_id"], "origin": "supplied"})
 
     image_handoff.record(pdir, requests, slides)
     resolved_path = write_json(pdir / "payload.resolved.json", payload)
@@ -485,6 +607,7 @@ def cmd_resolve(
         status,
         metrics={
             "action": "resolve",
+            "store_mode": eff_store,
             "resolved_payload": str(resolved_path),
             "auto_bound": len(auto_bound),
             "pending_contact_sheets": len(pending_sheets),
@@ -517,9 +640,14 @@ def cmd_build(
     outline: str | Path | None = None,
     skip_visual_critic: bool = False,
     force_overwrite: bool = False,
+    no_local_store: bool = False,
+    store_mode: str = "auto",
 ) -> dict[str, Any]:
     pdir = Path(project_dir)
     pdir.mkdir(parents=True, exist_ok=True)
+    eff_store = _effective_store_mode(store_mode, no_local_store)
+    if eff_store == "none" and db_path:
+        raise ValueError("no_local_store_conflicts_with_db")
 
     if facts_path is not None and not Path(facts_path).is_file():
         return make_report("hermes_ppt", "error", problems=[f"facts file not found: {facts_path}"])
@@ -553,21 +681,18 @@ def cmd_build(
     build_problems: list[str] = []
     feedback_recorded = 0
     pending_feedback = []
-    fb_db = Path(db_path) if db_path and Path(db_path).is_file() else None
+    fb_db = None if eff_store == "none" else (Path(db_path) if db_path and Path(db_path).is_file() else None)
     fb_events = Path(events_path) if events_path else (fb_db.parent / "events.jsonl" if fb_db else None)
 
-    for idx, sl in enumerate(payload.get("slides", []), 1):
-        pid = str(sl.get("page_id") or f"p{idx:02d}")
-        media = sl.get("media")
-        if not isinstance(media, dict):
-            continue
-        if pid in selections:
-            raw_pick = selections[pid]
+    def _process_build_media(pid: str, slot_key: str, media: dict[str, Any], *, also_pid: bool = False) -> None:
+        sel_key = slot_key if slot_key in selections else (pid if also_pid and pid in selections else None)
+        if sel_key is not None:
+            raw_pick = selections[sel_key]
             try:
                 pick = int(raw_pick)
             except (TypeError, ValueError):
-                build_problems.append(f"{pid}: invalid selection pick {raw_pick!r} (expected integer)")
-                continue
+                build_problems.append(f"{slot_key}: invalid selection pick {raw_pick!r} (expected integer)")
+                return
             fb_ctx = asset_feedback_context(
                 entity_id=media.get("entity_id"),
                 genre=payload.get("genre"),
@@ -579,7 +704,7 @@ def cmd_build(
                 if fb_db is not None:
                     for c in (media.get("candidates") or []):
                         if c.get("sha256"):
-                            pending_feedback.append((pid, candidates_key, c["sha256"], ctx_key, "rejected"))
+                            pending_feedback.append((slot_key, candidates_key, c["sha256"], ctx_key, "rejected"))
                 media.pop("resolved_path", None)
                 media.pop("candidates", None)
                 media.pop("_resolve_verified", None)
@@ -588,10 +713,10 @@ def cmd_build(
                 matched = next((c for c in cands if int(c["pick"]) == pick), None)
                 if matched is None:
                     valid_picks = [int(c["pick"]) for c in cands]
-                    build_problems.append(f"{pid}: selection pick #{pick} not in resolved candidates {valid_picks}")
-                    continue
+                    build_problems.append(f"{slot_key}: selection pick #{pick} not in resolved candidates {valid_picks}")
+                    return
                 if fb_db is not None and matched.get("sha256"):
-                    pending_feedback.append((pid, candidates_key, matched["sha256"], ctx_key, "picked"))
+                    pending_feedback.append((slot_key, candidates_key, matched["sha256"], ctx_key, "picked"))
                 media["resolved_path"] = matched["abs_path"]
                 media["sha256"] = matched["sha256"]
                 media["asset_id"] = media.get("asset_id") or f"lib_{matched['sha256'][:10]}"
@@ -602,17 +727,17 @@ def cmd_build(
         required = bool(media.get("required", True))
         if rpath:
             if not media.get("_resolve_verified"):
-                build_problems.append(f"{pid}: unverified resolved_path {rpath!r} bypassed resolve/library provenance")
-                continue
+                build_problems.append(f"{slot_key}: unverified resolved_path {rpath!r} bypassed resolve/library provenance")
+                return
             src_f = Path(rpath)
             if not src_f.is_file():
-                build_problems.append(f"{pid}: resolved image file missing on disk: {rpath}")
-                continue
+                build_problems.append(f"{slot_key}: resolved image file missing on disk: {rpath}")
+                return
             real_sha = hashlib.sha256(src_f.read_bytes()).hexdigest()
             expected_sha = media.get("sha256")
             if expected_sha != real_sha:
-                build_problems.append(f"{pid}: resolved image modified on disk since resolve (sha mismatch)")
-                continue
+                build_problems.append(f"{slot_key}: resolved image modified on disk since resolve (sha mismatch)")
+                return
             dst_f = snap_dir / f"{real_sha[:12]}{src_f.suffix.lower()}"
             if not dst_f.is_file() or hashlib.sha256(dst_f.read_bytes()).hexdigest() != real_sha:
                 shutil.copy2(src_f, dst_f)
@@ -620,8 +745,17 @@ def cmd_build(
             media["resolved_path"] = str(dst_f.resolve())
             media["sha256"] = real_sha
             media["asset_id"] = aid
-            slot_asset_map[pid] = {"path": str(dst_f.resolve()), "id": aid,
-                                   "entity_id":media.get("entity_id"), "sha256":real_sha}
+            entry = {
+                "path": str(dst_f.resolve()),
+                "id": aid,
+                "entity_id": media.get("entity_id"),
+                "sha256": real_sha,
+                **({"fit_mode": media["fit_mode"]} if media.get("fit_mode") else {}),
+                **({"focal": media["focal"]} if media.get("focal") else {}),
+            }
+            slot_asset_map[slot_key] = entry
+            if also_pid and pid != slot_key:
+                slot_asset_map.setdefault(pid, entry)
             if real_sha not in generated_asset_shas:
                 generated_asset_shas.append(real_sha)
             assets_entries.append({
@@ -633,7 +767,20 @@ def cmd_build(
                 "license": media.get("license", "internal_library"),
             })
         elif required and not allow_placeholder:
-            build_problems.append(f"{pid}: required media slot has no resolved asset (pass --allow-placeholder for drafts)")
+            build_problems.append(f"{slot_key}: required media slot has no resolved asset (pass --allow-placeholder for drafts)")
+
+    for idx, sl in enumerate(payload.get("slides", []), 1):
+        pid = str(sl.get("page_id") or f"p{idx:02d}")
+        mslots = sl.get("media_slots")
+        if isinstance(mslots, dict):
+            for bid, m in mslots.items():
+                if isinstance(m, dict):
+                    sid = str(m.get("slot_id") or f"{pid}_{bid}")
+                    _process_build_media(pid, sid, m, also_pid=False)
+        media = sl.get("media")
+        if isinstance(media, dict):
+            sid = str(media.get("slot_id") or pid)
+            _process_build_media(pid, sid, media, also_pid=True)
 
     if build_problems:
         return make_report("hermes_ppt", "failed", problems=build_problems)
@@ -661,6 +808,7 @@ def cmd_build(
             tokens_css_path=tokens_p,
             keep_sources=True,
             ordered_files=ordered,
+            strict_assets=bool(slot_asset_map or any(r.get("needs_image") for r in fills.values())) and not allow_placeholder,
         )
         if st_render["status"] != "passed":
             return make_report("hermes_ppt", "failed", problems=st_render["problems"], html_fact_inject=st_render)
@@ -762,7 +910,12 @@ def cmd_build(
             lineage = "declared" if tid else None
             filled = fills.get(hf.name)
             parts = []
-            if filled and filled["layout_id"] == tid:
+            archetype_id = None
+            if filled and filled.get("archetype_id"):
+                archetype_id = filled["archetype_id"]
+                tid = tid or archetype_id
+                lineage = "archetype"
+            elif filled and filled.get("layout_id") == tid:
                 if filled.get("modules"):
                     row = dict(page_num=i,template_id=tid,modules=filled["modules"])
                     page_id = (locked_pages[i-1] if locked_pages else sl_p).get("page_id") or hf.stem
@@ -789,8 +942,9 @@ def cmd_build(
                 "source_html": str(hf.resolve()),
                 "rendered_html": str(rend_h.resolve()) if rend_h.is_file() else None,
                 "template_id": tid,
+                **({"archetype_id": archetype_id} if archetype_id else {}),
                 "lineage": lineage,
-                **({"profile":filled.get("profile")} if lineage in ("filled","composed") else {}),
+                **({"profile":filled.get("profile")} if lineage in ("filled","composed","archetype") else {}),
                 **({"modules": parts} if parts else {}),
                 "ref_png": str(ref_png.resolve()) if ref_png.is_file() else None,
             })
@@ -850,14 +1004,15 @@ def cmd_build(
         },
     )
 
-    for decision in pending_feedback:
-        _, _, sha, ctx_key, outcome = decision
-        key = json.dumps([str(pdir.resolve()), *decision], ensure_ascii=False)
-        result = record_asset_feedback(
-            fb_db, fb_events, sha, ctx_key, outcome=outcome,
-            decision_id=hashlib.sha256(key.encode("utf-8")).hexdigest(),
-        )
-        feedback_recorded += int(result["metrics"]["recorded"])
+    if eff_store != "none" and fb_db is not None:
+        for decision in pending_feedback:
+            _, _, sha, ctx_key, outcome = decision
+            key = json.dumps([str(pdir.resolve()), *decision], ensure_ascii=False)
+            result = record_asset_feedback(
+                fb_db, fb_events, sha, ctx_key, outcome=outcome,
+                decision_id=hashlib.sha256(key.encode("utf-8")).hexdigest(),
+            )
+            feedback_recorded += int(result["metrics"]["recorded"])
 
     return make_report(
         "hermes_ppt",
@@ -1110,6 +1265,10 @@ def create_parser():
     p_p.add_argument("--theme", default="executive_light")
     p_p.add_argument("--base-pptx")
     p_p.add_argument("--style", help="Style ID in the selected library or path to a style profile")
+    p_p.add_argument("--prefs", help="External memoppt.prefs/1 JSON snapshot (ignores local store)")
+    p_p.add_argument("--no-local-store", action="store_true", help="Disable all local SQLite reads/writes (Hermes external mode)")
+    p_p.add_argument("--store", choices=("auto", "local", "none"), default="auto", help="Preference/memory store mode")
+    p_p.add_argument("--scope", default="global", help="Scope ID for preference/asset isolation")
 
     p_p.add_argument("--pages")
     outline_plan.args_for(sub.add_parser("plan"))
@@ -1130,9 +1289,14 @@ def create_parser():
     draft.add_argument("--force-overwrite", action="store_true")
     p_r = sub.add_parser("resolve", help="Step 2: Validate payload & batch-resolve media slots")
     p_r.add_argument("--project", required=True)
-    p_r.add_argument("--payload", required=True)
+    p_r.add_argument("--payload", help="Draft payload JSON (optional when using --requests-only)")
     p_r.add_argument("--db")
-    p_r.add_argument("--supplied", help="Project-local memoppt.assets/1 manifest supplied by the host")
+    p_r.add_argument("--supplied", help="Host-supplied memoppt.assets/1 or memoppt.assets/2 manifest")
+    p_r.add_argument("--assets", help="Alias for --supplied (memoppt.assets/2 manifest)")
+    p_r.add_argument("--requests-only", action="store_true", help="Emit memoppt.media-requests/2 JSON without querying any local DB")
+    p_r.add_argument("--no-local-store", action="store_true", help="Disable local asset DB lookup (Hermes external mode)")
+    p_r.add_argument("--store", choices=("auto", "local", "none"), default="auto")
+    p_r.add_argument("--scope", help="Asset scope filter (e.g. client:acme)")
 
     p_b = sub.add_parser("build", help="Step 3: Snapshot assets -> HTML+fact_inject+visual_critic (primary) or adaptive_render (fallback) -> ppt_gate")
     p_b.add_argument("--project", required=True)
@@ -1154,6 +1318,8 @@ def create_parser():
     p_b.add_argument("--strict-claim", action="store_true")
     p_b.add_argument("--skip-visual-critic", action="store_true")
     p_b.add_argument("--force-overwrite", action="store_true")
+    p_b.add_argument("--no-local-store", action="store_true", help="Disable all local SQLite reads/writes")
+    p_b.add_argument("--store", choices=("auto", "local", "none"), default="auto")
 
     p_m = sub.add_parser("mark-final", help="Post-delivery: Diff boss-edited final vs generated, archive & update self-learning stores")
     p_m.add_argument("--generated", required=True)
@@ -1176,7 +1342,14 @@ def execute(args):
         if getattr(args, "personal", False):
             report = personal_library.dispatch(args)
         elif args.cmd == "prepare":
-            report = cmd_prepare(args.project, args.genre, args.db, args.judgments, args.facts, args.theme, args.base_pptx, args.style, args.pages, args.library, args.mix_genres)
+            report = cmd_prepare(
+                args.project, args.genre, args.db, args.judgments, args.facts, args.theme, args.base_pptx,
+                args.style, args.pages, args.library, args.mix_genres,
+                prefs_path=getattr(args, "prefs", None),
+                no_local_store=getattr(args, "no_local_store", False),
+                store_mode=getattr(args, "store", "auto"),
+                scope_id=getattr(args, "scope", "global"),
+            )
         elif args.cmd == "plan":
             report = outline_plan.run(args.project, args.outline, args.facts, args.pages, args.allow_gaps)
         elif args.cmd == "plan-sync":
@@ -1187,7 +1360,13 @@ def execute(args):
         elif args.cmd == "draft":
             report = cmd_draft(args.project,args.payload,args.output,args.facts,args.allow_render_skip,args.force_overwrite)
         elif args.cmd == "resolve":
-            report = cmd_resolve(args.project, args.payload, args.db, args.supplied)
+            report = cmd_resolve(
+                args.project, args.payload, args.db, getattr(args, "assets", None) or args.supplied,
+                requests_only=getattr(args, "requests_only", False),
+                no_local_store=getattr(args, "no_local_store", False),
+                store_mode=getattr(args, "store", "auto"),
+                scope=getattr(args, "scope", None),
+            )
         elif args.cmd == "build":
             report = cmd_build(
                 args.project, args.payload, args.output,
@@ -1199,6 +1378,8 @@ def execute(args):
                 allow_overflow=args.allow_overflow, allow_placeholder=args.allow_placeholder,
                 skip_visual_critic=args.skip_visual_critic,strict_claim=args.strict_claim,outline=args.outline,
                 force_overwrite=args.force_overwrite,
+                no_local_store=getattr(args, "no_local_store", False),
+                store_mode=getattr(args, "store", "auto"),
             )
         else:
             cpages = [int(x.strip()) for x in args.curate_pages.split(",") if x.strip()] if args.curate_pages else None

@@ -248,6 +248,11 @@ def _open_db(db_path: Path) -> sqlite3.Connection:
             rejected_count INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY (sha256, context_key)
         );
+        CREATE TABLE IF NOT EXISTS asset_scopes (
+            sha256 TEXT NOT NULL,
+            scope TEXT NOT NULL,
+            PRIMARY KEY (sha256, scope)
+        );
         CREATE VIRTUAL TABLE IF NOT EXISTS assets_fts USING fts5(
             sha256 UNINDEXED,
             rel_path,
@@ -357,11 +362,27 @@ def _sync_asset_fts(conn: sqlite3.Connection, sha256: str) -> None:
     )
 
 
+def tag_asset_scope(db_path: str | Path, sha256_hex: str, scope: str) -> None:
+    """Associate an indexed asset with an access-control scope (e.g. 'client:acme' or 'brand_shared')."""
+    if not scope or not scope.strip():
+        raise ValueError("invalid_asset_scope")
+    conn = _open_db(Path(db_path))
+    try:
+        conn.execute(
+            "INSERT OR IGNORE INTO asset_scopes (sha256, scope) VALUES (?, ?)",
+            (str(sha256_hex), scope.strip()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def ingest_assets_dir(
     db_path: str | Path,
     root_dir: str | Path,
     root_alias: str = "default",
     entities_path: str | Path | None = None,
+    scope: str | None = None,
 ) -> dict[str, Any]:
     rpath = Path(root_dir).resolve()
     if not rpath.exists():
@@ -453,6 +474,11 @@ def ingest_assets_dir(
                     (sha, eid, f"filename soft match {matched_nm!r} in {Path(rel).name}"),
                 )
             _sync_asset_fts(conn, sha)
+            if scope and scope.strip():
+                conn.execute(
+                    "INSERT OR IGNORE INTO asset_scopes (sha256, scope) VALUES (?, ?)",
+                    (sha, scope.strip()),
+                )
             ingested += 1
         conn.commit()
     finally:
@@ -732,6 +758,8 @@ def query_assets_db(
     used_shas: set[str] | None = None,
     top_k: int = 6,
     genre: str | None = None,
+    scope: str | None = None,
+    allow_scopes: list[str] | None = None,
 ) -> dict[str, Any]:
     """Trusted-source hard entity filter + CJK bigram FTS5 soft recall + sharpness/aspect ranking."""
     if not (query or "").strip() and not (require_entity or "").strip():
@@ -781,9 +809,36 @@ def query_assets_db(
                     fts_ranks[r["sha256"]] = rank_idx
 
         # 3. Fetch candidate rows & collapse burst_group_id (keep sharpest best-aspect rep, non-destructive!)
+        if scope and scope.strip():
+            valid_scopes = sorted({scope.strip(), "brand_shared", *(s.strip() for s in (allow_scopes or []) if s and s.strip())})
+            sph = ",".join("?" for _ in valid_scopes)
+            srows = conn.execute(
+                f"SELECT DISTINCT sha256 FROM asset_scopes WHERE scope IN ({sph})",
+                valid_scopes,
+            ).fetchall()
+            scoped_shas = {r["sha256"] for r in srows}
+            if allowed_shas is not None:
+                allowed_shas = allowed_shas & scoped_shas
+            else:
+                allowed_shas = scoped_shas
+            if not allowed_shas:
+                return make_report(
+                    "library_db",
+                    "missing_asset",
+                    metrics={"action": "query-assets", "scope": scope.strip(), "candidates_found": 0},
+                    candidates=[],
+                )
         if allowed_shas is not None:
-            ph = ",".join("?" for _ in allowed_shas)
-            rows = conn.execute(f"SELECT * FROM assets WHERE sha256 IN ({ph})", list(allowed_shas)).fetchall()
+            if fts_ranks and not require_entity:
+                matched = allowed_shas & set(fts_ranks)
+                if not matched:
+                    rows = []
+                else:
+                    ph = ",".join("?" for _ in matched)
+                    rows = conn.execute(f"SELECT * FROM assets WHERE sha256 IN ({ph})", list(matched)).fetchall()
+            else:
+                ph = ",".join("?" for _ in allowed_shas)
+                rows = conn.execute(f"SELECT * FROM assets WHERE sha256 IN ({ph})", list(allowed_shas)).fetchall()
         elif fts_ranks:
             ph = ",".join("?" for _ in fts_ranks)
             rows = conn.execute(f"SELECT * FROM assets WHERE sha256 IN ({ph})", list(fts_ranks)).fetchall()

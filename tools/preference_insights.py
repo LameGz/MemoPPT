@@ -478,3 +478,80 @@ def apply_insight(
         return {**match, "status": "applied", "result": rec["metrics"]}
 
     raise ValueError("unsupported_proposal_type")
+
+
+def analyze_edit_events(events, *, scope_id="global", source="external", revision="r1"):
+    """Reduce event envelopes or flattened rows without reading a local store."""
+    from statistics import median
+    from edit_events import token
+    from prefs_contract import clamp_value, validate_prefs
+
+    votes = defaultdict(lambda: defaultdict(set))
+    for batch in ([events] if isinstance(events, dict) else events):
+        if batch.get("scope_id", scope_id) != scope_id:
+            continue
+        for row in batch.get("events", [batch]):
+            group = batch.get("delivery_group_id") or row.get("delivery_group_id")
+            grade = row.get("confidence")
+            if not group or row.get("is_repair") or grade not in ("A", "B"):
+                continue
+            if row.get("scope_id", scope_id) != scope_id:
+                continue
+            signal = row.get("signal")
+            if signal in ("adopted", "adjusted", "slide_deleted", "replaced"):
+                kind, target, effect = "archetype", row.get("archetype_id"), "demote"
+                value = {"adopted": -1, "adjusted": 0}.get(signal, 1)
+            elif signal in ("text_shortened", "font_shift"):
+                kind, target = "role", row.get("role")
+                effect = "font_shift" if signal == "font_shift" else "max_chars"
+                value = row.get("after", row.get("after_val"))
+                if effect == "font_shift":
+                    value -= row.get("before", row.get("before_val"))
+            elif signal in ("media_enlarged", "table_enlarged", "block_deleted"):
+                kind, target = "block_kind", row.get("block_kind")
+                effect = "avoid_block" if signal == "block_deleted" else "min_area"
+                value = 1 if effect == "avoid_block" else row.get("after", row.get("after_val"))
+            else:
+                continue
+            if target:
+                key = kind, token(target), effect, ""
+                votes[key][group].add((grade, value))
+
+    rules = []
+    for (kind, target, effect, genre), grouped in sorted(votes.items()):
+        values = []
+        for evidence in grouped.values():
+            if len(grouped) == 1 and all(g == "B" for g, _ in evidence):
+                continue
+            observations = {v for _, v in evidence}
+            # A contradictory adoption takes precedence within a delivery.
+            values.append(min(observations) if effect == "demote" and -1 in observations
+                          else median(observations))
+        if not values:
+            continue
+        if effect in ("font_shift", "demote"):
+            direction = -1 if effect == "font_shift" and median(values) < 0 else 1
+            supporting = [v for v in values if direction*v > 0]
+            contra = sum(direction*v < 0 for v in values)
+        else:
+            supporting, contra = values, 0
+        support = len(supporting)
+        if not support:
+            continue
+        status = "active" if support >= 3 and support >= .8*len(values) and not contra else "hint"
+        value = median(supporting)
+        if effect == "demote":
+            value = min(.25, .05 * support)
+            if len(values) >= 5 and support >= 4 and not contra:
+                status, effect, value = "banned", "ban", 1
+        identity = "|".join((scope_id, genre, kind, target, effect))
+        rules.append(dict(rule_id="rule_" + sha256(identity.encode()).hexdigest()[:12],
+                          scope=scope_id, genre=genre, target_kind=kind, target=target,
+                          effect=effect, value=clamp_value(effect, value),
+                          support=support, contra=contra, status=status))
+    rules.sort(key=lambda rule: rule["rule_id"])
+    canonical = json.dumps(rules, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    result = dict(schema="memoppt.prefs/1", source=source, scope_id=scope_id,
+                  revision=revision, proposal_sha256=sha256(canonical.encode()).hexdigest(), rules=rules)
+    validate_prefs(result)
+    return result

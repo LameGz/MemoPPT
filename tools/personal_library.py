@@ -232,24 +232,48 @@ def fill(project, bindings, path, facts_path=None, force=False):
 
 
 def check_fills(project, html_dir, assets, facts_path):
-    """Only an unchanged filled page gets verified lineage, never a copied meta tag."""
+    """Only an unchanged filled or archetype page gets verified lineage, never a copied meta tag."""
     fills = {}
+    pdir = Path(project)
     src = Path(html_dir)
     for file in ([src] if src.is_file() else src.glob("*.html")):
-        record = project / "layout_fills" / (file.stem + ".json")
-        if not record.is_file():
+        record = pdir / "layout_fills" / (file.stem + ".json")
+        if record.is_file():
+            receipt = _read(record)
+            if receipt["html_sha256"] != _digest(file.read_bytes()):
+                continue
+            if receipt["needs_image"] and receipt["page_id"] not in assets:
+                raise ValueError("missing_layout_image")
+            if receipt["facts_sha256"] and (not facts_path or receipt["facts_sha256"] != _digest(Path(facts_path).read_bytes())):
+                raise ValueError("facts_changed_after_fill")
+            if receipt.get("image_request"):
+                from image_handoff import verify
+                verify(pdir, receipt, assets[receipt["page_id"]])
+            fills[file.name] = receipt
             continue
-        receipt = _read(record)
-        if receipt["html_sha256"] != _digest(file.read_bytes()):
-            continue
-        if receipt["needs_image"] and receipt["page_id"] not in assets:
-            raise ValueError("missing_layout_image")
-        if receipt["facts_sha256"] and (not facts_path or receipt["facts_sha256"] != _digest(Path(facts_path).read_bytes())):
-            raise ValueError("facts_changed_after_fill")
-        if receipt.get("image_request"):
-            from image_handoff import verify
-            verify(project, receipt, assets[receipt["page_id"]])
-        fills[file.name] = receipt
+        arc_record = pdir / "archetypes" / (file.stem + ".json")
+        if arc_record.is_file():
+            receipt = _read(arc_record)
+            if receipt.get("html_sha256") != _digest(file.read_bytes()):
+                continue
+            if receipt.get("facts_sha256") and (
+                not facts_path or receipt["facts_sha256"] != _digest(Path(facts_path).read_bytes())
+            ):
+                raise ValueError("facts_changed_after_fill")
+            reqs = receipt.get("image_requests") or ([receipt["image_request"]] if receipt.get("image_request") else [])
+            if receipt.get("needs_image") and reqs:
+                from image_handoff import verify
+                pid = receipt["page_id"]
+                for req in reqs:
+                    if not isinstance(req, dict):
+                        continue
+                    sid = str(req.get("slot_id") or f"{pid}_{req.get('block_id') or 'hero'}")
+                    asset = assets.get(sid) or assets.get(pid)
+                    if asset is None:
+                        raise ValueError(f"missing_layout_image: {sid}")
+                    if (pdir / "image_bindings" / f"{sid}.json").is_file() or (pdir / "image_bindings" / f"{pid}.json").is_file():
+                        verify(pdir, {**receipt, "image_request": req}, asset, slot_id=sid)
+            fills[file.name] = receipt
     return fills
 
 
@@ -265,8 +289,11 @@ def register(sub):
         if name in ("learn", "inspect"):
             cmd.add_argument("source")
             cmd.add_argument("--pages", required=name=="learn", default="all")
-        if name in ("learn", "feedback", "import-patterns"):
+        if name in ("learn", "import-patterns"):
             cmd.add_argument("--sha256", required=True, help="Digest of the approved attachment")
+            cmd.add_argument("--confirmed", action="store_true")
+        if name == "feedback":
+            cmd.add_argument("--sha256", help="Digest of the approved attachment (required unless --emit-only)")
             cmd.add_argument("--confirmed", action="store_true")
         if name == "inspect":
             cmd.add_argument("--designs", action="store_true", help="Explain measurable reusable design candidates")
@@ -303,8 +330,15 @@ def register(sub):
             cmd.add_argument("-o", "--output")
             cmd.add_argument("--force-overwrite", action="store_true")
         if name == "feedback":
-            for key in ("generated", "final", "slot-map"):
+            for key in ("generated", "final"):
                 cmd.add_argument("--" + key, required=True)
+            cmd.add_argument("--slot-map", help="slot_map.json from build (required for v4 local layout feedback)")
+            cmd.add_argument("--edit-map", help="Optional memoppt.edit-map/1 sidecar JSON")
+            cmd.add_argument("--emit-only", action="store_true", help="Emit stateless memoppt.edit-events/1 JSON without touching SQLite")
+            cmd.add_argument("--delivery-group-id", help="Optional delivery group ID for voting deduplication")
+            cmd.add_argument("--scope", default="global", help="Scope ID (e.g. global or client:<id>)")
+            cmd.add_argument("--no-local-store", action="store_true", help="Disable all local SQLite reads/writes")
+            cmd.add_argument("--store", choices=("auto", "local", "none"), default="auto")
             cmd.add_argument("--accepted-as-is", action="store_true")
         if name == "refine":
             cmd.add_argument("--delivery", required=True)
@@ -315,6 +349,10 @@ def register(sub):
         if name == "insights":
             cmd.add_argument("--genre")
             cmd.add_argument("--kind", choices=("metrics", "figure", "comparison", "takeaway"))
+            cmd.add_argument("--events", help="Stateless memoppt.edit-events/1 JSON or JSONL file (no SQLite)")
+            cmd.add_argument("--scope", default="global", help="Scope ID for preference aggregation")
+            cmd.add_argument("--no-local-store", action="store_true", help="Disable all local SQLite reads/writes")
+            cmd.add_argument("--store", choices=("auto", "local", "none"), default="auto")
             cmd.add_argument("--db", help="Optional separate archive library.sqlite for sanitized outline outcomes")
             cmd.add_argument("--judgments", help="Optional judgments.jsonl when confirming an outline ruling")
             cmd.add_argument("--apply", help="Proposal ID to apply after reviewing read-only insights")
@@ -352,6 +390,10 @@ def register(sub):
             cmd.add_argument("--facts", help="Optional facts.json when bindings reference fact IDs")
             cmd.add_argument("--profile", choices=("editorial", "classic"), default="editorial")
             cmd.add_argument("--emit-recipe", action="store_true", help="Also write memoppt.design-recipe/1 JSON")
+            cmd.add_argument("--prefs", help="External memoppt.prefs/1 JSON snapshot")
+            cmd.add_argument("--scope", default="global")
+            cmd.add_argument("--no-local-store", action="store_true")
+            cmd.add_argument("--store", choices=("auto", "local", "none"), default="auto")
             cmd.add_argument("--force-overwrite", action="store_true")
         if name == "learn-style":
             cmd.add_argument("source", help="Reference PPTX file path")
@@ -373,6 +415,10 @@ def register(sub):
             cmd.add_argument("--project", help="Optional project directory for writing recipes/")
             cmd.add_argument("-o", "--output", help="Optional explicit output path for recipe JSON")
             cmd.add_argument("--with-scaffold", action="store_true", help="Also emit an editorial HTML scaffold")
+            cmd.add_argument("--prefs", help="External memoppt.prefs/1 JSON snapshot")
+            cmd.add_argument("--scope", default="global")
+            cmd.add_argument("--no-local-store", action="store_true")
+            cmd.add_argument("--store", choices=("auto", "local", "none"), default="auto")
             cmd.add_argument("--force-overwrite", action="store_true")
         if name == "inspect-blocks":
             cmd.add_argument("source", help="Reference PPTX file path")
@@ -399,7 +445,11 @@ def dispatch(args):
         from portable_preview import preview
         metrics = preview(args.project,args.facts,args.payload,args.output,args.force_overwrite)
     else:
-        path = library_path(args.library)
+        skip_lib = (
+            (args.cmd == "feedback" and (getattr(args, "emit_only", False) or getattr(args, "no_local_store", False) or getattr(args, "store", "auto") == "none"))
+            or (args.cmd == "insights" and bool(getattr(args, "events", None)))
+        )
+        path = None if skip_lib else library_path(args.library)
         if args.cmd == "status":
             import image_store, style_dna_store
             metrics = {"profile": pattern_store.identity(path),
@@ -432,7 +482,29 @@ def dispatch(args):
             metrics = refine(path,args.delivery,args.page,args.module,args.confirmed,args.sha256)
         elif args.cmd == "insights":
             import preference_insights
-            if args.apply:
+            if getattr(args, "events", None):
+                ev_path = Path(args.events)
+                raw_txt = ev_path.read_text(encoding="utf-8-sig").strip()
+                if raw_txt.startswith("{"):
+                    doc = json.loads(raw_txt)
+                    ev_list = doc.get("events", []) if isinstance(doc, dict) else []
+                elif raw_txt.startswith("["):
+                    ev_list = json.loads(raw_txt)
+                else:
+                    ev_list = []
+                    for line in raw_txt.splitlines():
+                        line = line.strip()
+                        if not line:
+                            continue
+                        obj = json.loads(line)
+                        if isinstance(obj, dict) and isinstance(obj.get("events"), list):
+                            ev_list.extend(obj["events"])
+                        elif isinstance(obj, dict):
+                            ev_list.append(obj)
+                metrics = preference_insights.analyze_edit_events(
+                    ev_list, scope_id=getattr(args, "scope", "global"), source="external"
+                )
+            elif args.apply:
                 metrics = preference_insights.apply_insight(
                     path, args.apply, sha256_digest=args.sha256, confirmed=args.confirmed,
                     genre=args.genre, kind=args.kind, archive_db=args.db, judgments_path=args.judgments,
@@ -454,10 +526,19 @@ def dispatch(args):
             )
         elif args.cmd == "apply-archetype":
             from image_learn import apply_archetype_cmd
+            import prefs_contract
+            prefs_obj = prefs_contract.load_prefs_snapshot(
+                prefs_path=getattr(args, "prefs", None),
+                db_path=None if getattr(args, "no_local_store", False) else path,
+                store_mode=getattr(args, "store", "auto"),
+                no_local_store=getattr(args, "no_local_store", False),
+                scope_id=getattr(args, "scope", "global"),
+            )
             metrics = apply_archetype_cmd(
                 args.project, args.id, args.bindings, path,
                 facts_path=args.facts, force_overwrite=args.force_overwrite,
                 profile=args.profile, emit_recipe=args.emit_recipe,
+                prefs=prefs_obj,
             )
         elif args.cmd == "learn-style":
             import style_dna_store
@@ -482,11 +563,40 @@ def dispatch(args):
             )
         elif args.cmd == "recipe":
             import design_recipe
-            metrics = design_recipe.build_recipe(
-                path, archetype_id=args.id, style_id=args.style_id, genre=args.genre,
-                bindings_path=args.bindings, facts_path=args.facts, project=args.project,
-                out_path=args.output, with_scaffold=args.with_scaffold, force_overwrite=args.force_overwrite,
-            )
+            prefs_obj = None
+            if getattr(args, "prefs", None):
+                import prefs_contract
+                prefs_obj = prefs_contract.load_prefs_snapshot(
+                    prefs_path=args.prefs,
+                    store_mode=getattr(args, "store", "auto"),
+                    no_local_store=getattr(args, "no_local_store", False),
+                    scope_id=getattr(args, "scope", "global"),
+                    genre=args.genre,
+                )
+            elif not getattr(args, "no_local_store", False) and getattr(args, "store", "auto") != "none":
+                try:
+                    import prefs_contract
+                    prefs_obj = prefs_contract.load_prefs_snapshot(
+                        db_path=path,
+                        store_mode=getattr(args, "store", "auto"),
+                        scope_id=getattr(args, "scope", "global"),
+                        genre=args.genre,
+                    )
+                except ImportError:
+                    prefs_obj = None
+            try:
+                metrics = design_recipe.build_recipe(
+                    path, archetype_id=args.id, style_id=args.style_id, genre=args.genre,
+                    bindings_path=args.bindings, facts_path=args.facts, project=args.project,
+                    out_path=args.output, with_scaffold=args.with_scaffold, force_overwrite=args.force_overwrite,
+                    prefs=prefs_obj,
+                )
+            except TypeError:
+                metrics = design_recipe.build_recipe(
+                    path, archetype_id=args.id, style_id=args.style_id, genre=args.genre,
+                    bindings_path=args.bindings, facts_path=args.facts, project=args.project,
+                    out_path=args.output, with_scaffold=args.with_scaffold, force_overwrite=args.force_overwrite,
+                )
         elif args.cmd == "learn-blocks":
             from image_learn import learn_blocks_cmd
             metrics = learn_blocks_cmd(
@@ -494,9 +604,42 @@ def dispatch(args):
                 page=args.page, confirmed=args.confirmed, sha256_digest=args.sha256,
             )
         else:
-            from layout_feedback import record_feedback
-            if not path or not path.is_file():
-                raise ValueError("missing_layout_library")
-            metrics = record_feedback(path, args.generated, args.final, args.slot_map, args.sha256,
-                                      args.confirmed, args.accepted_as_is)
+            emit_only = bool(getattr(args, "emit_only", False))
+            no_store = bool(getattr(args, "no_local_store", False)) or getattr(args, "store", "auto") == "none"
+            if emit_only or no_store:
+                import edit_events
+                edit_map_arg = getattr(args, "edit_map", None)
+                edit_map_obj = json.loads(Path(edit_map_arg).read_text(encoding="utf-8-sig")) if edit_map_arg else None
+                metrics = edit_events.diff_pptx_edits(
+                    args.generated,
+                    args.final,
+                    edit_map=edit_map_obj,
+                    delivery_group_id=getattr(args, "delivery_group_id", None),
+                    scope_id=getattr(args, "scope", "global"),
+                )
+            else:
+                from layout_feedback import record_feedback
+                if not args.slot_map:
+                    raise ValueError("slot_map_required_unless_emit_only")
+                if not args.sha256:
+                    raise ValueError("sha256_required_unless_emit_only")
+                if not path or not path.is_file():
+                    raise ValueError("missing_layout_library")
+                metrics = record_feedback(path, args.generated, args.final, args.slot_map, args.sha256,
+                                          args.confirmed, args.accepted_as_is)
+                try:
+                    import edit_events, image_store
+                    edit_map_arg = getattr(args, "edit_map", None)
+                    auto_em = Path(args.generated).with_suffix(".edit_map.json")
+                    em_path = Path(edit_map_arg) if edit_map_arg else (auto_em if auto_em.is_file() else None)
+                    em_obj = json.loads(em_path.read_text(encoding="utf-8-sig")) if em_path else None
+                    ev_payload = edit_events.diff_pptx_edits(
+                        args.generated, args.final, edit_map=em_obj,
+                        delivery_group_id=getattr(args, "delivery_group_id", None),
+                        scope_id=getattr(args, "scope", "global"),
+                    )
+                    if hasattr(image_store, "ingest_edit_events") and ev_payload.get("events"):
+                        metrics["v5_edit_ingest"] = image_store.ingest_edit_events(path, ev_payload)
+                except Exception:
+                    pass
     return make_report("hermes_ppt", "passed", metrics={"action": args.cmd, **metrics})
