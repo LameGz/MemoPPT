@@ -7,9 +7,9 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0F766E?style=flat-square" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/version-5.0.0-0F172A?style=flat-square" alt="Version 5.0.0">
+  <img src="https://img.shields.io/badge/version-5.1.0-0F172A?style=flat-square" alt="Version 5.1.0">
   <img src="https://img.shields.io/badge/Python-3.10%2B-2563EB?style=flat-square" alt="Python 3.10+">
-  <a href="tests"><img src="https://img.shields.io/badge/tests-549%20cases-0F766E?style=flat-square" alt="549 test cases"></a>
+  <a href="tests"><img src="https://img.shields.io/badge/tests-606%20cases-0F766E?style=flat-square" alt="606 test cases"></a>
 </p>
 
 <p align="center">
@@ -81,7 +81,16 @@ MemoPPT 的“学习”不是微调权重，而是把版式几何、配色、面
   <img src="docs/assets/v50_three_styles_triptych.png" alt="同一套块图谱编译器在三种完全不同风格上的输出" width="100%">
 </p>
 
-### v5.0 学习与复用命令示例
+### v5.1.0 更新：修掉“素颜灰框”与假验收
+
+5.0 上生产学完一批四大咨询报告后，暴露出块图谱词汇太素、品牌色丢失、多系列图表绕过原生入口、质检器跳过 SVG 框等问题；**v5.1.0** 集中补齐了这四块：
+
+- **咨询级原语与原生形状**：新增 `elevated`（原生 `a:outerShdw` 外阴影白卡）、`ruled`（上下彩色规则线）、`accent_left`（左强调条）、`dashed`（原生 `a:prstDash` 虚线框）、`nav_strip` / `nav_rail` 导航条、标题/副标题品牌色角色与线性图标；修掉无框 `stat` 强画满高巨砖。
+- **块图谱原生多系列图表**：新增 `column_grouped` / `bar_grouped` / `line_series`，直通 `<div data-ppt="chart">` 导出 PowerPoint 原生可编辑 `<c:barChart>`；移除柱图 18% 假基线与排名伪柱长。
+- **诚实试填与视觉质检**：`visual_critic` 新增按 `data-ppt-block-id` 聚合检测框内大面积死白并接入 `learn-image`；关闭默认 16 轮暗中截断文案；新增品牌色保留检查。
+- **原图空间与品牌色硬核验**：`inspect-image` 增加 12×8 空间墨迹网格、主体栏数与品牌色定位，阻断跨图误配并支持无路径溯源字段 `source_ref`。
+
+### 学习与复用命令示例
 
 ```bash
 # A) 从参考截图学习（两阶段确认：先预览拿到 metrics.proposal_sha256，再确认入库）
@@ -117,7 +126,7 @@ HTML + SVG（数字只写 data-fact 占位符）
 | 文本、标题、卡片文字 | 原生文本框或形状 `txBody`（多段文字卡片自动组合为 `p:grpSp`） |
 | 卡片、边框、外阴影 | 原生形状 + `a:outerShdw`（`backdrop-filter` 玻璃卡拆成可移动面板图 + 原生文字） |
 | `<table>` | 原生可编辑 `a:tbl` |
-| 图表 JSON（柱/条/折线/饼/面积/环形） | 原生 OOXML 图表（数值写入 `c:numCache`）；注：`v2` 块图谱的趋势柱/进度条由 SVG 绘制，非原生图表 |
+| 图表 JSON（柱/条/折线/饼/面积/环形） | 原生 OOXML 图表（数值写入 `c:numCache`）；`v2` 的 `column_grouped` / `bar_grouped` / `line_series` 已直通原生图表，旧单系列 `vbar_trend` / `progress` 仍由 SVG 绘制 |
 | `<img>` 与无字 `<svg data-ppt="diagram">` | `<img>` 为可替换 `p:pic`；无字引导线、图标与复杂装饰以透明 PNG 分层嵌入 |
 
 **关于“可编辑”的准确口径**：默认 Track B2 要求纳入统计的原生文字覆盖率 `native_char_ratio = 1.0`，文字、表格与原生图表数值均可直接在 PowerPoint 中双击编辑；写在 SVG 里的文字另记 `rasterized_diagram_chars`（推荐 SVG 严格无字）。无字引导线与主视觉为分层 PNG，改连线走向需回到 HTML 重编。
