@@ -32,6 +32,10 @@ Hermes 或其他 Coding Agent 负责和用户商量学习范围、选择设计�
    - 风格 DNA：`learn-style <文件> --genre <体裁>` 两阶段预览并经 `--confirmed --sha256` 存入 `pptx_style_dna` 表，`compose --style-id` 透传（含无卡片 `flat` / 细线 `divider`），`styles --retire / --restore --confirmed` 对称停用恢复。
    - 多面板块图谱：`inspect-blocks <文件> [--pages ...]` 只读提取复杂旧稿的实测 `memoppt.blueprint/2`（不含原文原图）；`learn-blocks <文件> --genre <体裁> --page <页码>` 经 3 组跨主题试填与 `topology_lint(strict=True)` 预览后，带 `--confirmed --sha256` 存入 `image_archetypes`（永久保留 `origin="ooxml_measured"`，绝不污染 `personal_layouts`），新稿同样用 `apply-archetype` 或 `recipe` 复用。
 
+## 复用有漏项的旧原型
+
+同一页的参考图、`blueprint/2`、绑定和事实齐备时，先调用 [`complete-blueprint`](docs/blueprint-completion.md) 检查并补齐。指定新目录生成副本，后续编译使用该副本里的蓝图、绑定和事实。仅当宿主明确提供同一稿件的人工校正记录时才传 `--prior-bindings`。检查 `metrics.applied`、`needs_input`、`review` 和 `after.findings`，并区分几何推定与人工标注。保留未解决项，尤其不要从单次快照生成历史走势。
+
 ## 制作新稿
 
 - 公司母版和当前要求优先。用 `prepare` 读取 `personal_layouts` 和 `personal_patterns`。需要跨体裁组合时用 `--mix-genres`。只在获准调用旧图库时传 `--db`。给用户说明选择依据，无需他记住模板编号。

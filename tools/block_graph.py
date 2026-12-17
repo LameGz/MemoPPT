@@ -81,20 +81,21 @@ ALLOWED_PROPS_BY_KIND = {
     "chart": frozenset({
         "chart_kind", "chart_style", "count", "series_count", "data_labels", "data_label_bold",
         "data_label_size_pt", "gap_width", "overlap", "gridlines", "value_axis", "legend", "number_format",
-        "target_line", "delta_cols", "line_series_count",
+        "target_line", "delta_cols", "line_series_count", "end_labels", "shared_legend",
     }),
     "flow": frozenset({"steps", "count", "lanes", "direction", "divider", "icons", "node", "alert_markers",
-                       "alert_role"}),
+                       "alert_role", "alert_color", "phase_labels"}),
     "table": frozenset({"rows", "cols", "col_ratios", "col_weights"}),
     "media": frozenset({"asset_policy", "pedestal", "slot_id", "tag_positions", "overlay_tags", "tags",
                         "overlay_tag_count", "fit", "focal"}),
     "icon": frozenset({"icon_kind", "icon_color_role", "layout"}),
-    "group": frozenset({"combinator", "cols", "count", "divider"}),
+    "group": frozenset({"combinator", "cols", "count", "divider", "translucent"}),
     "free_svg": frozenset({"svg", "motif", "viewbox"}),
 }
 # Wave 2 compound visual primitives: boolean switches per kind.
-_WAVE2_BOOL_PROPS = {"text": ("bottom_strip",), "flow": ("alert_markers",), "stat": ("sparkline",),
-                     "chart": ("target_line",)}
+_WAVE2_BOOL_PROPS = {"text": ("bottom_strip",), "flow": ("alert_markers", "phase_labels"),
+                     "stat": ("sparkline",), "group": ("translucent",),
+                     "chart": ("target_line", "end_labels", "shared_legend")}
 
 # Explicit accounting for reference elements the graph does not (or cannot yet) express.
 OMISSION_IMPORTANCES = ("critical", "minor", "decorative")
@@ -368,6 +369,8 @@ def _validate_block(raw: Any, *, strict_props: bool = True) -> dict[str, Any]:
     for key in ("bottom_strip_role", "alert_role"):
         if key in props and props[key] not in ACCENT_ROLES:
             raise ValueError(f"invalid_{key}")
+    if kind == "flow" and "alert_color" in props:
+        _check_color(props["alert_color"])
     if kind == "chart":
         for key in ("delta_cols", "line_series_count"):
             if key in props and (type(props[key]) is not int or not 1 <= props[key] <= 2):

@@ -21,6 +21,10 @@ Supporting sidecar:
 
 ---
 
+### Optional offline completion
+
+[`complete-blueprint`](blueprint-completion.md) consumes a host-supplied image, v2 blueprint, bindings and facts. It never looks up templates or opens SQLite. Omit `out_dir` for a read-only report. A new output directory contains the three updated inputs, source and resolved HTML, fact lock and `memoppt.completion/1` report. Supply `prior_bindings` only for the same document and customer. Only exact content matches are eligible for reusing takeaway strips and flow markers. Check `metrics.status` and the remaining findings even when the process succeeds.
+
 ## 2. Three Thin Hooks for Hermes
 
 Hermes does not need a MemoPPT SDK; implement three host-side hooks calling MemoPPT CLI:

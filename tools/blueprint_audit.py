@@ -187,7 +187,9 @@ def _horizontal_bars(p, props, emit):
     h, w = p.shape[:2]
     bg = border_background(p)
     ink = np.abs(p-bg).max(axis=2) > 65
-    if w >= 360 and not props.get("delta_cols"):
+    # The detector requires two aligned columns. One reconstructed comparison
+    # must not account for a second baseline that the binding cannot supply.
+    if w >= 360 and props.get("delta_cols", 0) < 2:
         _delta_columns(ink, emit)
     declared = props.get("count", props.get("categories_count"))
     if not declared:

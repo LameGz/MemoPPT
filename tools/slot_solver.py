@@ -28,6 +28,14 @@ LADDER_PX = (12, 13, 14, 16, 18, 20, 22, 24, 28, 32, 36, 40, 44, 48, 56)
 _TYPE_SCALE = {"title_px": 36, "subtitle_px": 19, "heading_px": 20, "body_px": 14, "label_px": 12, "footer_px": 12}
 _SPARSE_VARIANTS = ("title", "footer", "kicker", "nav_strip", "nav_rail", "formula")
 _ROW_TOL_POS, _ROW_TOL_SIZE = 0.04, 0.06
+STRIP_HEIGHT, STRIP_GAP = 30, 6
+CARD_ICON, CARD_ICON_GAP = 38, 12
+
+
+def card_side_icon(props, align, width, height):
+    """Content bounds here exclude the bottom strip and frame padding."""
+    return bool(props.get("icon_kind") and props.get("bottom_strip") and align == "left"
+                and width >= 220 and height < 115)
 
 
 # ---------------------------------------------------------------------------
@@ -202,7 +210,13 @@ def _solve_text(b, w, h, ctx, prior, force):
         heading = next(px for px in LADDER_PX if px >= 1.2 * body)
     type_ = _apply_force({"heading_px": heading, "body_px": body}, force)
     body = type_["body_px"]
-    room = h - type_["heading_px"] * 1.3 - 6 - (48 if p.get("icon_kind") else 0)
+    if p.get("bottom_strip"):
+        h -= STRIP_HEIGHT + STRIP_GAP
+    if card_side_icon(p, p.get("align", "left"), w, h):
+        w -= CARD_ICON + CARD_ICON_GAP
+    elif p.get("icon_kind"):
+        h -= CARD_ICON + 10
+    room = h - type_["heading_px"] * 1.3 - 6
     lines = max(1, int(room / (body * 1.32)))
     return type_, {"lines_max": lines}, {"heading_chars": _chars(int(w / type_["heading_px"])),
                                           "body_chars": _chars(int(w / body) * lines)}, False
@@ -252,9 +266,10 @@ def _solve_flow(b, w, h, ctx, prior, force):
     steps = _int(p.get("steps") or p.get("count"), 3)
     lanes = _int(p.get("lanes"), 1)
     lane_w = (w - 56 * (lanes - 1)) / lanes
-    step_w = lane_w / max(1, steps)
+    phase_key = int(bool(p.get("phase_labels")) and lanes == 1)
+    step_w = lane_w / max(1, steps + phase_key)
     type_ = _apply_force({"heading_px": 16 if step_w < 200 else 18, "body_px": 13 if step_w < 150 else 14}, force)
-    text_h = max(20.0, h - 70)
+    text_h = max(20.0, h - 70 - 34 * phase_key)
     lines = max(1, int((text_h - type_["heading_px"] * 1.35) / (type_["body_px"] * 1.35)))
     return type_, {"steps": steps, "lanes": lanes, "step_w_px": round(step_w, 1)}, {
         "steps": steps,

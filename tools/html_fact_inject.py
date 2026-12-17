@@ -716,6 +716,10 @@ def _resolve_chart_json_obj(
         units.update(series_units)
         if obj.get("type") == "combo_column_line" and len(series_units - {""}) == 1:
             ser.setdefault("unit", next(iter(series_units - {""})))
+        elif (obj.get("type") == "combo_column_line" and series_units == {""}
+              and obj.get("number_format") == '0"%"'):
+            # Older bindings often specify the percentage scale in the chart header alone.
+            ser.setdefault("unit", "%")
         ser["values"] = new_vals
     if "number_format" not in obj:
         # Preserve percentage-point inference for legacy partially annotated facts.

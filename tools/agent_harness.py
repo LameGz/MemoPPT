@@ -48,6 +48,7 @@ ACTIONS = (
     "learn-blocks",
     "slot-brief",
     "audit-blueprint",
+    "complete-blueprint",
     "media-verify",
 )
 _POSITIONAL = ("source", "image")
@@ -70,6 +71,13 @@ def _create_parser():
     audit.add_argument("image", help="Reference PNG/JPG/WebP image path")
     audit.add_argument("--blueprint", required=True, help="Host-inferred memoppt.blueprint/2 JSON")
     audit.add_argument("--overlay-out", help="Optional PNG path for the audit overlay")
+    complete = sub.add_parser("complete-blueprint", help="Fill supported reference omissions in a new, local copy")
+    complete.add_argument("image", help="Reference PNG/JPG/WebP image path")
+    complete.add_argument("--blueprint", required=True, help="Input memoppt.blueprint/2 JSON")
+    complete.add_argument("--bindings", required=True, help="Input block bindings JSON")
+    complete.add_argument("--prior-bindings", help="Reuse strips and flow markers on identical, explicitly supplied blocks")
+    complete.add_argument("--facts", help="Fact dictionary JSON, required for numeric derivations")
+    complete.add_argument("--out-dir", help="New directory for completed inputs and report. Omit for dry run")
     mv = sub.add_parser("media-verify", help="Verify host-supplied memoppt.assets/1 or /2 manifest against slot requirements")
     mv.add_argument("--manifest", required=True, help="Path to memoppt.assets/1 or memoppt.assets/2 JSON")
     mv.add_argument("--requests", help="Optional memoppt.media-requests/2 JSON from resolve --requests-only")
@@ -103,6 +111,15 @@ def _media_verify(args):
 
 
 def _dispatch(args):
+    if args.cmd == "complete-blueprint":
+        try:
+            from blueprint_completion import complete_files
+
+            rep = complete_files(args.image, args.blueprint, args.bindings, args.facts, args.out_dir,
+                                 prior_bindings=args.prior_bindings)
+            return make_report(args.cmd, "passed", metrics=rep, warnings=rep["fit_warnings"]), 0
+        except (ImportError, OSError, ValueError, TypeError, KeyError) as exc:
+            return make_report(args.cmd, "error", problems=[str(exc)]), EXIT_ERROR
     if args.cmd == "audit-blueprint":
         return _audit_blueprint(args)
     if args.cmd == "media-verify":
@@ -271,6 +288,7 @@ def _execute(raw):
                         "memoppt.image-observation/1",
                         "memoppt.blueprint/1",
                         "memoppt.blueprint/2",
+                        "memoppt.completion/1",
                         "memoppt.style-dna/1",
                         "memoppt.design-recipe/1",
                     ],
