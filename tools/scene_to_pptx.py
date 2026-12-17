@@ -1002,27 +1002,54 @@ def _split_combo(chart, el):
     child(lines, "c:axId", val=val)
 
 
-def _draw_target(slide, frame, el, kind):
-    from html_fact_inject import bar_bounds
+def _offset_stack_labels(labels, plot, shifts, ink):
+    """Move data-linked labels, keeping point-specific units and display flags in WPS."""
+    labels.find(qn("c:showLeaderLines")).set("val", "0")
+    labels.find(".//" + qn("a:srgbClr")).set("val", str(ink))
+    formatting = [child for child in labels if child.tag != qn("c:showLeaderLines")]
+    for idx, dx in enumerate(shifts):
+        point = etree.Element(qn("c:dLbl"))
+        etree.SubElement(point, qn("c:idx"), val=str(idx))
+        manual = etree.SubElement(etree.SubElement(point, qn("c:layout")), qn("c:manualLayout"))
+        for key, val in (("xMode", "factor"), ("yMode", "factor"), ("x", dx / plot["width"]), ("y", 0)):
+            etree.SubElement(manual, qn("c:" + key), val=str(val))
+        point.extend(deepcopy(child) for child in formatting)
+        labels.insert(idx, point)
 
-    chart = frame.chart
-    low, high, target = bar_bounds(el["series"], kind.endswith("_stacked"), el["target_line"])
-    if target is None:
-        return
-    chart.value_axis.minimum_scale = low
-    chart.value_axis.maximum_scale = high
-    # Pin the inner plot rectangle so slide shapes use exactly the chart's scale.
-    left, top = .13, .18 if chart.has_title else .09
-    right = .78 if chart.has_legend and el.get("legend") == "right" else .96
-    bottom = .79 if chart.has_legend and right == .96 else .88
+
+def _pin_inner_plot(chart, plot, legend):
+    """Express the shared SVG plot in fractions of its native chart frame."""
+    if plot:
+        left, right = plot["left"] / plot["width"], plot["right"] / plot["width"]
+        top, bottom = plot["top"] / plot["height"], plot["bottom"] / plot["height"]
+    else:
+        left, top = .13, .18 if chart.has_title else .09
+        right = .78 if chart.has_legend and legend == "right" else .96
+        bottom = .79 if chart.has_legend and right == .96 else .88
     area = chart._chartSpace.find(".//" + qn("c:plotArea"))
-    layout = etree.Element(qn("c:layout"))
-    area.insert(0, layout)
+    layout = area.find(qn("c:layout"))
+    if layout is None:
+        layout = etree.Element(qn("c:layout"))
+        area.insert(0, layout)
     manual = etree.SubElement(layout, qn("c:manualLayout"))
     for key, value in (("layoutTarget", "inner"), ("xMode", "edge"), ("yMode", "edge"),
                        ("wMode", "factor"), ("hMode", "factor"), ("x", left), ("y", top),
                        ("w", right-left), ("h", bottom-top)):
         etree.SubElement(manual, qn("c:" + key), val=str(value))
+    return left, top, right, bottom
+
+
+def _position_bar_plot(slide, frame, el, kind):
+    """Use one inner plot for native rows, any external delta strip and the target."""
+    from html_fact_inject import bar_bounds
+
+    chart = frame.chart
+    low, high, target = bar_bounds(el["series"], kind.endswith("_stacked"), el.get("target_line"))
+    chart.value_axis.minimum_scale = low
+    chart.value_axis.maximum_scale = high
+    left, top, right, bottom = _pin_inner_plot(chart, el.get("bar_plot"), el.get("legend"))
+    if target is None:
+        return
     frac = (target - low) / (high - low)
     x1, x2 = [frame.left + round(frame.width * f) for f in (left, right)]
     y1, y2 = [frame.top + round(frame.height * f) for f in (top, bottom)]
@@ -1228,6 +1255,11 @@ def _emit_chart(
         baseline.color.rgb = _hex_to_rgb(axis_hex)
         baseline.width = Pt(0.75)
         ax = chart.value_axis
+        if raw_type in ("bar", "bar_stacked"):
+            # Horizontal charts otherwise display category zero at the bottom.
+            # Reverse the display axis only, preserving the workbook and cache order.
+            chart.category_axis.reverse_order = True
+            ax._element.find(qn("c:crosses")).set("val", "max")
         ax.has_major_gridlines = bool(show_gridlines)
         if show_gridlines:
             from block_graph import _luminance
@@ -1250,19 +1282,29 @@ def _emit_chart(
     if stacked and el.get("data_labels") is True:
         # Desktop PowerPoint may override plot-level label colors with its theme.
         from block_graph import _luminance
+        from html_fact_inject import stacked_label_offsets
 
         bars = chart._chartSpace.find(".//" + qn("c:barChart"))
+        shifts = stacked_label_offsets(el) if raw_type == "bar_stacked" else []
         for spec, node in zip(series, bars.findall(qn("c:ser"))):
             labels = deepcopy(bars.find(qn("c:dLbls")))
             color = _hex_to_rgb(spec.get("color") or "#2563EB")
             ink = "FFFFFF" if _luminance(f"#{color}") < .18 else "101828"
             labels.find(".//" + qn("a:srgbClr")).set("val", ink)
+            if shifts and spec is series[-1]:
+                _offset_stack_labels(labels, el["bar_plot"], shifts, text_rgb)
             node.find(qn("c:cat")).addprevious(labels)
 
+    if el.get("line_plot"):
+        layout = el["line_plot"]
+        chart.value_axis.minimum_scale = 0
+        chart.value_axis.maximum_scale = layout["maximum"]
+        chart.value_axis.major_unit = layout["maximum"] / layout["intervals"]
+        _pin_inner_plot(chart, layout, el.get("legend"))
     if raw_type == "combo_column_line":
         _split_combo(chart, el)
-    elif has_bars and el.get("target_line"):
-        _draw_target(slide, gf, el, raw_type)
+    elif has_bars and (el.get("target_line") or el.get("bar_plot")):
+        _position_bar_plot(slide, gf, el, raw_type)
 
     # Bind East-Asian typeface on chart text runs/defaults so CJK matches HTML Microsoft YaHei
     for rpr_el in chart._chartSpace.iter(f"{{{A}}}rPr", f"{{{A}}}defRPr"):

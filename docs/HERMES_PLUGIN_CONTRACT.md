@@ -50,8 +50,20 @@ prefs = hermes_memory.get_preferences(scope_id=client_scope, genre=genre)  # -> 
 
 ## 3. Anti-Conflict & Privacy Rules
 
-1. **No Silent Merge**: `--prefs` always overrides local SQLite; `--no-local-store` (or `MEMOPPT_HOST=hermes`) forbids all local SQLite reads/writes across `prepare`, `resolve`, `build`, `feedback`, `insights`, and `slot-brief`.
+1. **Storage selection**. MemoPPT checks the host before resolving a library path. `MEMOPPT_HOST=hermes`, `--no-local-store`, or `--store none` disables SQLite reads and writes for the six integration commands below. Host isolation takes precedence even when a caller forwards `--store local`. An explicit `--prefs` snapshot replaces local preferences and selects external mode for `prepare` and `slot-brief`.
 2. **Hard Gates > Preferences**: `fact_lock`, `deck_lint`, `topology_lint`, and `media-verify` can never be bypassed by preferences.
 3. **Repair Isolation**: edits on blocks flagged with `has_fit_warning=true` are emitted with `is_repair=true` and excluded from aesthetic preference rules.
 4. **Zero Source Text**: `edit-events/1` and `prefs/1` contain only enums, numeric ratios/budgets, confidence grades, and anonymous IDs.
 5. **Client Isolation (Local Adapter)**: `library_db.query_assets_db(..., scope="client:a")` only returns assets tagged with `client:a` or `brand_shared`.
+
+### External mode inputs
+
+| Command | Behavior |
+| --- | --- |
+| `slot-brief` | Pass `--blueprint path.json`. An ID returns `no_local_store_requires_blueprint_path` before any lookup, even with `--library`. A blueprint ignores the library path. |
+| `prepare` | Rejects `--db` and `--library`. A project folder and a JSON preference snapshot can be used without a profile. |
+| `resolve`, `build` | Reject `--db`. The host supplies the project, content, and requested media. |
+| `feedback` | Emits edit events without recording them in the local library. Use the edit map beside the original deck. |
+| `insights` | Requires `--events`. Accepts one JSON object, a JSON array or JSONL. Customer scope and delivery groups are retained on each envelope. Rejects `--apply` and `--db`. |
+
+The local adapter can still look up stored archetypes by ID when the host and isolation flags are unset. `recipe` and `apply-archetype` require local templates and report an error in external mode. The six-command contract does not turn local library administration commands into Hermes plugin actions.

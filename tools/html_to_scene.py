@@ -583,7 +583,7 @@ _EXTRACT_JS = r"""
 
   function blockTags(el) {
     const tags = {};
-    for (const key of ['block_id', 'block_kind', 'block_part', 'slot_id', 'relation']) {
+    for (const key of ['block_id', 'block_kind', 'block_part', 'slot_id', 'relation', 'delta_column', 'delta_category']) {
       const attr = 'data-ppt-' + key.replace('_', '-');
       const value = el.closest('[' + attr + ']')?.getAttribute(attr);
       if (value) tags[key] = value;
@@ -683,6 +683,8 @@ _EXTRACT_JS = r"""
         box_style: chartBoxStyle,
       };
       if (Number.isInteger(p.line_series_count)) chartEl.line_series_count = p.line_series_count;
+      if (p.bar_plot && ['bar', 'bar_stacked'].includes(p.type)) chartEl.bar_plot = p.bar_plot;
+      if (p.line_plot && ['line', 'combo_column_line'].includes(p.type)) chartEl.line_plot = p.line_plot;
       if (Number.isFinite(p.target_line?.value)) {
         chartEl.target_line = {value: p.target_line.value, label: String(p.target_line.label ?? '')};
       }

@@ -602,7 +602,7 @@ class _Compiler:
             f'height:{h}px;{css}"></div>')
 
     def p(self, x, y, w, size, color, markup, raw, *, role="body", weight=400, align="left", lh=None, bg=None,
-          part="text", letter_spacing=None):
+          part="text", letter_spacing=None, delta_key=None):
         if not markup:
             return 0
         lh = lh or math.ceil(size * 1.35)
@@ -614,8 +614,12 @@ class _Compiler:
         _, h = _fit(raw, size, w, lh)
         self.texts.append((self.cur["id"], [x, y, w, h]))
         ls = f";letter-spacing:{letter_spacing:g}px" if letter_spacing else ""
+        tags = self.attrs(part)
+        if delta_key is not None:
+            column, category = delta_key
+            tags += f' data-ppt-delta-column="{column}" data-ppt-delta-category="{_plain(category)}"'
         self.front.setdefault(self.cur["id"], []).append(
-            f'<p {self.attrs(part)} data-ppt-role="{role}" style="position:absolute;left:{x}px;top:{y}px;'
+            f'<p {tags} data-ppt-role="{role}" style="position:absolute;left:{x}px;top:{y}px;'
             f'width:{w}px;font-size:{size}px;line-height:{lh}px;font-weight:{weight};color:{color};'
             f'text-align:{align}{ls}">{markup}</p>')
         return h
@@ -1471,15 +1475,35 @@ class _Compiler:
         target = self.chart_target(props, data, out_series)
         if target:
             payload["target_line"] = target
-        dcols = self.chart_delta_columns(props, data, len(cats))
+        dcols = self.chart_delta_columns(props, data, payload["categories"])
+        dw = min(c[2] * 0.30, max(96.0, 68.0 * len(dcols))) if dcols else 0
+        x, y = round(c[0]), round(c[1])
+        w, h = max(40, round(c[2] - (dw + 8 if dcols else 0))), max(40, round(c[3]))
+        if ctype in ("line", "combo_column_line") and not labels and payload["value_axis"]:
+            payload["plot_size"] = [w, h]
+        if ctype in ("bar", "bar_stacked"):
+            # Pin one inner plot in chart-local CSS pixels. The SVG, native plot,
+            # target line and out-of-chart text must all use these same bounds.
+            legend = payload["legend"] if n_ser > 1 else "none"
+            if legend in ("top", "left"):
+                legend = "bottom"
+            payload["legend"] = legend
+            left = min(w * .3, max(46, 16 + max(_text_w(cat, 14) for cat in payload["categories"])))
+            side = 0 if legend != "right" else max(72, 42 + max(_text_w(s["name"], 14) for s in out_series))
+            right = w - min(w * .45, side + (44 if labels else 16))
+            top = max(28 if dcols else 8, (28 if payload.get("title") else 0) + (20 if target else 8))
+            bottom = h - (34 if legend == "bottom" else 8) - (22 if payload["value_axis"] else 0)
+            if bottom <= top or right <= left:
+                if dcols or target:
+                    raise ValueError(f"bar_plot_too_small:{b['id']}")
+                self.warn("bar_plot_too_small")
+            else:
+                payload["bar_plot"] = dict(width=w, height=h, left=left, top=top, right=right, bottom=bottom,
+                                           delta_cols=len(dcols))
         if dcols:
-            dw = min(c[2] * 0.30, max(96.0, 68.0 * len(dcols)))
-            self.delta_strip([c[0] + c[2] - dw, c[1], dw, c[3]], dcols, bg, payload["legend"] == "bottom")
-            c = [c[0], c[1], max(40.0, c[2] - dw - 8), c[3]]
+            self.delta_strip([c[0] + c[2] - dw, y, dw, h], dcols, bg, payload)
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
         body = body.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
-        x, y = round(c[0]), round(c[1])
-        w, h = max(40, round(c[2])), max(40, round(c[3]))
         self.back.setdefault(b["id"], []).append(
             f'<div data-ppt="chart" {self.attrs("plot")} style="position:absolute;left:{x}px;top:{y}px;width:{w}px;'
             f'height:{h}px;color:{self.ink_on(bg)}"><script type="application/json">{body}</script></div>')
@@ -1528,11 +1552,12 @@ class _Compiler:
             out["label"] = _raw(raw.get("label"))
         return out
 
-    def chart_delta_columns(self, props, data, ncat):
-        """Validated ``data.delta_columns`` (``[{"header", "values"}]``, capped at ``props.delta_cols``)."""
+    def chart_delta_columns(self, props, data, categories):
+        """Normalize keyed and legacy positional columns to the chart's category order."""
         want = props.get("delta_cols")
         if not want:
             return []
+        ncat = len(categories)
         raw = data.get("delta_columns")
         if not (isinstance(raw, list) and raw):
             if not self.trial:
@@ -1544,11 +1569,23 @@ class _Compiler:
                                for i in range(ncat)]} for j in range(int(want))]
         out = []
         for col in raw[:int(want)]:
-            if not isinstance(col, dict) or not isinstance(col.get("values"), list) or len(col["values"]) != ncat:
+            values = col.get("values") if isinstance(col, dict) else None
+            if isinstance(values, dict):
+                if (len(set(categories)) != ncat or set(values) != set(categories)
+                        or any(isinstance(v, dict) and "category" in v and _raw(v["category"]) != k
+                               for k, v in values.items())):
+                    raise ValueError(f"delta_category_mismatch:{self.cur['id']}")
+                values = [values[category] for category in categories]
+            elif isinstance(values, list) and any(isinstance(v, dict) and "category" in v for v in values):
+                keyed = {_raw(v.get("category")): v for v in values if isinstance(v, dict)}
+                if len(values) != ncat or "" in keyed or len(keyed) != ncat or set(keyed) != set(categories):
+                    raise ValueError(f"delta_category_mismatch:{self.cur['id']}")
+                values = [keyed[category] for category in categories]
+            elif not isinstance(values, list) or len(values) != ncat:
                 self.warn("delta_columns_invalid")
                 return []
-            out.append({"header": col.get("header"),
-                        "values": [v if isinstance(v, dict) else {"value": v} for v in col["values"]]})
+            items = [v if isinstance(v, dict) else {"value": v} for v in values]
+            out.append({"header": col.get("header"), "values": items})
         return out
 
     def delta_sign(self, item):
@@ -1564,13 +1601,17 @@ class _Compiler:
                 num = -abs(num)
         return None if num is None else (num > 0) - (num < 0)
 
-    def delta_strip(self, rect, dcols, bg, legend_bottom):
+    def delta_strip(self, rect, dcols, bg, payload):
         """Crisp delta columns beside the native plot: headers on top, one value per category row."""
         x, y, w, h = rect
         cw = w / len(dcols)
         hsize, hlh = 12, 16
         hdr = hlh + 8
-        top, bottom = y + hdr + 4, y + h - (26 if legend_bottom else 6)
+        plot = payload.get("bar_plot")
+        if plot:
+            top, bottom = y + plot["top"], y + plot["bottom"]
+        else:
+            top, bottom = y + hdr + 4, y + h - (26 if payload["legend"] == "bottom" else 6)
         ncat = len(dcols[0]["values"])
         rh = (bottom - top) / max(1, ncat)
         size, lh = 13, 18
@@ -1601,7 +1642,8 @@ class _Compiler:
                 sign = self.delta_sign(item)
                 color = pos if sign and sign > 0 else neg if sign and sign < 0 else self.ink_on(bg)
                 self.p(cx + 4, top + i * rh + (rh - lh) / 2, cw - 6, s, color, markup, raw, role="label",
-                       weight=700, align="center", lh=lh, part="delta")
+                       weight=700, align="center", lh=lh, part="delta",
+                       delta_key=(j, payload["categories"][i]) if plot else None)
         self.svg(rect, "".join(drawing), "delta")
 
     def chart_hbar_compare(self, b, c, items, bg):

@@ -136,6 +136,7 @@ def run_diff(
     min_global_ssim: float = 0.88,
     min_bbox_ssim: float = 0.72,
     smoke_only: bool = False,
+    renderer: str | None = None,
 ) -> dict[str, Any]:
     sfile = Path(scene_path)
     work_dir = sfile.parent
@@ -149,12 +150,16 @@ def run_diff(
     warnings: list[Any] = []
     slide_results: list[dict[str, Any]] = []
 
+    # A standalone image comparison keeps its original strict threshold and
+    # exit code. It cannot certify PowerPoint without a render receipt.
+    smoke_only = smoke_only or (renderer is not None and renderer != "powerpoint_com")
+    renderer = renderer or "unspecified"
     effective_min_ssim = min(min_global_ssim, 0.70) if smoke_only else min_global_ssim
     if smoke_only:
         warnings.append({
-            "code": "libreoffice_smoke_only",
+            "code": f"{renderer}_smoke_only",
             "smoke_ssim_threshold": effective_min_ssim,
-            "reason": "render source is LibreOffice smoke-only; uses relaxed smoke SSIM floor (0.70) for font-metric delta, PowerPoint COM is required for production visual_verified=true",
+            "reason": f"{renderer} used the smoke-test threshold. Microsoft PowerPoint is required for visual_verified=true.",
         })
 
     for slide in scene.get("slides", []):
@@ -214,8 +219,9 @@ def run_diff(
             "avg_global_ssim": avg_ssim,
             "min_global_ssim_threshold": min_global_ssim,
             "min_bbox_ssim_threshold": min_bbox_ssim,
+            "renderer": renderer,
             "smoke_only": smoke_only,
-            "visual_verified": status == "passed",
+            "visual_verified": status == "passed" and renderer == "powerpoint_com" and bool(slide_results),
         },
         slides=slide_results,
     )
@@ -228,7 +234,9 @@ def main() -> None:
     ap.add_argument("--out-dir", required=True, help="Directory to write diff_XX.png heatmaps")
     ap.add_argument("--min-global-ssim", type=float, default=0.88)
     ap.add_argument("--min-bbox-ssim", type=float, default=0.72)
-    ap.add_argument("--smoke-only", action="store_true", help="Mark render as LibreOffice smoke-only (cannot pass visual gate)")
+    ap.add_argument("--smoke-only", action="store_true", help="Compare as a smoke test only (cannot pass visual gate)")
+    ap.add_argument("--renderer", choices=["powerpoint_com", "wps_com", "unknown_com", "libreoffice"],
+                    help="Provider in the render_pptx report. A fallback renderer forces smoke-only comparison.")
     ap.add_argument("--report", help="Optional JSON report path")
     args = ap.parse_args()
 
@@ -240,6 +248,7 @@ def main() -> None:
             min_global_ssim=args.min_global_ssim,
             min_bbox_ssim=args.min_bbox_ssim,
             smoke_only=args.smoke_only,
+            renderer=args.renderer,
         )
     except Exception as exc:
         report = make_report("visual_diff", "error", problems=[str(exc)])

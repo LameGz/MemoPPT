@@ -1,5 +1,13 @@
 # Changelog
 
+## 5.2.0 后续修复（尚未发布）
+
+- 原生横条图按源数据从上到下排列，网页与 PPTX 共用绘图区。新增按类别绑定差值的写法，例如 `"values": {"来料": {"fact": "D1"}, "终测": {"fact": "D2"}}`。也可以传入带 `category` 的对象列表。类别必须完整、唯一。旧数组按原顺序兼容，调用方仍需确保每个差值与对应类别匹配。
+- `deck_lint` 检查差值列的类别和行中心。`pptx_text_coverage --scene` 回读原生类别轴、分类缓存、绘图区和独立文本框。旧错稿需要从蓝图重新生成。堆叠图的窄段标签可移到目标线外侧，仍与内嵌数据关联。
+- 折线图与符合条件的单轴百分比组合图共享网页和原生图表刻度。混合单位和双轴组合图沿用原逻辑。
+- [Hermes 接口约定](docs/HERMES_PLUGIN_CONTRACT.md) 明确宿主禁用本地库的优先级。修复 `slot-brief --id` 可读本地原型，以及 `insights --events` 解析多行事件时丢失客户或交付标识的问题。
+- 导出时核对 COM 应用的实际安装目录。WPS、未识别的 COM 应用和 LibreOffice 只做兼容性检查。独立比较两张图片不会授予微软 PowerPoint 验收状态。
+
 ## 5.0.0
 
 - **可组合多面板块图谱（Composable Multi-Panel Block-Graph，`memoppt.blueprint/2`）**：

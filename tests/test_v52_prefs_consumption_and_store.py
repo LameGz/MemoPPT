@@ -100,7 +100,9 @@ def test_resolve_store_mode():
     assert resolve_store_mode() in ("local", "none")
     assert resolve_store_mode("auto", env={"MEMOPPT_HOST": "Hermes"}) == "none"
     assert resolve_store_mode("auto", env={}) == "local"
-    assert resolve_store_mode("local", env={"MEMOPPT_HOST": "hermes"}) == "local"
+    assert resolve_store_mode("local", env={}) == "local"
+    assert resolve_store_mode("local", env={"MEMOPPT_HOST": "hermes"}) == "none"
+    assert resolve_store_mode("auto", env={"MEMOPPT_HOST": " Hermes "}) == "none"
     assert resolve_store_mode("none", env={}) == "none"
     assert resolve_store_mode("auto", no_local_store=True, env={}) == "none"
     with pytest.raises(ValueError):

@@ -243,6 +243,33 @@ def combo_axes(series, count):
     return split, distinct or max(a, b) > 3 * min(a, b)
 
 
+def _line_plot(obj):
+    """Share the scale and inner rectangle for lines and single-axis percentage combos."""
+    series = obj["series"]
+    combo = obj.get("type") == "combo_column_line"
+    if (obj.get("type") not in ("line", "combo_column_line") or not obj.get("plot_size")
+            or obj.get("legend") not in ("bottom", "none")):
+        return None
+    values = [v for s in series for v in s.get("values", [])]
+    if not values or any(type(v) not in (int, float) or not math.isfinite(v) or v < 0 for v in values):
+        return None
+    peak = max(values)
+    if not peak or (combo and (len(series) < 2 or peak > 100 or any(s.get("unit") != "%" for s in series)
+                              or combo_axes(series, obj.get("line_series_count", 1))[1])):
+        return None
+    width, height = obj["plot_size"]
+    top = 42 if obj.get("title") else 16
+    bottom = height - (64 if obj["legend"] == "bottom" else 32)
+    if width < 130 or bottom - top < 60:
+        return None
+    # At most five intervals with round labels, using the same ceiling in both renderers.
+    magnitude = 10 ** math.floor(math.log10(peak / 5))
+    major = next(magnitude * k for k in (1, 2, 2.5, 5, 10) if magnitude * k >= peak / 5)
+    intervals = math.ceil(peak / major)
+    return dict(width=width, height=height, left=42, right=width-16, top=top, bottom=bottom,
+                maximum=major * intervals, intervals=intervals)
+
+
 def bar_bounds(series, stacked, target):
     rows = [item["values"] for item in series]
     pos, neg = [0], [0]
@@ -263,6 +290,41 @@ def bar_bounds(series, stacked, target):
     return min(neg) * 1.1, max(pos) * 1.1 or 1.0, value
 
 
+def _chart_unit(obj):
+    fmt = str(obj.get("number_format") or "")
+    suffix = re.search(r'"([^"]*)"\s*(?:;|$)', fmt)
+    return suffix.group(1) if suffix else "%" if "%" in fmt else ""
+
+
+def stacked_label_offsets(obj):
+    """Horizontal shifts in chart pixels for a narrow outer stack next to a target."""
+    plot = obj.get("bar_plot")
+    series = obj.get("series", [])
+    if not plot or not obj.get("target_line") or not obj.get("data_labels") or len(series) < 2:
+        return []
+    count = len(obj.get("categories") or series[-1]["values"])
+    if not count or any(len(s["values"]) != count for s in series):
+        # A missing fact is reported by the resolver. Never shift a partial row.
+        return []
+    low, high, target = bar_bounds(series, True, obj["target_line"])
+    if target is None or low < 0:
+        return []
+    px = (plot["right"] - plot["left"]) / high
+    font = float(obj.get("data_label_size_pt") or 8.5) * 4 / 3
+    labels = [_fmt_chart_num(v) + _chart_unit(obj) for v in series[-1]["values"]]
+    half = max(sum(.62 if c.isascii() else 1 for c in t) for t in labels) * font / 2
+    shifts = []
+    needs_space = False
+    for row in zip(*(s["values"] for s in series)):
+        end = sum(row) * px
+        center = end - row[-1] * px / 2
+        needs_space |= end - center < half + 4 or abs(target * px - center) < half + 4
+        # Keep the entire series aligned when totals agree. Clear a nearby target too.
+        anchor = target * px if 0 < target * px - end < 2 * half + 12 else end
+        shifts.append(anchor + half + 10 - center)
+    return shifts if needs_space else []
+
+
 def _render_chart_preview_svg(obj: dict[str, Any], *, stretch_plot: bool = False) -> str:
     """Render a deterministic inline SVG preview from the exact same chart JSON used by scene_to_pptx."""
     ctype = str(obj.get("type") or "column").lower()
@@ -279,7 +341,11 @@ def _render_chart_preview_svg(obj: dict[str, Any], *, stretch_plot: bool = False
     gap_width = int(obj["gap_width"]) if isinstance(obj.get("gap_width"), (int, float)) else 150
 
     aspect = 'preserveAspectRatio="none"' if stretch_plot and ctype not in ("pie", "doughnut") else ""
-    W, H = 460.0, 250.0
+    # Delta text is outside the SVG. A fixed 460x250 viewBox letterboxes
+    # tall charts, so size this viewBox to the actual CSS chart rectangle.
+    line_plot = obj.get("line_plot") if ctype in ("line", "combo_column_line") else None
+    plot = obj.get("bar_plot") if ctype in ("bar", "bar_stacked") else line_plot
+    W, H = (plot["width"], plot["height"]) if plot else (460.0, 250.0)
     parts: list[str] = [
         f'<svg data-ppt-auto-chart="1" viewBox="0 0 {int(W)} {int(H)}" {aspect} width="100%" height="100%" '
         f'style="display:block;flex:1;min-height:0;" xmlns="http://www.w3.org/2000/svg">'
@@ -303,7 +369,9 @@ def _render_chart_preview_svg(obj: dict[str, Any], *, stretch_plot: bool = False
     combo = ctype == "combo_column_line"
     split, secondary = combo_axes(series, obj.get("line_series_count", 1)) if combo else (len(series), False)
     y_min, target = 0, None
-    if stacked or combo or (ctype in ("column", "bar") and obj.get("target_line")):
+    if line_plot:
+        y_min, y_max = 0, line_plot["maximum"]
+    elif plot or stacked or combo or (ctype in ("column", "bar") and obj.get("target_line")):
         y_min, y_max, target = bar_bounds(series[:split] if secondary else series, stacked,
                                            None if combo else obj.get("target_line"))
     line_min, line_max = bar_bounds(series[split:], False, None)[:2] if secondary else (y_min, y_max)
@@ -314,11 +382,11 @@ def _render_chart_preview_svg(obj: dict[str, Any], *, stretch_plot: bool = False
         legend = "none"
     names = categories if circular else [str(s.get("name") or f"S{i+1}") for i, s in enumerate(series)]
     legend_w = min(170, max(72, 26 + 10 * max(map(len, names)))) if legend == "right" else 0
-    number_format = str(obj.get("number_format") or "")
-    suffix = re.search(r'"([^"]*)"\s*(?:;|$)', number_format)
-    unit = suffix.group(1) if suffix else "%" if "%" in number_format else ""
+    unit = _chart_unit(obj)
     weight = 700 if obj.get("data_label_bold") else 400
     label_size = 9 if len(categories) * len(series) >= 12 else 11
+    if plot:
+        label_size = float(obj.get("data_label_size_pt") or 8.5) * 4 / 3
 
     def _label(value: float) -> str:
         return _fmt_chart_num(value) + html.escape(unit)
@@ -357,6 +425,8 @@ def _render_chart_preview_svg(obj: dict[str, Any], *, stretch_plot: bool = False
             return
         right = legend == "right"
         lx = W - legend_w if right else 18.0
+        if plot and not right:
+            lx = max(4, (W - sum(24 + len(n) * 9 for n in names)) / 2)
         pitch = min(22, (H - 50) / len(names))
         ly = (H + (24 if title else 0) - pitch * (len(names) - 1)) / 2 + 4 if right else H - 12
         parts.append(f'<g data-legend="{legend if right else "bottom"}">')
@@ -413,13 +483,20 @@ def _render_chart_preview_svg(obj: dict[str, Any], *, stretch_plot: bool = False
     plot_r = W - 18.0 - legend_w - (35 if secondary and show_val_axis else 0)
     plot_t = 44.0 if title else 22.0
     plot_b = H - (44.0 if legend == "bottom" else 28.0)
+    if line_plot:
+        plot_l, plot_t, plot_r, plot_b = (plot[k] for k in ("left", "top", "right", "bottom"))
     plot_w = max(40.0, plot_r - plot_l)
     plot_h = max(40.0, plot_b - plot_t)
 
     if ctype in ("bar", "bar_stacked"):
         # Horizontal bar chart
-        bar_l = 76.0
-        bar_w_max = max(40.0, plot_r - bar_l)
+        label_dx = stacked_label_offsets(obj) if stacked else []
+        if plot:
+            bar_l, plot_t, plot_b = plot["left"], plot["top"], plot["bottom"]
+            bar_w_max, plot_h = plot["right"] - bar_l, plot_b - plot_t
+        else:
+            bar_l = 76.0
+            bar_w_max = max(40.0, plot_r - bar_l)
         n_cats = len(categories)
         slot_h = plot_h / max(1, n_cats)
         bar_h = slot_h / slot_units
@@ -448,15 +525,18 @@ def _render_chart_preview_svg(obj: dict[str, Any], *, stretch_plot: bool = False
                 by = cy_top + s_idx * bar_h * step
                 col = _color_for(s_idx, c_idx)
                 parts.append(f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{bar_h:.1f}" fill="{html.escape(col)}" />')
-                if show_labels and stacked and bw:
-                    parts.append(f'<text x="{bx+bw/2}" y="{by+bar_h*.65}" font-size="{label_size}" text-anchor="middle" fill="white">{_label(v)}</text>')
+                if show_labels and stacked and (bw or label_dx):
+                    outside = bool(label_dx) and s_idx == len(series) - 1
+                    dx = label_dx[c_idx] if outside else 0
+                    ink = "currentColor" if outside else "white"
+                    parts.append(f'<text x="{bx+bw/2+dx}" y="{by+bar_h/2+label_size*.34}" font-size="{label_size}" text-anchor="middle" fill="{ink}">{_label(v)}</text>')
                 elif show_labels and not stacked:
                     parts.append(
                         f'<text x="{bx + bw + 5:.1f}" y="{by + bar_h * 0.65:.1f}" font-size="{min(label_size, bar_h):.1f}" font-weight="{weight}" fill="currentColor">{_label(v)}</text>'
                     )
     else:
         # Column / Line / Area
-        n_ticks = 5
+        n_ticks = plot["intervals"] + 1 if plot else 5
         for ti in range(n_ticks):
             frac = ti / (n_ticks - 1)
             gy = plot_b - frac * plot_h
@@ -645,6 +725,9 @@ def _resolve_chart_json_obj(
             unit = next(iter(units))
             if 0 < len(unit) <= 4:
                 obj["number_format"] = f'0"{unit}"'
+    layout = _line_plot(obj)
+    if layout:
+        obj["line_plot"] = layout
     return obj, True
 
 

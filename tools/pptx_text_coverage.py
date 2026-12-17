@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from delta_alignment import check_native_rows  # noqa: E402
 from _ooxml import (  # noqa: E402
     EXIT_ERROR,
     EXIT_FAILED,
@@ -210,6 +211,9 @@ def load_expectations(args: argparse.Namespace) -> tuple[dict[int, list[str]], l
                 elif kind == "chart":
                     if el.get("title") and normalize_text(str(el["title"])):
                         units.append(str(el["title"]))
+                    target = el.get("target_line") or {}
+                    if target.get("label") and el.get("chart_type") in ("bar", "bar_stacked", "column", "column_stacked"):
+                        units.append(str(target["label"]))
                     for cat in el.get("categories", []):
                         if normalize_text(str(cat)):
                             units.append(str(cat))
@@ -414,6 +418,7 @@ def check_coverage(
     expected_chart_values: dict[int, list[list[tuple[int, str]]]] | None = None,
     rasterized_diagram_texts: dict[int, list[str]] | None = None,
     expected_notes: dict[int, str] | None = None,
+    scene_path: str | Path | None = None,
 ) -> dict[str, Any]:
     allow_blank = allow_blank or set()
     expected_chart_values = expected_chart_values or {}
@@ -426,7 +431,13 @@ def check_coverage(
     if not p.is_file():
         return make_report("pptx_text_coverage", "error", problems=[f"file not found: {p}"])
 
+    problems: list[Any] = []
+    delta_cells_checked = 0
     try:
+        scene_slides = {}
+        if scene_path and track == "b2":
+            scene = json.loads(Path(scene_path).read_text(encoding="utf-8"))
+            scene_slides = {int(s.get("page", i)): s for i, s in enumerate(scene["slides"], 1)}
         with zipfile.ZipFile(p, "r") as z:
             slides, order_errors = ordered_slides(z)
             if order_errors:
@@ -441,10 +452,13 @@ def check_coverage(
                 actual_images[idx] = count_slide_images(z, part)
                 actual_chart_vals[idx] = extract_slide_chart_values(z, part)
                 actual_notes[idx] = extract_slide_notes(z, part)
+                if idx in scene_slides:
+                    checked, row_problems = check_native_rows(z, part, scene_slides[idx])
+                    delta_cells_checked += checked
+                    problems.extend(row_problems)
     except Exception as exc:
         return make_report("pptx_text_coverage", "error", problems=[f"cannot inspect pptx: {exc}"])
 
-    problems: list[Any] = []
     warnings: list[Any] = []
     missing_records: list[dict[str, Any]] = []
     missing_chart_values: list[dict[str, Any]] = []
@@ -572,6 +586,7 @@ def check_coverage(
         metrics={
             "track": track,
             "pages_checked": len(expected_pages),
+            "delta_cells_checked": delta_cells_checked,
             "pptx_pages": len(actual_units),
             "total_source_chars": total_source_chars,
             "matched_native_chars": total_matched_chars,
@@ -624,6 +639,7 @@ def main() -> None:
             expected_chart_values=exp_chart_vals,
             rasterized_diagram_texts=diag_texts,
             expected_notes=exp_notes,
+            scene_path=args.scene,
         )
     except Exception as exc:
         report = make_report("pptx_text_coverage", "error", problems=[str(exc)])

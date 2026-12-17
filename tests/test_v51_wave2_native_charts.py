@@ -128,6 +128,8 @@ def test_desktop_export(built):
     [Console]::OutputEncoding=[System.Text.Encoding]::UTF8
     $ErrorActionPreference = 'Stop'
     $app = New-Object -ComObject PowerPoint.Application
+    if ((Test-Path -LiteralPath (Join-Path $app.Path 'wpp.exe')) -or
+        !(Test-Path -LiteralPath (Join-Path $app.Path 'POWERPNT.EXE'))) { exit 77 }
     $deck = $app.Presentations.Open((Join-Path $pwd 'native.pptx'), -1, 0, 0)
     try {
         if ($deck.Slides.Count -ne $env:EXPECTED_SLIDES) { throw 'Slide count changed' }
@@ -142,7 +144,10 @@ def test_desktop_export(built):
         $deck.Close()
     }
     """
-    subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
-                   cwd=built, env=dict(os.environ, EXPECTED_SLIDES=str(len(KINDS))), check=True, timeout=90)
+    export = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
+                            cwd=built, env=dict(os.environ, EXPECTED_SLIDES=str(len(KINDS))), timeout=90)
+    if export.returncode == 77:
+        pytest.skip("PowerPoint.Application is registered to a non-Microsoft or unidentified application")
+    export.check_returncode()
     for i in range(1, len(KINDS)+1):
         assert (built / f"{i}.png").stat().st_size > 1000

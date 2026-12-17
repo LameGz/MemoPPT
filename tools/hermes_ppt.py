@@ -150,16 +150,9 @@ COMPOSITION_RECIPES: list[dict[str, str]] = [
 
 
 def _effective_store_mode(store_mode: str = "auto", no_local_store: bool = False) -> str:
-    try:
-        import prefs_contract
+    from prefs_contract import resolve_store_mode
 
-        return prefs_contract.resolve_store_mode(store_mode=store_mode, no_local_store=no_local_store)
-    except ImportError:
-        if no_local_store or store_mode == "none":
-            return "none"
-        if store_mode == "auto" and os.environ.get("MEMOPPT_HOST", "").strip().lower() == "hermes":
-            return "none"
-        return "local"
+    return resolve_store_mode(store_mode, no_local_store)
 
 
 def _load_prefs_optional(
@@ -209,7 +202,7 @@ def cmd_prepare(
 ) -> dict[str, Any]:
     pdir = Path(project_dir)
     pdir.mkdir(parents=True, exist_ok=True)
-    eff_store = _effective_store_mode(store_mode, no_local_store)
+    eff_store = _effective_store_mode(store_mode, no_local_store or prefs_path is not None)
     if eff_store == "none" and (db_path or library):
         raise ValueError("no_local_store_conflicts_with_db_or_library")
     personal_lib = None if eff_store == "none" else personal_library.library_path(library)

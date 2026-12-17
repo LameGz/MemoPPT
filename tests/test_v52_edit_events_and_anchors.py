@@ -127,12 +127,13 @@ def test_sqlite_parity(tmp_path):
     assert local["proposal_sha256"] == analyze_edit_events(rows)["proposal_sha256"]
 
 
-def test_powerpoint_if_available(deck):
+def test_com_roundtrip_if_available(deck):
+    """Exercise the registered COM server, which may be WPS or Microsoft PowerPoint."""
     winreg = pytest.importorskip("winreg")
     try:
         winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, "PowerPoint.Application").Close()
     except FileNotFoundError:
-        pytest.skip("PowerPoint COM unavailable")
+        pytest.skip("PowerPoint.Application COM registration unavailable")
     import subprocess
     original, final, _ = deck
     script = """[Console]::OutputEncoding=[System.Text.Encoding]::UTF8;

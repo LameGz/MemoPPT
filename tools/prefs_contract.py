@@ -173,7 +173,8 @@ def resolve_store_mode(store_mode: str = "auto", no_local_store: bool = False,
         raise ValueError("invalid_store_mode")
     if no_local_store or store_mode == "none":
         return "none"
-    if store_mode == "auto" and str((os.environ if env is None else env).get("MEMOPPT_HOST", "")).lower() == "hermes":
+    # Host isolation also applies to a caller that forwards a default --store local.
+    if str((os.environ if env is None else env).get("MEMOPPT_HOST", "")).strip().lower() == "hermes":
         return "none"
     return "local"
 

@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from delta_alignment import check_rows  # noqa: E402
 from _ooxml import (  # noqa: E402
     EXIT_ERROR,
     EXIT_FAILED,
@@ -283,6 +284,7 @@ def lint_scene(
     text_box_count = 0
     overlaps_found = 0
     contract_rules_checked = 0
+    delta_cells_checked = 0
 
     if layout_contract is not None:
         slides_rules = layout_contract.get("slides") if isinstance(layout_contract, dict) else None
@@ -300,6 +302,9 @@ def lint_scene(
             allowed_nums, _, _ = _load_allowed_numbers({"allowed_numbers": page_values})
         tboxes = _collect_text_boxes(slide)
         text_box_count += len(tboxes)
+        checked, row_problems = check_rows(slide)
+        delta_cells_checked += checked
+        problems.extend(row_problems)
 
         # 0. Bento Grid card spacing / overlap check (min_card_gap_px) + optional anti-box-itis cap
         cards = [el for el in slide.get("elements", []) if el.get("kind") == "card" and el.get("role") == "card"]
@@ -541,6 +546,7 @@ def lint_scene(
         metrics={
             "slides": len(scene.get("slides", [])),
             "text_boxes_checked": text_box_count,
+            "delta_cells_checked": delta_cells_checked,
             "overlaps_found": overlaps_found,
             "contract_rules_checked": contract_rules_checked,
             "warnings_count": len(warnings),

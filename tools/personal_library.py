@@ -445,10 +445,17 @@ def dispatch(args):
         from portable_preview import preview
         metrics = preview(args.project,args.facts,args.payload,args.output,args.force_overwrite)
     else:
-        skip_lib = (
-            (args.cmd == "feedback" and (getattr(args, "emit_only", False) or getattr(args, "no_local_store", False) or getattr(args, "store", "auto") == "none"))
-            or (args.cmd == "insights" and bool(getattr(args, "events", None)))
-        )
+        from prefs_contract import resolve_store_mode
+
+        no_store = hasattr(args, "store") and resolve_store_mode(args.store, args.no_local_store) == "none"
+        if no_store and args.cmd in ("apply-archetype", "recipe"):
+            raise ValueError("local_store_required_for_archetype_or_style")
+        if no_store and args.cmd == "insights":
+            if args.apply or args.db:
+                raise ValueError("no_local_store_conflicts_with_apply_or_db")
+            if not args.events:
+                raise ValueError("no_local_store_requires_events")
+        skip_lib = no_store or (args.cmd == "feedback" and args.emit_only) or (args.cmd == "insights" and args.events)
         path = None if skip_lib else library_path(args.library)
         if args.cmd == "status":
             import image_store, style_dna_store
@@ -485,22 +492,16 @@ def dispatch(args):
             if getattr(args, "events", None):
                 ev_path = Path(args.events)
                 raw_txt = ev_path.read_text(encoding="utf-8-sig").strip()
-                if raw_txt.startswith("{"):
-                    doc = json.loads(raw_txt)
-                    ev_list = doc.get("events", []) if isinstance(doc, dict) else []
-                elif raw_txt.startswith("["):
+                # Keep scope and delivery IDs on the envelopes. A JSONL file can
+                # also start with "{", including a single line containing one event.
+                try:
                     ev_list = json.loads(raw_txt)
-                else:
-                    ev_list = []
-                    for line in raw_txt.splitlines():
-                        line = line.strip()
-                        if not line:
-                            continue
-                        obj = json.loads(line)
-                        if isinstance(obj, dict) and isinstance(obj.get("events"), list):
-                            ev_list.extend(obj["events"])
-                        elif isinstance(obj, dict):
-                            ev_list.append(obj)
+                except json.JSONDecodeError:
+                    ev_list = [json.loads(line) for line in raw_txt.splitlines() if line.strip()]
+                if isinstance(ev_list, dict):
+                    ev_list = [ev_list]
+                if not isinstance(ev_list, list) or any(not isinstance(e, dict) for e in ev_list):
+                    raise ValueError("invalid_edit_events")
                 metrics = preference_insights.analyze_edit_events(
                     ev_list, scope_id=getattr(args, "scope", "global"), source="external"
                 )
@@ -605,7 +606,6 @@ def dispatch(args):
             )
         else:
             emit_only = bool(getattr(args, "emit_only", False))
-            no_store = bool(getattr(args, "no_local_store", False)) or getattr(args, "store", "auto") == "none"
             if emit_only or no_store:
                 import edit_events
                 edit_map_arg = getattr(args, "edit_map", None)

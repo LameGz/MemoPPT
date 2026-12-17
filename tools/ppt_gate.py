@@ -9,7 +9,7 @@ Enforces the immutable gate sequence:
   4. scene_to_pptx    (emit Track A raster or Track B2 hybrid editable PPTX, strict charts)
   5. package_guard    (ZIP, XML, rels, Content_Types, dup IDs, media budget, overflow)
   6. text_coverage    (multiset text + chart numeric values + speaker notes + diagram disclosure)
-  7. render_pptx      (PowerPoint COM -> LibreOffice smoke fallback -> optional skip)
+  7. render_pptx      (identify COM provider, then LibreOffice fallback or optional skip)
   8. visual_diff      (deterministic SSIM vs ref PNG + heatmap, when rendered)
   9. export_manifest  (tamper-evident SHA-256 manifest)
 
@@ -18,7 +18,7 @@ Honest tiered exit codes:
   0 = passed (PowerPoint COM visual gate verified)
   1 = failed (hard gate failure)
   2 = error  (unexpected runtime/CLI error)
-  3 = passed_smoke (all non-visual gates + LibreOffice smoke SSIM passed; visual_verified=false)
+  3 = passed_smoke (non-visual gates and fallback renderer SSIM passed, visual_verified=false)
   4 = passed_unverified (all non-visual gates passed; render skipped via --allow-render-skip)
 """
 from __future__ import annotations
@@ -219,6 +219,7 @@ def run_pipeline(
             expected_chart_values=exp_chart_vals,
             rasterized_diagram_texts=diag_texts,
             expected_notes=exp_notes,
+            scene_path=scene_file,
         )
         stages["pptx_text_coverage"] = st_cov
         write_json(audit_dir / "coverage.json", st_cov)
@@ -240,6 +241,7 @@ def run_pipeline(
                 wdir / "diff",
                 min_global_ssim=min_global_ssim,
                 smoke_only=bool(st_render["metrics"].get("smoke_only")),
+                renderer=st_render["metrics"].get("renderer", "unknown"),
             )
             stages["visual_diff"] = st_diff
             write_json(audit_dir / "visual_diff.json", st_diff)
@@ -296,8 +298,8 @@ def run_pipeline(
     elif visual_status == "passed_smoke":
         overall_status = "passed_smoke"
         warnings.append({
-            "code": "libreoffice_smoke_only",
-            "reason": "visual diff passed under LibreOffice smoke renderer (exit 3); PowerPoint COM required for exit 0",
+            "code": f"{st_render['metrics']['renderer']}_smoke_only",
+            "reason": "Visual comparison passed on a fallback renderer. Microsoft PowerPoint is required for exit 0.",
         })
     else:
         overall_status = "passed_unverified"

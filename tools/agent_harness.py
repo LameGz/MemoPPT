@@ -59,7 +59,7 @@ def _create_parser():
     sub = next(option for option in parser._actions if option.dest == "cmd")
     brief = sub.add_parser("slot-brief", help="Show per-block writing budgets before binding content")
     source = brief.add_mutually_exclusive_group(required=True)
-    source.add_argument("--id", help="Stored archetype ID")
+    source.add_argument("--id", help="Stored archetype ID (local mode only, use --blueprint for Hermes)")
     source.add_argument("--blueprint", help="Path to a blueprint JSON file")
     brief.add_argument("--library", help="Optional personal layouts.sqlite")
     brief.add_argument("--prefs", help="External memoppt.prefs/1 JSON snapshot (ignores local store)")
@@ -110,11 +110,14 @@ def _dispatch(args):
     if args.cmd != "slot-brief":
         return hermes_ppt.execute(args)
     try:
+        import prefs_contract
         import slot_solver
 
+        # Resolve the host before looking up even the path to a stored archetype.
+        mode = prefs_contract.resolve_store_mode(args.store, args.no_local_store or args.prefs is not None)
         lib_p = None
         if args.id is not None:
-            if getattr(args, "no_local_store", False) or getattr(args, "store", "auto") == "none":
+            if mode == "none":
                 raise ValueError("no_local_store_requires_blueprint_path")
             import image_store
             from personal_library import library_path
@@ -123,30 +126,16 @@ def _dispatch(args):
             bp = image_store.get_archetype(lib_p, args.id)["blueprint"]
         else:
             bp = json.loads(Path(args.blueprint).read_text(encoding="utf-8-sig"))
-            if not (getattr(args, "no_local_store", False) or getattr(args, "store", "auto") == "none") and args.library:
+            if mode == "local" and args.library:
                 from personal_library import library_path
 
                 lib_p = library_path(args.library)
         if not isinstance(bp, dict):
             raise ValueError("invalid_blueprint")
-        prefs_obj = None
-        try:
-            import prefs_contract
-
-            prefs_obj = prefs_contract.load_prefs_snapshot(
-                prefs_path=getattr(args, "prefs", None),
-                db_path=lib_p,
-                store_mode=getattr(args, "store", "auto"),
-                no_local_store=getattr(args, "no_local_store", False),
-                scope_id=getattr(args, "scope", "global"),
-            )
-        except ImportError:
-            if getattr(args, "prefs", None):
-                prefs_obj = json.loads(Path(args.prefs).read_text(encoding="utf-8-sig"))
-        try:
-            brief = slot_solver.format_slot_brief(bp, archetype_id=args.id, prefs=prefs_obj)
-        except TypeError:
-            brief = slot_solver.format_slot_brief(bp, archetype_id=args.id)
+        prefs_obj = prefs_contract.load_prefs_snapshot(
+            prefs_path=args.prefs, db_path=lib_p, store_mode=mode, scope_id=args.scope,
+        )
+        brief = slot_solver.format_slot_brief(bp, archetype_id=args.id, prefs=prefs_obj)
         return make_report("slot-brief", "passed", metrics=brief), 0
     except (ImportError, OSError, ValueError, TypeError) as exc:
         return make_report("slot-brief", "error", problems=[str(exc)]), EXIT_ERROR
@@ -179,7 +168,11 @@ def _spec(parser, action):
         required.append("confirmed")
         fields["confirmed"] = {"type": "boolean", "const": True}
     if action == "feedback":
-        schema["if"] = {"properties": {"emit_only": {"const": False}}}
+        # Consent is required only for the local write path.
+        schema["if"] = {"properties": {"emit_only": {"const": False}, "no_local_store": {"const": False},
+                                        "store": {"enum": ["auto", "local"]}}}
+        if hermes_ppt._effective_store_mode() == "none":
+            schema["if"] = False
         schema["then"] = {
             "required": ["confirmed", "sha256", "slot_map"],
             "properties": {"confirmed": {"const": True}},
@@ -255,6 +248,13 @@ def _execute(raw):
         action = req["action"]
         if action == "capabilities" and req["parameters"] == {}:
             specs = {name: _spec(commands[name], name) for name in ACTIONS}
+            if hermes_ppt._effective_store_mode() == "none":
+                # Advertise only the inputs a stateless host can use. Keep the
+                # execution parser intact for actionable errors on old requests.
+                brief = specs["slot-brief"]
+                del brief["oneOf"], brief["properties"]["id"]
+                brief["required"].append("blueprint")
+                specs["insights"]["required"].append("events")
             report = make_report(
                 "memoppt",
                 "passed",

@@ -4,7 +4,8 @@
 
 Renderer priority:
   1. Windows PowerPoint COM (`win32com.client.DispatchEx('PowerPoint.Application')`)
-     - Production-grade ground truth renderer; supports optional `--embed-fonts`.
+     - Only Microsoft PowerPoint provides production verification. WPS may
+       register the same ProgID and report the same name, so check the app path.
   2. LibreOffice fallback (`soffice --headless --convert-to pdf` -> PyMuPDF PNG)
      - Smoke test ONLY (`smoke_only: true`); cannot pass the production visual gate.
   3. If neither is available, exits with `status: "skipped"` (exit 0 with
@@ -33,14 +34,25 @@ from _ooxml import (  # noqa: E402
 )
 
 
+def _com_renderer(app_path: str) -> str:
+    """Classify the actual COM application, not its compatibility name or ProgID."""
+    if app_path:
+        folder = Path(app_path)
+        if (folder / "wpp.exe").is_file():
+            return "wps_com"
+        if (folder / "POWERPNT.EXE").is_file():
+            return "powerpoint_com"
+    return "unknown_com"
+
+
 def _render_via_powerpoint_com(
     pptx_path: Path,
     out_dir: Path,
     width: int = 1920,
     height: int = 1080,
     embed_fonts_out: Path | None = None,
-) -> list[str]:
-    """Scope all PowerPoint proxies to one process, including their teardown."""
+) -> tuple[str, list[str]]:
+    """Scope all COM proxies to one process, including their teardown."""
     if sys.platform != "win32":
         raise RuntimeError("PowerPoint COM requires Windows")
     cmd = [sys.executable, str(Path(__file__).resolve()), "--com-worker", str(pptx_path.resolve()),
@@ -52,11 +64,12 @@ def _render_via_powerpoint_com(
     if result.returncode:
         raise RuntimeError(f"COM worker exited {result.returncode}: " +
                            result.stderr.decode(errors="replace")[-500:])
-    count = int(result.stdout.strip())
+    receipt = json.loads(result.stdout)
+    count = receipt["count"]
     paths = [out_dir / f"rnd_{i:02d}.png" for i in range(1, count+1)]
     if not paths or any(not p.is_file() or not p.stat().st_size for p in paths):
         raise RuntimeError("incomplete PowerPoint export")
-    return [str(p) for p in paths]
+    return receipt["renderer"], [str(p) for p in paths]
 
 
 def _export_powerpoint(
@@ -65,16 +78,18 @@ def _export_powerpoint(
     width: int = 1920,
     height: int = 1080,
     embed_fonts_out: Path | None = None,
-) -> list[str]:
+) -> tuple[str, list[str]]:
     import pythoncom
     import win32com.client
 
     pythoncom.CoInitialize()
     app = None
     pres = None
+    renderer = "unknown_com"
     exported: list[str] = []
     try:
         app = win32com.client.DispatchEx("PowerPoint.Application")
+        renderer = _com_renderer(app.Path)
         # Open read-only without forcing a visible foreground window
         pres = app.Presentations.Open(str(pptx_path.resolve()), True, False, False)
         if embed_fonts_out is not None:
@@ -99,13 +114,13 @@ def _export_powerpoint(
         if app is not None:
             try:
                 # PowerPoint can share its application with a user's open deck.
-                if app.Presentations.Count == 0:
+                if renderer == "powerpoint_com" and app.Presentations.Count == 0:
                     app.Quit()
             except Exception:
                 pass
             app = None
         pythoncom.CoUninitialize()
-    return exported
+    return renderer, exported
 
 
 def _render_via_libreoffice(pptx_path: Path, out_dir: Path, width: int = 1920) -> list[str]:
@@ -164,19 +179,22 @@ def render_pptx(
 
     if prefer in ("auto", "com"):
         try:
-            files = _render_via_powerpoint_com(
+            renderer, files = _render_via_powerpoint_com(
                 src,
                 dst,
                 width=width,
                 height=height,
                 embed_fonts_out=Path(embed_fonts_out) if embed_fonts_out else None,
             )
+            smoke = renderer != "powerpoint_com"
             return make_report(
                 "render_pptx",
                 "passed",
+                warnings=[{"code": f"{renderer}_smoke_only",
+                           "reason": "Microsoft PowerPoint was not verified for this COM export."}] if smoke else [],
                 metrics={
-                    "renderer": "powerpoint_com",
-                    "smoke_only": False,
+                    "renderer": renderer,
+                    "smoke_only": smoke,
                     "slides_rendered": len(files),
                     "output_dir": str(dst),
                 },
@@ -232,9 +250,9 @@ def main() -> None:
     args = ap.parse_args()
 
     if args.com_worker:
-        files = _export_powerpoint(Path(args.pptx), Path(args.out_dir), args.width, args.height,
-                                   Path(args.embed_fonts) if args.embed_fonts else None)
-        print(len(files))
+        renderer, files = _export_powerpoint(Path(args.pptx), Path(args.out_dir), args.width, args.height,
+                                             Path(args.embed_fonts) if args.embed_fonts else None)
+        print(json.dumps({"renderer": renderer, "count": len(files)}))
         return
 
     try:
