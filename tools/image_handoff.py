@@ -17,6 +17,7 @@ import re
 from typing import Any
 
 from _ooxml import write_json
+import visual_media
 
 MEDIA_REQUESTS_SCHEMA = "memoppt.media-requests/2"
 ASSETS_V1_SCHEMA = "memoppt.assets/1"
@@ -54,8 +55,11 @@ def _suggested_fit(policy: str, explicit_fit: str | None = None) -> str:
     return "auto"
 
 
-def _request_id(project_id: str, page_id: str, slot_id: str, box: Any) -> str:
-    raw = json.dumps([project_id, page_id, slot_id, box], sort_keys=True, separators=(",", ":"))
+def _request_id(project_id: str, page_id: str, slot_id: str, box: Any, routing: dict[str, Any] | None = None) -> str:
+    payload: list[Any] = [project_id, page_id, slot_id, box]
+    if routing and routing.get("generation"):
+        payload.append(routing["generation"].get("prompt"))
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     return sha256(raw.encode("utf-8")).hexdigest()[:16]
 
 
@@ -82,22 +86,28 @@ def collect_media_requests(
             return
         seen_slots.add(slot_id)
         box = raw.get("slot_box") or raw.get("box")
+        if not (isinstance(box, list) and len(box) == 4) and isinstance(raw.get("box_px"), list) and len(raw["box_px"]) == 4:
+            bx, by, bw, bh = raw["box_px"]
+            box = [round(bx / 1280.0, 6), round(by / 720.0, 6), round(bw / 1280.0, 6), round(bh / 720.0, 6)]
         policy = str(raw.get("policy") or raw.get("asset_policy") or "any")
         if policy == "new_text_free_asset":
             policy = "diagram"
+        aspect = _slot_aspect(box, raw.get("aspect"))
+        routing = visual_media.route(raw, policy, aspect)
         items.append({
-            "request_id": _request_id(pid_tag, page_id, slot_id, box),
+            "request_id": _request_id(pid_tag, page_id, slot_id, box, routing),
             "page_id": page_id,
             "slot_id": slot_id,
             "block_id": block_id,
             "origin": origin,
             "box": box if isinstance(box, list) and len(box) == 4 else None,
-            "aspect": _slot_aspect(box, raw.get("aspect")),
+            "aspect": aspect,
             "min_px": _slot_min_px(box),
             "policy": policy,
-            "suggested_fit": _suggested_fit(policy, raw.get("fit")),
+            "suggested_fit": "contain" if routing["visual"].get("role") in visual_media.EVIDENCE else _suggested_fit(policy, raw.get("fit")),
             "transparent_bg": bool(raw.get("transparent_bg", False)),
             "required": bool(raw.get("required", True)),
+            **routing,
             **({"entity_id": raw["entity_id"]} if raw.get("entity_id") else {}),
             **({"asset_id": raw["asset_id"]} if raw.get("asset_id") else {}),
             **({"subject": raw["subject"]} if raw.get("subject") else {}),
@@ -197,12 +207,12 @@ def requests(project, slides):
     return result
 
 
-def _inspect_image_bytes(raw: bytes, suffix: str) -> dict[str, Any]:
+def _inspect_image_bytes(raw: bytes, suffix: str | None = None) -> dict[str, Any]:
     from PIL import Image, ImageOps
 
     with Image.open(BytesIO(raw)) as im:
         fmt = im.format
-        if fmt not in ("PNG", "JPEG") or suffix.lower() not in (".png", ".jpg", ".jpeg"):
+        if fmt not in ("PNG", "JPEG") or (suffix is not None and suffix.lower() not in (".png", ".jpg", ".jpeg")):
             raise ValueError("image_requires_png_or_jpeg")
         im.verify()
     with Image.open(BytesIO(raw)) as im2:
@@ -404,6 +414,8 @@ def supplied(path, slides, *, requests_payload: dict[str, Any] | None = None):
             raise ValueError("image_sha256_mismatch")
         info = _inspect_image_bytes(raw, src.suffix)
         check = _evaluate_fit_and_ppi(info, req, fit_mode)
+        if req and (req.get("visual") or source == "generated"):
+            visual_media.check_source(req, source, item.get("provenance"), check["effective_fit"])
 
         result[sid] = dict(
             slot_id=sid,
@@ -414,6 +426,7 @@ def supplied(path, slides, *, requests_payload: dict[str, Any] | None = None):
             sha256=digest,
             license=item["license"],
             source=source,
+            provenance=item.get("provenance") or {},
             resolved_path=str(src),
             fit_mode=check["effective_fit"],
             focal=[round(float(focal[0]), 4), round(float(focal[1]), 4)],

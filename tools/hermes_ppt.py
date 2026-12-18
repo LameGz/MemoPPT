@@ -446,6 +446,8 @@ def cmd_resolve(
     supplied_path: str | Path | None = None,
     *,
     requests_only: bool = False,
+    provider: str | Path | None = None,
+    max_images: int | None = None,
     no_local_store: bool = False,
     store_mode: str = "auto",
     scope: str | None = None,
@@ -482,6 +484,9 @@ def cmd_resolve(
     requests = image_handoff.requests(pdir, slides)
     supplied = image_handoff.supplied(supplied_path, slides, requests_payload=media_reqs_v2)
     eff_scope = scope or payload.get("scope")
+    from media_jobs import MediaJobs
+    jobs = MediaJobs(pdir, media_reqs_v2, provider, max_images)
+    req_by_slot = {r["slot_id"]: r for r in media_reqs_v2["requests"]}
 
     def _resolve_one_slot(idx: int, pid: str, slot_key: str, media: dict[str, Any]) -> None:
         if slot_key in requests or slot_key in supplied:
@@ -517,6 +522,21 @@ def cmd_resolve(
             cands = qrep.get("candidates", [])
 
         if not cands:
+            req = req_by_slot.get(slot_key)
+            if req and req.get("allow_ai_generation"):
+                generated, gen_err = jobs.resolve(req)
+                if generated is not None:
+                    media.update(generated)
+                    used_shas.add(media["sha256"])
+                    auto_bound.append({
+                        "page_id": pid,
+                        "slot_id": slot_key,
+                        "asset_id": media["asset_id"],
+                        "origin": "generated",
+                    })
+                    return
+            else:
+                gen_err = (req or {}).get("decision", "source_required")
             if required:
                 missing_assets.append({
                     "page": idx,
@@ -524,7 +544,8 @@ def cmd_resolve(
                     "slot_id": slot_key,
                     "entity_id": entity_id,
                     "subject": query,
-                    "allow_ai_generation": False,
+                    "allow_ai_generation": bool((req or {}).get("allow_ai_generation", False)),
+                    "reason": gen_err,
                 })
             return
 
@@ -605,6 +626,7 @@ def cmd_resolve(
             "auto_bound": len(auto_bound),
             "pending_contact_sheets": len(pending_sheets),
             "missing_required_assets": len(missing_assets),
+            **({"generation_jobs": jobs.jobs} if jobs.jobs else {}),
         },
         auto_bound=auto_bound,
         pending_contact_sheets=pending_sheets,
@@ -738,6 +760,9 @@ def cmd_build(
             media["resolved_path"] = str(dst_f.resolve())
             media["sha256"] = real_sha
             media["asset_id"] = aid
+            provenance = media.get("provenance") if isinstance(media.get("provenance"), dict) else {}
+            is_generated = media.get("source") == "generated"
+            credit = "AI 生成示意图" if is_generated else (provenance.get("credit") or provenance.get("reference"))
             entry = {
                 "path": str(dst_f.resolve()),
                 "id": aid,
@@ -745,6 +770,7 @@ def cmd_build(
                 "sha256": real_sha,
                 **({"fit_mode": media["fit_mode"]} if media.get("fit_mode") else {}),
                 **({"focal": media["focal"]} if media.get("focal") else {}),
+                **({"credit": credit} if credit else {}),
             }
             slot_asset_map[slot_key] = entry
             if also_pid and pid != slot_key:
@@ -753,11 +779,11 @@ def cmd_build(
                 generated_asset_shas.append(real_sha)
             assets_entries.append({
                 "id": aid,
-                "kind": "supplied",
-                "subject_type": "real_world_entity",
+                "kind": "generated" if is_generated else "supplied",
+                "subject_type": "conceptual_diagram" if is_generated else "real_world_entity",
                 "path": f"delivery_assets/{dst_f.name}",
                 "sha256": real_sha,
-                "license": media.get("license", "internal_library"),
+                "license": media.get("license", "provider_terms" if is_generated else "internal_library"),
             })
         elif required and not allow_placeholder:
             build_problems.append(f"{slot_key}: required media slot has no resolved asset (pass --allow-placeholder for drafts)")
@@ -1287,6 +1313,8 @@ def create_parser():
     p_r.add_argument("--supplied", help="Host-supplied memoppt.assets/1 or memoppt.assets/2 manifest")
     p_r.add_argument("--assets", help="Alias for --supplied (memoppt.assets/2 manifest)")
     p_r.add_argument("--requests-only", action="store_true", help="Emit memoppt.media-requests/2 JSON without querying any local DB")
+    p_r.add_argument("--provider", help="Optional image generation adapter JSON config (HTTP or local script) for eligible illustration slots")
+    p_r.add_argument("--max-images", type=int, help="Maximum number of generated illustration calls for this resolve run")
     p_r.add_argument("--no-local-store", action="store_true", help="Disable local asset DB lookup (Hermes external mode)")
     p_r.add_argument("--store", choices=("auto", "local", "none"), default="auto")
     p_r.add_argument("--scope", help="Asset scope filter (e.g. client:acme)")
@@ -1356,6 +1384,8 @@ def execute(args):
             report = cmd_resolve(
                 args.project, args.payload, args.db, getattr(args, "assets", None) or args.supplied,
                 requests_only=getattr(args, "requests_only", False),
+                provider=getattr(args, "provider", None),
+                max_images=getattr(args, "max_images", None),
                 no_local_store=getattr(args, "no_local_store", False),
                 store_mode=getattr(args, "store", "auto"),
                 scope=getattr(args, "scope", None),

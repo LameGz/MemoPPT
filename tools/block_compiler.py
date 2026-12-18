@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import block_graph  # noqa: E402
 import prefs_contract  # noqa: E402
 import slot_solver  # noqa: E402
+import visual_media  # noqa: E402
 from archetype_compiler import (  # noqa: E402
     _contrast, _ensure_contrast, _fact_values, _fit, _fmt_num, _mix, _num, _plain, _raw, _units,
     derive_tokens,
@@ -630,6 +631,43 @@ class _Compiler:
     def warn(self, code):
         self.warnings.append(f"{code}:{self.cur['id']}")
 
+    def _size_px(self, val, default):
+        """Resolve numeric or semantic size token (e.g. 'title', 'label', 'body', '18px') to px."""
+        if val is None or isinstance(val, bool):
+            return default
+        if isinstance(val, (int, float)):
+            return int(round(val)) if val > 0 else default
+        if isinstance(val, str):
+            s = val.strip().lower()
+            if s.endswith("px"):
+                s = s[:-2].strip()
+            try:
+                num = float(s)
+                return int(round(num)) if num > 0 else default
+            except ValueError:
+                pass
+            ts = self.ts
+            named = {
+                "title": ts.get("title_px", 32),
+                "display": ts.get("title_px", 32),
+                "xl": ts.get("title_px", 32),
+                "subtitle": ts.get("subtitle_px", 16),
+                "heading": ts.get("heading_px", 18),
+                "large": ts.get("heading_px", 18),
+                "lg": ts.get("heading_px", 18),
+                "body": ts.get("body_px", 15),
+                "medium": ts.get("body_px", 15),
+                "md": ts.get("body_px", 15),
+                "label": ts.get("label_px", 13),
+                "small": ts.get("label_px", 13),
+                "sm": ts.get("label_px", 13),
+                "footer": ts.get("footer_px", 12),
+                "caption": ts.get("footer_px", 12),
+            }
+            if s in named:
+                return int(round(named[s]))
+        return default
+
     # -- text fitting ------------------------------------------------------
     @staticmethod
     def para(raw, markup=None, *, size=16, min_size=14, weight=400, role="body", color=None, align="left",
@@ -959,7 +997,7 @@ class _Compiler:
             # Heavy (800) display channel on consulting slides: deck_lint warns unless fonts.json has a heavy_face.
             weight = int(_clamp(_num(props.get("title_weight")) or (800 if self.consulting else 700), 400, 900))
             sub_px = ts["subtitle_px"]
-            title = self.para(data.get("title"), size=props.get("size", ts["title_px"]), min_size=27, weight=weight,
+            title = self.para(data.get("title"), size=self._size_px(props.get("size"), ts["title_px"]), min_size=27, weight=weight,
                               role="title", color=self.role_text("title_color_role", bg) or ink, lhr=1.25,
                               align=align or "left", ls=-0.4)
             if props.get("subtitle_compact", False) or sub_px < 19:
@@ -982,7 +1020,7 @@ class _Compiler:
             if v == "kicker":
                 raw = _raw(text)
                 raw = raw.upper() if props.get("uppercase", True) else raw
-                size = int(_clamp(props.get("size", 14), 13, 15))
+                size = int(_clamp(self._size_px(props.get("size"), 14), 13, 15))
                 para = self.para(raw, size=size, min_size=12, weight=700, role="label",
                                  color=self.role_text("title_color_role", bg) or self.strong_on(role, bg),
                                  align=align or "left", lhr=1.3, ls=0.3)
@@ -996,7 +1034,7 @@ class _Compiler:
             return self.r_nav_rail(b, c, data, bg)
         if v == "formula":
             groups = [{"paras": [
-                self.para(data.get("formula") or data.get("body"), size=b["props"].get("size", 26), min_size=16,
+                self.para(data.get("formula") or data.get("body"), size=self._size_px(b["props"].get("size"), 26), min_size=16,
                           weight=700, color=self.strong_on(self.role_color(b["accent_role"]), bg), align="center",
                           lhr=1.3),
                 self.para(data.get("caption"), size=14, min_size=12, role="label", color=muted, align="center", gap=6),
@@ -1037,6 +1075,14 @@ class _Compiler:
                 paras = [self.para(heading, size=hs, min_size=15, weight=700, color=hcol, align=a, lhr=1.3)]
             else:
                 hs, bs = round(17 + 4 * k), 16 if v == "prose" else 15
+                # A measured standalone caption or title-sized line is not generic 16 px body copy.
+                # Use its original hierarchy as a starting size, then fit the new text to the box.
+                if slot.get("source") == "ooxml_measured":
+                    measured = (b.get("slots") or {}).get("type") or {}
+                    if measured.get("body_px"):
+                        bs = int(_clamp(measured["body_px"], 14, 48))
+                    if measured.get("heading_px") or not any(bodies):
+                        hs = int(_clamp(measured.get("heading_px", bs), 14, 56))
                 paras = [self.para(heading, size=hs, min_size=14, weight=700, color=hcol, align=a)]
             # A clause boundary keeps a single trailing character off its own line in Office.
             clauses = (re.split(r"(?<=[，；])", single) if props.get("bottom_strip") and isinstance(single, str)
@@ -1257,7 +1303,13 @@ class _Compiler:
             self.warn("binding_items_missing")
             return
         bg = self.bg_of(b["id"])
-        direction = b["props"].get("direction") or ("row" if c[2] / max(1, c[3]) > 1.6 else "column")
+        raw_dir = str(b["props"].get("direction") or "").strip().lower()
+        if raw_dir in ("row", "horizontal", "right", "ltr"):
+            direction = "row"
+        elif raw_dir in ("column", "vertical", "down", "ttb"):
+            direction = "column"
+        else:
+            direction = "row" if c[2] / max(1, c[3]) > 1.6 else "column"
         ratios = self.ratios(items) if b["props"].get("bars", "none") == "ratio" else None
         n = len(items)
         series = self.t["series"]
@@ -1277,6 +1329,10 @@ class _Compiler:
 
         slot = self.slot(b["id"])
         locked = slot["type"].get("num_px") if slot.get("align_group") else None
+        if not locked and n == 1 and slot.get("source") == "ooxml_measured":
+            measured = (b.get("slots") or {}).get("type") or {}
+            if measured.get("num_px"):
+                locked = _clamp(min(measured["num_px"], (c[3] - 30) / 1.2), 18, 112)
         cols = [color_of(i) for i in range(n)]
         sparks = self.spark_series(b, items)
         sp = (_SPARK_H + 4) if sparks else 0
@@ -1876,7 +1932,8 @@ class _Compiler:
         lw = (c[2] - gap * (n - 1)) / n
         divider = b["props"].get("divider", "vs" if n == 2 else "line")
         role = self.role_color(b["accent_role"])
-        icons = b["props"].get("icons") or _NODE_ICONS
+        raw_icons = b["props"].get("icons")
+        icons = raw_icons if isinstance(raw_icons, (list, tuple)) and raw_icons else _NODE_ICONS
         raw_alerts = data.get("alerts")
         want_alerts = bool(b["props"].get("alert_markers")) or (isinstance(raw_alerts, list) and bool(raw_alerts))
         drawing = []
@@ -1890,7 +1947,13 @@ class _Compiler:
                 ly, lh_ = ly + th + 8, lh_ - th - 8
             steps = lane["steps"]
             k = len(steps)
-            row = b["props"].get("direction", "row" if lw / k >= 110 else "column") == "row"
+            raw_dir = str(b["props"].get("direction") or "").strip().lower()
+            if raw_dir in ("row", "horizontal", "right", "ltr"):
+                row = True
+            elif raw_dir in ("column", "vertical", "down", "ttb"):
+                row = False
+            else:
+                row = lw / k >= 110
             col = self.t["series"][li % len(self.t["series"])] if n > 1 else role
             alerts = self.flow_alerts(raw_alerts, k, li) if want_alerts else []
             if alerts and not row:
@@ -2159,7 +2222,13 @@ class _Compiler:
     def r_media(self, b, c, data):
         x, y, w, h = c
         bg = self.bg_of(b["id"])
-        pedestal = b["props"].get("pedestal", "glow")
+        if "svg" in data:
+            raise ValueError("media_cannot_be_redrawn_as_svg")
+        visual = visual_media.bind(b["props"], data)
+        evidence = visual["role"] in visual_media.EVIDENCE
+        pedestal = b["props"].get("pedestal", "none")
+        if evidence:
+            pedestal = "none"
         acc = self.t["accent"]
         d = []
         if pedestal == "glow":
@@ -2183,19 +2252,22 @@ class _Compiler:
             raise ValueError("invalid_slot_id")
         rx, ry, rw, rh = (round(v) for v in c)
         p = b["props"]
-        fit = resolve_media_fit(p.get("fit"))
+        fit = "contain" if evidence else resolve_media_fit(p.get("fit"))
         focal = p.get("focal") or [0.5, 0.5]
+        if visual["role"] != "unclassified" and rh >= 90 and rw >= 120:
+            rh -= 24
+            c = (x, y, w, rh)
+            self.front.setdefault(b["id"], []).append(
+                f'<p data-asset-credit="{slot}" {self.attrs("credit")} data-ppt-role="footnote" '
+                f'style="position:absolute;left:{rx}px;top:{ry+rh+4}px;width:{rw}px;'
+                f'font-size:14px;line-height:18px;text-align:center;color:{self.muted_on(bg)}"></p>')
         if self.trial:
-            s = min(w / 460, h / 300)
-            tx, ty = x + (w - 460 * s) / 2, y + (h - 300 * s) / 2
-            layers = []
-            for i, col in enumerate(reversed(self.t["series"][:3])):
-                yy = 190 - 44 * i
-                layers.append(f'<g transform="translate(0 {yy})"><path d="M96 0L230 -56 364 0V14L230 70 96 14Z" '
-                              f'fill="{col}"/><path d="M96 0L230 56 364 0M230 56V70" stroke="#FFFFFF" '
-                              f'stroke-width="2" fill="none"/><path d="M96 0L230 -56 364 0 230 56Z" fill="#FFFFFF" '
-                              f'opacity=".18"/></g>')
-            self.svg(c, f'<g transform="translate({_r(tx)} {_r(ty)}) scale({s:.4f})">{"".join(layers)}</g>', "media")
+            # Keep the trial frame separate from the small, editable caption.
+            label = "待配原图" if evidence else "待配图"
+            self.back.setdefault(b["id"], []).append(
+                f'<p data-ppt="shape" {self.attrs("media")} data-media-placeholder="trial" aria-label="{label}" '
+                f'style="position:absolute;left:{rx}px;top:{ry}px;width:{rw}px;height:{rh}px;'
+                f'border:1px dashed {self.t["hairline"]}"></p>')
         elif "fit" in p or "focal" in p:
             # Explicit fit/focal: scene_to_pptx maps object-fit + object-position to a distortion-free srcRect.
             fx, fy = (f"{round(v * 100, 2):g}%" for v in focal)
@@ -2209,11 +2281,16 @@ class _Compiler:
                 f'top:{ry}px;width:{rw}px;height:{rh}px;object-fit:contain"/>')
         subject = _plain(data.get("subject"))
         self.image_requests.append({
+            **visual_media.binding_fields(visual, data),
+            "required": b["required"],
+            "allow_ai_generation": (data.get("allow_ai_generation", True) is True
+                                    and visual["role"] in visual_media.ILLUSTRATIONS
+                                    and not (data.get("asset_id") or data.get("entity_id"))),
             "fit_mode": fit, "focal": list(focal),
             "block_id": b["id"], "slot_id": slot, "page_id": self.page_id, "graph_id": self.graph_id,
             "subject": _raw(data.get("subject")) if subject else "", "asset_policy": "new_text_free_asset",
             "box_px": [rx, ry, rw, rh], "aspect_ratio": round(rw / max(1, rh), 4), "background_hex": bg,
-            "transparent_preferred": True, "pedestal": pedestal,
+            "transparent_preferred": not evidence, "pedestal": pedestal,
             "overlay_tags": len(_items(data, "overlay_tags")),
             "composition": {
                 "anchor": "center", "subject_fill": 0.72, "margins": "even", "shadow": "soft_contact_only",
@@ -2223,11 +2300,24 @@ class _Compiler:
                             f"PNG preferred, otherwise a flat {bg} background blending into the {self.t['tone']} canvas."),
             },
         })
-        self.overlay_tags(b, c, _items(data, "overlay_tags"))
+        if evidence:
+            self.image_requests[-1]["composition"] = {
+                "summary": "Keep the entire approved source image, its scale and annotations intact.",
+                "forbid": ["redraw", "generation", "crop"],
+            }
+        occupied = self.overlay_tags(b, c, _items(data, "overlay_tags"))
+        if self.trial and rw >= 68 and rh >= 24:
+            # Never cover an actual annotation just to show a trial hint.
+            left = rx + (rw - 64) / 2
+            for top in (ry + (rh - 20) / 2, ry + 2, ry + rh - 22):
+                if not any(_overlap((left - 2, top - 2, 68, 24), tag) for tag in occupied):
+                    self.p(left, top, 64, 14, self.ink_on(bg), label, label, role="label",
+                           align="center", lh=20, bg=bg, part="media-hint")
+                    break
 
     def overlay_tags(self, b, c, tags):
         if not tags:
-            return
+            return []
         x, y, w, h = c
         n = len(tags)
         size, ph = 13, 26
@@ -2238,7 +2328,7 @@ class _Compiler:
         step = (h * 0.64) / max(1, n - 1)
         if n > 1 and step < ph + 6:
             self.warn("overlay_tags_crowded")
-        drawing = []
+        drawing, occupied = [], []
         for i, tg in enumerate(tags):
             label = _heading(tg)
             raw = _raw(label)
@@ -2250,12 +2340,14 @@ class _Compiler:
                 py = y + h * 0.78 - i * step - ph / 2
                 px = x + w * 0.04 + (i * (w * 0.92 - pw) / max(1, n - 1) if n > 1 else (w * 0.92 - pw) / 2)
             px, py = _clamp(px, x, x + w - pw), _clamp(py, y, y + h - ph)
+            occupied.append((px, py, pw, ph))
             col = self.t["series"][i % len(self.t["series"])]
             drawing.append(f'<rect x="{_r(px)}" y="{_r(py)}" width="{_r(pw)}" height="{ph}" rx="{ph / 2}" fill="{col}"/>'
                            f'<circle cx="{_r(px + 10)}" cy="{_r(py + ph / 2)}" r="3" fill="{self.ink_on(col)}"/>')
             self.p(px + 16, py + (ph - lh) / 2, pw - 22, size, self.ink_on(col), _plain(label), raw, role="label",
                    weight=700, align="center", lh=lh, bg=col, part="tag")
         self.svg(c, "".join(drawing), "tags")
+        return occupied
 
     def r_icon(self, b, c, data):
         x, y, w, h = c
@@ -2345,6 +2437,8 @@ class _Compiler:
         self.svg(c, "".join(drawing), "cells")
 
     def r_free_svg(self, b, c, data):
+        if any(k in data for k in ("subject", "visual", "asset_id", "entity_id", "must_show")):
+            raise ValueError("image_binding_requires_media_block")
         markup = data.get("svg") or b["props"].get("svg")
         vb = b["props"].get("viewbox", "0 0 100 100")
         if not (isinstance(vb, str) and re.fullmatch(r"-?[\d.]+ -?[\d.]+ [\d.]+ [\d.]+", vb)):
@@ -2360,7 +2454,11 @@ class _Compiler:
             elif motif == "dots":
                 inner = "".join(f'<circle cx="{10 + 20 * i}" cy="{10 + 20 * j}" r="2.5" fill="{role}" opacity=".45"/>'
                                 for i in range(5) for j in range(5))
+            elif motif in ("accent_rule", "rule", "divider", "line"):
+                inner = f'<line x1="0" y1="50" x2="100" y2="50" stroke="{role}" stroke-width="8" stroke-linecap="round"/>'
             else:
+                if motif != "rings":
+                    self.warn("unknown_svg_motif")
                 inner = "".join(f'<circle cx="50" cy="50" r="{r}" fill="none" stroke="{role}" stroke-width="1.5" '
                                 f'opacity="{op}"/>' for r, op in ((46, .25), (34, .45), (22, .7)))
                 inner += f'<circle cx="50" cy="50" r="8" fill="{role}"/>'

@@ -250,7 +250,7 @@ def test_agent_harness_capabilities_registers_all_v52_formats():
     assert "emit_only" in out["metrics"]["actions"]["feedback"]["properties"]
     assert "no_local_store" in out["metrics"]["actions"]["prepare"]["properties"]
     assert "requests_only" in out["metrics"]["actions"]["resolve"]["properties"]
-    assert out["version"] == "5.2.0"
+    assert out["version"] == "5.3.0"
 
 
 def test_end_to_end_hermes_pure_vs_local_sqlite_parity_and_slot_brief_prefs(tmp_path):

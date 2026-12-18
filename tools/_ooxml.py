@@ -41,7 +41,7 @@ def configure_utf8_stdio() -> None:
 
 configure_utf8_stdio()
 
-KIT_VERSION = "5.2.0"
+KIT_VERSION = "5.3.0"
 
 P = "http://schemas.openxmlformats.org/presentationml/2006/main"
 A = "http://schemas.openxmlformats.org/drawingml/2006/main"

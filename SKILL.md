@@ -4,10 +4,10 @@ description: 收到用户发来的 PPT 或 PPTX、制作新幻灯片、学习好
 license: MIT
 compatibility: Python 3.10+. Trial fills require Playwright Chromium. Native visual verification uses Windows PowerPoint.
 metadata:
-  version: "5.1.0"
+  version: "5.3.0"
 ---
 
-# MemoPPT 5.1
+# MemoPPT 5.3
 
 Hermes 或其他 Coding Agent 负责和用户商量学习范围、选择设计与核对材料。MemoPPT 在本机测量、保存、试填和编译。无需连接模型供应商或新建知识库。
 
@@ -28,7 +28,8 @@ Hermes 或其他 Coding Agent 负责和用户商量学习范围、选择设计�
 3. 将本轮确认与本次文件摘要、页码、模块一一对应。明确同意后才对 `learn` 使用 `--confirmed`。整页用 `--scope layouts`，局部用 `--scope modules`，两者都要才用 `--scope both`。只选一个模块时传 `--patterns` 限制范围。各页选择不同要分别调用。不要扩大范围。按页报告新增、重复、跳过和原因。
 4. 仅学版式时，不运行素材扫描、整稿归档、`mark-final` 或 `--save-templates`。用户授权的原有图库和知识库都可选。没有知识库就用本次材料，缺少证据就列清单。查图、收图和长期记忆需分别取得同意。
 5. **收到参考截图/信息图/咨询 PDF 渲染页（PNG/JPG/WebP）时**：先用 `inspect-image <图片> --grid-out grid.png` 在本地只读测量色板、空间墨迹网格、主体栏数与品牌色覆盖；具备多模态视觉的宿主结合网格图生成不含原文和原图的 **`memoppt.blueprint/2` 可组合多面板 Block-Graph**，必须如实还原字号层级与视觉结构（用 `style.type_scale` 拉开大标题/栏标题/正文比例；白底无描边外阴影卡用 `elevated`；头在线上+下方浅底要点面板用 `ruled` + `header_above_rule: true` + `body_fill: "tint"` + `inline_lead` 同行粗体要点；横向括注用 `bracket`；左侧强调条用 `accent_left`；顶/窄侧导航用 `nav_strip`/`nav_rail`；标题/副标题品牌色用 `title_color_role`/`subtitle_color_role`/`subtitle_compact`；原生多系列图表用 `column_grouped`/`bar_grouped`/`line_series` + `chart_style: "consulting"`，自动带 `%` 单位、隐藏冗余纵轴与深色网格、右侧纵排图例；多行来源注释用 `footer`；并写无路径溯源 `source_ref`），**禁止**把多系列数据图降级成 KPI 卡片、把有栏头/阴影/品牌色的页面退化成全 `header="none"` 素颜灰框。品牌签名类特例装饰（如特殊后缀符号、旋转按钮等）走 `recipe` 交由宿主在 HTML+SVG 轨自由精作。先运行不带 `--confirmed` 的 `learn-image` 依次通过原图空间/品牌色核验、3 组诚实试填、`deck_lint`、`topology_lint(strict=True)` 与 `visual_critic`（含框内空洞、字阶层级与图表冗余告警），经用户明确同意后再带 `--confirmed --sha256` 存入隔离的 `image_archetypes` / `image_styles` 表（绝不混入 OOXML `personal_layouts`）。竖版长图仅允许 `--scope style`。新稿召回后优先按信息结构匹配，写 `bindings.json` 前先运行 `slot-brief --id <arc_id>` 获取逐块字号、行列比例与 `[min, target, max]` 字数/行数预算，再用 `apply-archetype`（返回 `budget_audit` 差额诊断，可选 `--emit-recipe`）编译全部异构区块，或用只读 `recipe` 导出动态参数化的 `memoppt.design-recipe/1`。
-6. **从复杂旧 PPTX 提取视觉风格 DNA 或多面板块图谱时**：
+6. **宿主生成 `memoppt.blueprint/2` 的硬约束速查**：`media` 块必须写 `asset_policy: "new_text_free_asset"`（或省略，禁止原图复用/裁剪）、`visual` 为对象（键取 `role/view/composition/finish/backdrop/texture/colour/clear_space`）、`focal` 为 `[x, y]` 浮点数组；`group.combinator` 仅取 `stack/grid/split/overlay`；`flow/stat.direction` 取 `row/column`；`style.ladder` 为 2–6 个 `#RRGGBB` 色值。宿主初稿可先过 `block_graph.normalize_host_blueprint` 归一化，再用 `block_graph.collect_validation_errors` 一次获取全部字段报错与合法枚举。
+7. **从复杂旧 PPTX 提取视觉风格 DNA 或多面板块图谱时**：
    - 风格 DNA：`learn-style <文件> --genre <体裁>` 两阶段预览并经 `--confirmed --sha256` 存入 `pptx_style_dna` 表，`compose --style-id` 透传（含无卡片 `flat` / 细线 `divider`），`styles --retire / --restore --confirmed` 对称停用恢复。
    - 多面板块图谱：`inspect-blocks <文件> [--pages ...]` 只读提取复杂旧稿的实测 `memoppt.blueprint/2`（不含原文原图）；`learn-blocks <文件> --genre <体裁> --page <页码>` 经 3 组跨主题试填与 `topology_lint(strict=True)` 预览后，带 `--confirmed --sha256` 存入 `image_archetypes`（永久保留 `origin="ooxml_measured"`，绝不污染 `personal_layouts`），新稿同样用 `apply-archetype` 或 `recipe` 复用。
 
@@ -38,11 +39,14 @@ Hermes 或其他 Coding Agent 负责和用户商量学习范围、选择设计�
 
 ## 制作新稿
 
+- **旗舰交付首选路径（`--engine html` HTML+SVG 混排主引擎）**：正式对外或高视觉要求交付，优先由宿主 Agent 参照参考图构图或个人库召回的版式/配方，直接编写 `1280×720` 定制 HTML + 纯几何无字 `<svg data-ppt="diagram">` + 原生 `<div data-ppt="chart">` + 外部无字商业配图（`<img data-asset-slot="...">`，可接用户授权图库或 `tools/image_provider.py` 外部生图通道），依次走 `html_fact_inject`（严格 `data-fact` 锁定事实，禁止手写未锁定数字与 `...` 截断）→ `html_to_scene` → `deck_lint --fact-lock`（必须 `problems == []` 且 `rasterized_diagram_chars == 0`）→ `scene_to_pptx --track b2` 编译为 100% 原生可编辑 PPTX。详见[HTML 编排与归档](docs/authoring-reference.md)与[混合画图法](docs/hybrid-diagram-recipes.md)。
+  - **HTML-PPT 编写硬纪律**：① 严禁在 `data-ppt="card"` 内嵌套 `data-ppt="card"`（外层大面板底框与装饰细线写 `data-ppt="bake"`，图片上的渐变暗角遮罩用纯几何无字 `<svg data-ppt="diagram">`，避免重复抽取和重叠报错）；② 禁止用 PIL 或简陋色块冒充商业配图/世界地图，视觉主图须来自真实素材或无字商业生图；③ 原生图表严禁在同一纵轴混放不同物理单位/量纲，辅指标请用图下对齐附栏呈现。
+  - **次选 / 保底路径**：`apply-archetype`（`block_compiler`）与 `--engine adaptive` 用于学版式时的 3 组自动压测、零生图快速草稿或弱模型兜底，不作为旗舰级交付的视觉上限。
 - 公司母版和当前要求优先。用 `prepare` 读取 `personal_layouts` 和 `personal_patterns`。需要跨体裁组合时用 `--mix-genres`。只在获准调用旧图库时传 `--db`。给用户说明选择依据，无需他记住模板编号。
 - 标准单按[大纲与策划稿](docs/outline-and-draft.md)执行 `plan → draft → approve-plan`。缺事实时补齐再跑。策划稿被修改先预览 `plan-sync`。收到确认才用 `--by user`，明确豁免才用 `--by waived`。快速单在单独新项目执行。
 - 简单整页按[逐元素学习与换填](docs/element-learning.md)用 `fill`。同页组合用 `compose`，核对指标数量和事实编号、图注、来源及结论。每页每种模块最多一组，图文与对比二选一。先按材料是否放得下筛选，再参考采用记录。失败时说明原因，换排法或分成两页。没有合适设计就按[编排手册](docs/authoring-reference.md)新做。
-- 有图时将 `image_request` 交给用户指定的图库或素材工具，核对图片主体、用途与来源。用 `resolve --supplied` 接收明确给定的文件，或用已授权的图库流程。拿不准时让用户选，缺图时补图或改无图排法。图像摘要只能校验文件一致性。
-- `preview` 可将整页换填和模块组合结果交付为离线 HTML。正式 PPTX 用 `build`，检查页面顺序、事实、图片和导出检查结果。退出码 3 或 4 要说明未通过 PowerPoint 桌面版真机验收。交付记录中 `filled` 表示整页，`composed` 表示已核对原生对象的组合页。
+- 有图时将 `image_request` 交给用户指定的图库、生图通道（`tools/image_provider.py`）或素材工具，核对图片主体、用途与来源。用 `resolve --supplied` 接收明确给定的文件，或用已授权的图库流程。拿不准时让用户选，缺图时补图或改无图排法。图像摘要只能校验文件一致性。
+- `preview` 可将整页换填和模块组合结果交付为离线 HTML。正式 PPTX 用 `build --engine html`（或保底路径），检查页面顺序、事实、图片和导出检查结果。退出码 3 或 4 要说明未通过 PowerPoint 桌面版真机验收。交付记录中 `filled` 表示整页，`composed` 表示已核对原生对象的组合页。
 
 ## 收到终稿
 

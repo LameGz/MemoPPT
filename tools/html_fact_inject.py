@@ -74,6 +74,12 @@ class _SlotParser(HTMLParser):
             if tag == self.active[0]:
                 self.depth += 1
             return
+        if tag == "p" and attr.get("data-asset-credit"):
+            info = self.assets.get(attr["data-asset-credit"]) or {}
+            credit = info.get("credit")
+            if credit:
+                self.changes.append((end, end, html.escape(str(credit))))
+            return
         if "data-fact" in attr:
             fid = (attr["data-fact"] or "").strip()
             if fid not in self.facts:
@@ -506,7 +512,7 @@ def _render_chart_preview_svg(obj: dict[str, Any], *, stretch_plot: bool = False
             if show_grid and ti:
                 parts.append(f'<line x1="{gx:.1f}" y1="{plot_t:.1f}" x2="{gx:.1f}" y2="{plot_b:.1f}" {grid_stroke} stroke-width="1" />')
             if show_val_axis:
-                parts.append(f'<text x="{gx:.1f}" y="{plot_b + 14:.1f}" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.7">{_fmt_chart_num(y_min + span * ti / 4.0)}</text>')
+                parts.append(f'<text data-axis-tick="1" x="{gx:.1f}" y="{plot_b + 14:.1f}" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.7">{_fmt_chart_num(y_min + span * ti / 4.0)}</text>')
         parts.append(f'<line x1="{bar_l:.1f}" y1="{plot_t:.1f}" x2="{bar_l:.1f}" y2="{plot_b:.1f}" {axis_stroke} stroke-width="1" />')
         for c_idx, cat in enumerate(categories):
             cy_top = plot_t + c_idx * slot_h + (slot_h - cluster_h) / 2.0
@@ -547,12 +553,12 @@ def _render_chart_preview_svg(obj: dict[str, Any], *, stretch_plot: bool = False
                 )
             if show_val_axis:
                 parts.append(
-                    f'<text x="{plot_l - 6:.1f}" y="{gy + 3.5:.1f}" text-anchor="end" font-size="10" '
+                    f'<text data-axis-tick="1" x="{plot_l - 6:.1f}" y="{gy + 3.5:.1f}" text-anchor="end" font-size="10" '
                     f'fill="currentColor" opacity="0.75">{_fmt_chart_num(y_min + span * frac)}</text>'
                 )
             if secondary and show_val_axis:
                 tick = line_min + (line_max - line_min) * frac
-                parts.append(f'<text x="{plot_r+5}" y="{gy+3}" font-size="10" fill="currentColor">{_fmt_chart_num(tick)}</text>')
+                parts.append(f'<text data-axis-tick="1" x="{plot_r+5}" y="{gy+3}" font-size="10" fill="currentColor">{_fmt_chart_num(tick)}</text>')
         # Category axis baseline
         parts.append(
             f'<line x1="{plot_l:.1f}" y1="{plot_b:.1f}" x2="{plot_r:.1f}" y2="{plot_b:.1f}" '

@@ -88,7 +88,15 @@ def _export_powerpoint(
     renderer = "unknown_com"
     exported: list[str] = []
     try:
-        app = win32com.client.DispatchEx("PowerPoint.Application")
+        try:
+            app = win32com.client.DispatchEx("PowerPoint.Application")
+        except pythoncom.com_error as power_error:
+            # Some WPS installations leave a stale PowerPoint alias registered. Try the
+            # native presentation server only on activation failure, never on file errors.
+            try:
+                app = win32com.client.DispatchEx("KWPP.Application")
+            except pythoncom.com_error:
+                raise power_error from None
         renderer = _com_renderer(app.Path)
         # Open read-only without forcing a visible foreground window
         pres = app.Presentations.Open(str(pptx_path.resolve()), True, False, False)

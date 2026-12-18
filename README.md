@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0F766E?style=flat-square" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/version-5.1.0-0F172A?style=flat-square" alt="Version 5.1.0">
+  <img src="https://img.shields.io/badge/version-5.3.0-0F172A?style=flat-square" alt="Version 5.3.0">
   <img src="https://img.shields.io/badge/Python-3.10%2B-2563EB?style=flat-square" alt="Python 3.10+">
   <a href="tests"><img src="https://img.shields.io/badge/tests-689%20cases-0F766E?style=flat-square" alt="689 test cases"></a>
 </p>
@@ -117,10 +117,13 @@ memoppt learn-blocks "$PPT" --page 1 --genre technical --confirmed --sha256 "$PR
 
 ---
 
-## 支柱 2：可编辑 PPTX 编译器与门禁
+## 支柱 2：可编辑 PPTX 编译器与门禁（`--engine html` 旗舰主路径）
+
+> **路径分工说明**：正式高视觉要求交付默认走 **`--engine html` 混排主引擎**——宿主 Agent 按参考构图手写 `1280×720` HTML + 纯几何无字 `<svg data-ppt="diagram">` + 原生 `<div data-ppt="chart">` + 外部无字商业配图（支持本地图库或 OpenAI 兼容生图通道 `tools/image_provider.py`），再走 `html_fact_inject → html_to_scene → deck_lint → scene_to_pptx`；`block_compiler`（`apply-archetype`）与 `--engine adaptive` 定位为学版式压测、零生图快稿和弱模型保底引擎。
 
 ```text
-HTML + SVG（数字只写 data-fact 占位符）
+HTML + 无字 SVG + 外部无字商业配图（数字只写 data-fact 占位符，禁止嵌套 data-ppt="card"）
+  → html_fact_inject（事实锁定 + 资产绑定 + 自动生成原生图表预览）
   → Chromium（Playwright 1280×720）实测 DOM 坐标与计算样式 → scene.json
   → DrawingML PPTX（原生文本框 / 形状 / 表格 / 图表 / 图片）
   → 门禁：html_to_scene · asset_provenance · deck_lint · package_guard · text_coverage · render · visual_diff · manifest

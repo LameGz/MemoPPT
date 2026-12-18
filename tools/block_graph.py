@@ -16,6 +16,11 @@ import math
 import re
 from typing import Any
 
+if __package__:
+    from . import visual_media
+else:
+    import visual_media
+
 SCHEMA_V2 = "memoppt.blueprint/2"
 BLOCK_KINDS = (
     "text",
@@ -87,7 +92,7 @@ ALLOWED_PROPS_BY_KIND = {
                        "alert_role", "alert_color", "phase_labels"}),
     "table": frozenset({"rows", "cols", "col_ratios", "col_weights"}),
     "media": frozenset({"asset_policy", "pedestal", "slot_id", "tag_positions", "overlay_tags", "tags",
-                        "overlay_tag_count", "fit", "focal"}),
+                        "overlay_tag_count", "fit", "focal", "visual"}),
     "icon": frozenset({"icon_kind", "icon_color_role", "layout"}),
     "group": frozenset({"combinator", "cols", "count", "divider", "translucent"}),
     "free_svg": frozenset({"svg", "motif", "viewbox"}),
@@ -257,14 +262,15 @@ def _validate_style(raw: Any) -> dict[str, Any]:
     if "ladder" in raw:
         lad = raw["ladder"]
         if not isinstance(lad, list) or not 2 <= len(lad) <= 6:
-            raise ValueError("invalid_style_ladder")
+            got = len(lad) if isinstance(lad, list) else type(lad).__name__
+            raise ValueError(f"invalid_style_ladder (got={got}; expected list of 2..6 #RRGGBB colors)")
         out["ladder"] = [_check_color(c) for c in lad]
     out["texture"] = raw.get("texture", "none")
     if out["texture"] not in TEXTURES:
-        raise ValueError("invalid_style_texture")
+        raise ValueError(f"invalid_style_texture (got={out['texture']!r}; allowed={list(TEXTURES)})")
     out["density"] = raw.get("density", "balanced")
     if out["density"] not in DENSITIES:
-        raise ValueError("invalid_style_density")
+        raise ValueError(f"invalid_style_density (got={out['density']!r}; allowed={list(DENSITIES)})")
     pill_h = raw.get("pill_headers", 0)
     if type(pill_h) is not int or not 0 <= pill_h <= 24:
         raise ValueError("invalid_pill_headers")
@@ -289,7 +295,7 @@ def _validate_style(raw: Any) -> dict[str, Any]:
         for key, val in ts.items():
             lo, hi = TYPE_SCALE_BOUNDS[key]
             if type(val) not in (int, float) or not math.isfinite(val) or not lo <= val <= hi:
-                raise ValueError("invalid_type_scale_value")
+                raise ValueError(f"invalid_type_scale_value (key={key}, got={val!r}; allowed={lo}..{hi})")
         out["type_scale"] = {k: (int(v) if float(v).is_integer() else round(float(v), 1)) for k, v in ts.items()}
     if (
         contrast_ratio(out["text"], out["background"]) < 4.5
@@ -318,16 +324,16 @@ def _validate_block(raw: Any, *, strict_props: bool = True) -> dict[str, Any]:
     box = _check_box(raw.get("box"))
     frame = raw.get("frame", "none")
     if frame not in FRAMES:
-        raise ValueError("invalid_block_frame")
+        raise ValueError(f"invalid_block_frame (block={bid}, got={frame!r}; allowed={list(FRAMES)})")
     tail = raw.get("tail", "none")
     if tail not in TAILS:
-        raise ValueError("invalid_block_tail")
+        raise ValueError(f"invalid_block_tail (block={bid}, got={tail!r}; allowed={list(TAILS)})")
     header = raw.get("header", "none")
     if header not in HEADERS:
-        raise ValueError("invalid_block_header")
+        raise ValueError(f"invalid_block_header (block={bid}, got={header!r}; allowed={list(HEADERS)})")
     accent_role = raw.get("accent_role", "primary")
     if accent_role not in ACCENT_ROLES:
-        raise ValueError("invalid_block_accent_role")
+        raise ValueError(f"invalid_block_accent_role (block={bid}, got={accent_role!r}; allowed={list(ACCENT_ROLES)})")
     parent = raw.get("parent")
     if parent is not None and (not isinstance(parent, str) or not _ID_RE.fullmatch(parent)):
         raise ValueError("invalid_block_parent")
@@ -355,41 +361,50 @@ def _validate_block(raw: Any, *, strict_props: bool = True) -> dict[str, Any]:
             raise ValueError(f"unsupported_block_prop: {kind}.{','.join(sorted(bad))}")
     # Kind-specific light validation
     if kind == "text" and "variant" in props and props["variant"] not in TEXT_VARIANTS:
-        raise ValueError("invalid_text_variant")
+        raise ValueError(f"invalid_text_variant (block={bid}, got={props['variant']!r}; allowed={list(TEXT_VARIANTS)})")
     if kind == "chart" and "chart_kind" in props and props["chart_kind"] not in CHART_KINDS:
-        raise ValueError("invalid_chart_kind")
+        raise ValueError(f"invalid_chart_kind (block={bid}, got={props['chart_kind']!r}; allowed={list(CHART_KINDS)})")
     if kind in ("icon", "text") and "icon_kind" in props and props["icon_kind"] not in ICON_KINDS:
-        raise ValueError("invalid_icon_kind")
+        raise ValueError(f"invalid_icon_kind (block={bid}, got={props['icon_kind']!r}; allowed={list(ICON_KINDS)})")
     for key in TEXT_COLOR_PROPS:
         if key in props and props[key] not in ACCENT_ROLES:
-            raise ValueError("invalid_block_color_role")
+            raise ValueError(f"invalid_block_color_role (block={bid}.{key}, got={props[key]!r}; allowed={list(ACCENT_ROLES)})")
     for key in _WAVE2_BOOL_PROPS.get(kind, ()):
         if key in props and type(props[key]) is not bool:
-            raise ValueError(f"invalid_{key}")
+            raise ValueError(f"invalid_{key} (block={bid}, expected bool)")
     for key in ("bottom_strip_role", "alert_role"):
         if key in props and props[key] not in ACCENT_ROLES:
-            raise ValueError(f"invalid_{key}")
+            raise ValueError(f"invalid_{key} (block={bid}, got={props[key]!r}; allowed={list(ACCENT_ROLES)})")
     if kind == "flow" and "alert_color" in props:
         _check_color(props["alert_color"])
     if kind == "chart":
         for key in ("delta_cols", "line_series_count"):
             if key in props and (type(props[key]) is not int or not 1 <= props[key] <= 2):
-                raise ValueError(f"invalid_{key}")
+                raise ValueError(f"invalid_{key} (block={bid}, expected int 1..2)")
     if kind == "group" and "combinator" in props and props["combinator"] not in COMBINATORS:
-        raise ValueError("invalid_group_combinator")
+        raise ValueError(f"invalid_group_combinator (block={bid}, got={props['combinator']!r}; allowed={list(COMBINATORS)})")
     if kind == "media":
         policy = props.get("asset_policy", "new_text_free_asset")
         if policy != "new_text_free_asset":
-            raise ValueError("media_requires_new_text_free_asset")
+            raise ValueError(
+                f"media_requires_new_text_free_asset (block={bid}, got={policy!r}; "
+                "set props.asset_policy='new_text_free_asset' or omit it)"
+            )
         props = {**props, "asset_policy": "new_text_free_asset"}
+        if "visual" in props:
+            props["visual"] = visual_media.validate(props["visual"])
+            if props["visual"].get("role") in visual_media.EVIDENCE:
+                if props.get("fit") == "cover":
+                    raise ValueError(f"evidence_requires_contain (block={bid}; set props.fit='contain')")
+                props["fit"] = "contain"
         if "fit" in props and props["fit"] not in MEDIA_FITS:
-            raise ValueError("invalid_media_fit")
+            raise ValueError(f"invalid_media_fit (block={bid}, got={props['fit']!r}; allowed={list(MEDIA_FITS)})")
         if "focal" in props:
             focal = props["focal"]
             if (not isinstance(focal, (list, tuple)) or len(focal) != 2
                     or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not 0.0 <= v <= 1.0
                            for v in focal)):
-                raise ValueError("invalid_media_focal")
+                raise ValueError(f"invalid_media_focal (block={bid}, got={focal!r}; expected [x, y] floats in 0..1)")
             props["focal"] = [round(float(v), 4) for v in focal]
 
     slots = _validate_slots(raw.get("slots") or {})
@@ -695,3 +710,345 @@ def structural_similarity(ref_graph: dict[str, Any], actual_block_ids: set[str],
         "structural_score": score,
         "has_relations": bool(req_rels),
     }
+
+
+# ---------------------------------------------------------------------------
+# Host-inferred blueprint normalization & full-pass diagnostics
+# ---------------------------------------------------------------------------
+
+_COMBINATOR_ALIASES = {
+    "row": "grid", "horizontal": "grid", "columns": "grid", "cols": "grid", "band": "grid",
+    "vertical": "stack", "column": "stack", "list": "stack",
+    "two_column": "split", "two_col": "split", "side_by_side": "split",
+    "layered": "overlay", "badge": "overlay",
+}
+_DENSITY_ALIASES = {
+    "airy": "sparse", "spacious": "sparse", "minimal": "sparse", "light": "sparse",
+    "compact": "dense", "tight": "dense", "packed": "dense",
+    "medium": "balanced", "normal": "balanced", "default": "balanced",
+}
+_ROLE_ALIASES = {
+    "text": "primary", "ink": "primary", "dark": "primary", "navy": "primary", "brand": "primary",
+    "secondary": "accent", "highlight": "accent", "info": "accent",
+    "surface": "muted", "background": "muted", "neutral": "muted", "gray": "muted", "grey": "muted", "subtle": "muted",
+    "warning": "accent_2", "danger": "accent_2", "gold": "accent_2", "warm": "accent_2", "red": "accent_2",
+}
+_TEXT_VARIANT_ALIASES = {
+    "subtitle": "prose", "lead": "prose", "heading": "prose", "body": "prose", "card": "prose", "paragraph": "prose",
+    "quote": "note", "callout": "note", "banner": "note", "takeaway": "note", "summary": "note", "caption": "note",
+    "list": "bullets", "bullet": "bullets", "checklist": "bullets",
+    "eyebrow": "kicker", "tag": "kicker", "badge": "kicker", "section": "kicker", "label": "kicker",
+    "source": "footer", "footnote": "footer",
+    "nav": "nav_strip", "tabs": "nav_strip", "header_bar": "nav_strip",
+}
+_DIRECTION_ALIASES = {
+    "horizontal": "row", "right": "row", "left_to_right": "row", "ltr": "row",
+    "vertical": "column", "down": "column", "top_to_bottom": "column", "ttb": "column",
+}
+_FOCAL_ALIASES = {
+    "center": [0.5, 0.5], "middle": [0.5, 0.5],
+    "top": [0.5, 0.25], "top_center": [0.5, 0.25], "center_top": [0.5, 0.25],
+    "bottom": [0.5, 0.75], "bottom_center": [0.5, 0.75], "center_bottom": [0.5, 0.75],
+    "left": [0.25, 0.5], "center_left": [0.25, 0.5], "middle_left": [0.25, 0.5],
+    "right": [0.75, 0.5], "center_right": [0.75, 0.5], "middle_right": [0.75, 0.5],
+    "top_left": [0.25, 0.25], "top_right": [0.75, 0.25],
+    "bottom_left": [0.25, 0.75], "bottom_right": [0.75, 0.75],
+}
+_FORBIDDEN_ASSET_POLICIES = frozenset({"reuse_source", "copy_source", "crop_source", "embed_source"})
+_ICON_KEYWORDS = (
+    ("chip", ("chip", "cpu", "gpu", "wafer", "silicon", "ic", "die", "processor")),
+    ("layers", ("layer", "stack", "3d", "hbm", "tier", "package")),
+    ("chart", ("chart", "bar", "trend", "growth", "metric", "graph", "data")),
+    ("globe", ("globe", "world", "global", "map", "earth", "network")),
+    ("people", ("people", "team", "user", "partner", "ecosystem", "group")),
+    ("bolt", ("bolt", "power", "energy", "fast", "speed", "electric", "thermal")),
+    ("shield", ("shield", "security", "safe", "protect", "trust", "yield")),
+    ("clock", ("clock", "time", "history", "roadmap", "milestone", "year")),
+    ("target", ("target", "goal", "focus", "aim", "precision")),
+    ("check", ("check", "verify", "pass", "ok", "valid", "quality")),
+    ("arrow", ("arrow", "flow", "next", "forward", "step")),
+    ("balance", ("balance", "compare", "scale", "cost", "tradeoff")),
+    ("briefcase", ("briefcase", "business", "enterprise", "company", "industry")),
+    ("compass", ("compass", "strategy", "direction", "guide", "explore")),
+)
+
+
+def _norm_role(val: Any) -> str | None:
+    if not isinstance(val, str):
+        return None
+    low = val.strip().lower().replace("-", "_").replace(" ", "_")
+    if low in ACCENT_ROLES:
+        return low
+    return _ROLE_ALIASES.get(low)
+
+
+def _norm_icon_kind(val: Any) -> str:
+    if isinstance(val, str):
+        low = val.strip().lower().replace("-", "_").replace(" ", "_")
+        if low in ICON_KINDS:
+            return low
+        for target, kws in _ICON_KEYWORDS:
+            if any(k in low for k in kws):
+                return target
+    return "spark"
+
+
+def normalize_host_blueprint(raw: Any) -> tuple[dict[str, Any], list[str]]:
+    """Deterministically normalize harmless host-LLM formatting friction on ``memoppt.blueprint/2``.
+
+    Never relaxes source-content/URL/HTML/source_crop/reuse_source safety invariants.
+    Returns ``(normalized_dict, diagnostics)``.
+    """
+    from copy import deepcopy
+
+    if not isinstance(raw, dict):
+        raise ValueError("invalid_block_graph")
+    out = deepcopy(raw)
+    diag: list[str] = []
+
+    # 1. Style normalization
+    style = out.get("style")
+    if isinstance(style, dict):
+        if "density" in style and style["density"] not in DENSITIES:
+            mapped = _DENSITY_ALIASES.get(str(style["density"]).strip().lower())
+            if mapped:
+                diag.append(f"style.density:{style['density']}->{mapped}")
+                style["density"] = mapped
+        if "ladder" in style and isinstance(style["ladder"], list):
+            valid_hex = []
+            for c in style["ladder"]:
+                if isinstance(c, str) and _HEX_RE.fullmatch(c.strip()):
+                    hc = c.strip().upper()
+                    if hc not in valid_hex:
+                        valid_hex.append(hc)
+            if len(valid_hex) > 6:
+                diag.append(f"style.ladder:trimmed_{len(valid_hex)}_to_6")
+                style["ladder"] = valid_hex[:6]
+            elif len(valid_hex) == 1:
+                fallback = style.get("accent") or style.get("primary") or "#1C5BA8"
+                if isinstance(fallback, str) and _HEX_RE.fullmatch(fallback.strip()):
+                    valid_hex.append(fallback.strip().upper())
+                else:
+                    valid_hex.append("#1C5BA8")
+                diag.append("style.ladder:padded_to_2")
+                style["ladder"] = valid_hex
+            elif len(valid_hex) >= 2 and len(valid_hex) != len(style["ladder"]):
+                diag.append("style.ladder:deduped_cleaned")
+                style["ladder"] = valid_hex
+        if "type_scale" in style and isinstance(style["type_scale"], dict):
+            clean_ts = {}
+            for k, v in style["type_scale"].items():
+                if k not in TYPE_SCALE_BOUNDS:
+                    diag.append(f"style.type_scale:dropped_unknown_{k}")
+                    continue
+                lo, hi = TYPE_SCALE_BOUNDS[k]
+                if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
+                    clamped = max(lo, min(hi, float(v)))
+                    if clamped != float(v):
+                        diag.append(f"style.type_scale.{k}:clamped_{v}->{clamped}")
+                    clean_ts[k] = int(clamped) if float(clamped).is_integer() else round(clamped, 1)
+                elif isinstance(v, (list, tuple)) and len(v) == 2 and all(isinstance(x, (int, float)) for x in v):
+                    mid = round((float(v[0]) + float(v[1])) / 2.0)
+                    clamped = max(lo, min(hi, mid))
+                    diag.append(f"style.type_scale.{k}:range_to_{clamped}")
+                    clean_ts[k] = int(clamped)
+            if clean_ts:
+                style["type_scale"] = clean_ts
+
+    # 2. Per-block normalization
+    blocks = out.get("blocks")
+    if isinstance(blocks, list):
+        for b in blocks:
+            if not isinstance(b, dict):
+                continue
+            bid = b.get("id", "?")
+            kind = b.get("kind")
+
+            # Box gentle clamp for tiny LLM rounding overshoot (<= 0.06)
+            box = b.get("box")
+            if isinstance(box, list) and len(box) == 4 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in box):
+                x, y, w, h = [float(v) for v in box]
+                changed = False
+                if -0.04 <= x < 0.0:
+                    w = max(0.01, w + x)
+                    x = 0.0
+                    changed = True
+                if -0.04 <= y < 0.0:
+                    h = max(0.01, h + y)
+                    y = 0.0
+                    changed = True
+                if 1.0 < x + w <= 1.06:
+                    w = max(0.01, round(1.0 - x, 4))
+                    changed = True
+                if 1.0 < y + h <= 1.06:
+                    h = max(0.01, round(1.0 - y, 4))
+                    changed = True
+                if changed:
+                    b["box"] = [round(x, 4), round(y, 4), round(w, 4), round(h, 4)]
+                    diag.append(f"{bid}.box:clamped_edge")
+
+            # Accent role normalization
+            if "accent_role" in b and b["accent_role"] not in ACCENT_ROLES:
+                nr = _norm_role(b["accent_role"])
+                if nr:
+                    diag.append(f"{bid}.accent_role:{b['accent_role']}->{nr}")
+                    b["accent_role"] = nr
+
+            props = b.get("props")
+            if not isinstance(props, dict):
+                continue
+
+            # Color role props normalization
+            for rk in (*TEXT_COLOR_PROPS, "bottom_strip_role", "alert_role"):
+                if rk in props and props[rk] not in ACCENT_ROLES:
+                    nr = _norm_role(props[rk])
+                    if nr:
+                        diag.append(f"{bid}.props.{rk}:{props[rk]}->{nr}")
+                        props[rk] = nr
+
+            # Group combinator aliases
+            if kind == "group" and "combinator" in props and props["combinator"] not in COMBINATORS:
+                mapped = _COMBINATOR_ALIASES.get(str(props["combinator"]).strip().lower())
+                if mapped:
+                    diag.append(f"{bid}.props.combinator:{props['combinator']}->{mapped}")
+                    props["combinator"] = mapped
+
+            # Text variant aliases
+            if kind == "text" and "variant" in props and props["variant"] not in TEXT_VARIANTS:
+                mapped = _TEXT_VARIANT_ALIASES.get(str(props["variant"]).strip().lower())
+                if mapped:
+                    diag.append(f"{bid}.props.variant:{props['variant']}->{mapped}")
+                    props["variant"] = mapped
+
+            # Flow & stat direction aliases + bool icons guard
+            if kind in ("flow", "stat") and "direction" in props:
+                d_low = str(props["direction"]).strip().lower()
+                if d_low in _DIRECTION_ALIASES:
+                    diag.append(f"{bid}.props.direction:{props['direction']}->{_DIRECTION_ALIASES[d_low]}")
+                    props["direction"] = _DIRECTION_ALIASES[d_low]
+            if kind == "flow" and "icons" in props and isinstance(props["icons"], bool):
+                diag.append(f"{bid}.props.icons:dropped_bool_{props['icons']}")
+                del props["icons"]
+
+            # Icon kind fallback
+            if kind in ("icon", "text") and "icon_kind" in props and props["icon_kind"] not in ICON_KINDS:
+                nk = _norm_icon_kind(props["icon_kind"])
+                diag.append(f"{bid}.props.icon_kind:{props['icon_kind']}->{nk}")
+                props["icon_kind"] = nk
+
+            # Media contract normalization (keep reuse_source/source_crop strictly rejected!)
+            if kind == "media":
+                pol = props.get("asset_policy")
+                if isinstance(pol, str):
+                    pl = pol.strip().lower()
+                    if pl != "new_text_free_asset" and pl not in _FORBIDDEN_ASSET_POLICIES:
+                        diag.append(f"{bid}.props.asset_policy:{pol}->new_text_free_asset")
+                        props["asset_policy"] = "new_text_free_asset"
+                elif pol is None:
+                    props["asset_policy"] = "new_text_free_asset"
+                if "visual" in props:
+                    norm_v = visual_media.normalize_visual_spec(props["visual"])
+                    if norm_v != props["visual"]:
+                        diag.append(f"{bid}.props.visual:normalized")
+                        props["visual"] = norm_v
+                    if props["visual"].get("role") in visual_media.EVIDENCE and props.get("fit") == "cover":
+                        diag.append(f"{bid}.props.fit:cover->contain(evidence)")
+                        props["fit"] = "contain"
+                if "focal" in props and isinstance(props["focal"], str):
+                    fk = props["focal"].strip().lower().replace("-", "_").replace(" ", "_")
+                    if fk in _FOCAL_ALIASES:
+                        diag.append(f"{bid}.props.focal:{props['focal']}->{_FOCAL_ALIASES[fk]}")
+                        props["focal"] = list(_FOCAL_ALIASES[fk])
+
+    # 3. Omitted elements normalization (decorative logos, page numbers, etc.)
+    omitted = out.get("omitted_elements")
+    if isinstance(omitted, list):
+        block_ids = {b.get("id") for b in (out.get("blocks") or []) if isinstance(b, dict)}
+        clean_om: list[dict[str, Any]] = []
+        used_oids: set[str] = set()
+        for idx, item in enumerate(omitted[:MAX_OMITTED_ELEMENTS]):
+            if not isinstance(item, dict):
+                continue
+            box = item.get("box")
+            if not (isinstance(box, list) and len(box) == 4 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in box)):
+                diag.append(f"omitted[{idx}]:dropped_missing_box")
+                continue
+            x, y, w, h = [float(v) for v in box]
+            x = max(0.0, min(0.99, x))
+            y = max(0.0, min(0.99, y))
+            w = max(0.01, min(1.0 - x, w))
+            h = max(0.01, min(1.0 - y, h))
+            oid = item.get("id")
+            if not isinstance(oid, str) or not _ID_RE.fullmatch(oid) or oid in used_oids:
+                oid = f"o{idx + 1:02d}"
+                while oid in used_oids:
+                    oid += "x"
+                diag.append(f"omitted[{idx}].id:assigned_{oid}")
+            used_oids.add(oid)
+            raw_kind = item.get("kind") or item.get("type") or item.get("element") or item.get("name") or "decorative_element"
+            okind = re.sub(r"[^a-z0-9_]+", "_", str(raw_kind).strip().lower()).strip("_") or "decorative_element"
+            if not _OMISSION_KIND_RE.fullmatch(okind):
+                okind = "decorative_element"
+            imp = item.get("importance")
+            if imp not in OMISSION_IMPORTANCES:
+                imp = "decorative"
+            reason = item.get("reason")
+            if reason not in OMISSION_REASONS:
+                reason = "logo" if "logo" in okind else "decorative"
+            status = item.get("status")
+            if status not in OMISSION_STATUSES:
+                status = "ignored"
+            entry: dict[str, Any] = {
+                "id": oid,
+                "kind": okind,
+                "box": [round(x, 4), round(y, 4), round(w, 4), round(h, 4)],
+                "importance": imp,
+                "reason": reason,
+                "status": status,
+            }
+            par = item.get("parent")
+            if isinstance(par, str) and par in block_ids:
+                entry["parent"] = par
+            if set(item) - _OMISSION_KEYS or entry != item:
+                diag.append(f"omitted[{oid}]:normalized")
+            clean_om.append(entry)
+        out["omitted_elements"] = clean_om
+
+    return out, diag
+
+
+def collect_validation_errors(raw: Any, *, strict_props: bool = True) -> list[str]:
+    """Collect ALL validation errors across top-level, style, and every block in one pass."""
+    errors: list[str] = []
+    if not isinstance(raw, dict):
+        return ["invalid_block_graph (expected JSON object)"]
+    try:
+        validate_block_graph(raw, strict_props=strict_props)
+        return []
+    except ValueError as first_err:
+        # Check style & each block independently so callers see every problem at once.
+        try:
+            _scan_leaks(raw)
+        except ValueError as exc:
+            errors.append(str(exc))
+        try:
+            _validate_style(raw.get("style"))
+        except ValueError as exc:
+            errors.append(str(exc))
+        raw_blocks = raw.get("blocks")
+        if isinstance(raw_blocks, list):
+            for idx, b in enumerate(raw_blocks):
+                try:
+                    _validate_block(b, strict_props=strict_props)
+                except ValueError as exc:
+                    bid = b.get("id", f"index_{idx}") if isinstance(b, dict) else f"index_{idx}"
+                    msg = str(exc)
+                    if f"block={bid}" not in msg:
+                        msg = f"{msg} (block={bid})"
+                    errors.append(msg)
+        if not errors:
+            errors.append(str(first_err))
+    # Deduplicate while preserving order
+    seen: set[str] = set()
+    return [e for e in errors if not (e in seen or seen.add(e))]
+

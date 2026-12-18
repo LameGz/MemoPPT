@@ -1,6 +1,12 @@
 # Changelog
 
-## 5.2.0 后续修复（尚未发布）
+## 5.3.0
+
+- **旗舰主路径纠错与明确分工**：在 `SKILL.md` 与 `README.md` 重新确立 **`--engine html`（1280×720 定制 HTML + 纯几何无字 `<svg data-ppt="diagram">` + 原生 `<div data-ppt="chart">` + 外部无字商业配图 + `data-fact` 事实锁）**为高视觉上限交付的首选主路径，并写死三项 HTML-PPT 硬纪律（禁止嵌套 `data-ppt="card"`、禁止用 PIL 几何块充当插图/地图、原生图表严禁混轴失真）；将 `block_compiler` / `apply-archetype` 明确降级为学版式试填压测与零生图保底引擎。
+- **接入外部无字商业生图通道与素材防线**：新增 [tools/image_provider.py](tools/image_provider.py)、[tools/media_jobs.py](tools/media_jobs.py) 与 [tools/visual_media.py](tools/visual_media.py)，支持 OpenAI 兼容 HTTP 生图协议与脚本适配器（凭据仅从环境变量读取、禁止重定向透传密钥、拦截原图裁剪/文字渗漏），配套 [tests/test_v52_image_provider_and_media_guards.py](tests/test_v52_image_provider_and_media_guards.py)。
+- **小模型蓝图契约容错与编译器 P0 修复**：`block_graph.py` 新增 `normalize_host_blueprint` 与全量报错收集 `collect_validation_errors`；修复 `block_compiler.py` / `slot_solver.py` 语义字号 token、`icons: bool` 异常、`direction: "horizontal"` 高度塌陷与未知 SVG 母题静默告警；修复 `render_pptx.py` 准确识别 WPS Presentation COM 与 Microsoft PowerPoint COM。
+
+## 5.2.0 后续修复
 
 - 新增 [`complete-blueprint`](docs/blueprint-completion.md)，按参考图和已有事实生成补齐副本。可复用同稿人工底栏和断点，自动重算按类别绑定的差值，补齐柱线组合、线尾标注、分栏图例和流程时点。缺少的目标、历史或类别保留在报告中。
 - 原图检测到两列差值而蓝图只有一列时，审查仍提示缺失的一列。相同输入重跑不会重复加列或重复生成事实。

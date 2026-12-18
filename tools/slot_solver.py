@@ -154,12 +154,48 @@ def _solve_table(b, w, h, ctx, prior, force):
     return type_, grid, {"cols": budget_cols, "rows": body_rows}, False
 
 
+def _resolve_size_px(val, ts, default):
+    if val is None or isinstance(val, bool):
+        return int(default)
+    if isinstance(val, (int, float)):
+        return int(round(val)) if val > 0 else int(default)
+    if isinstance(val, str):
+        s = val.strip().lower()
+        if s.endswith("px"):
+            s = s[:-2].strip()
+        try:
+            num = float(s)
+            return int(round(num)) if num > 0 else int(default)
+        except ValueError:
+            pass
+        named = {
+            "title": ts.get("title_px", 32),
+            "display": ts.get("title_px", 32),
+            "xl": ts.get("title_px", 32),
+            "subtitle": ts.get("subtitle_px", 16),
+            "heading": ts.get("heading_px", 18),
+            "large": ts.get("heading_px", 18),
+            "lg": ts.get("heading_px", 18),
+            "body": ts.get("body_px", 15),
+            "medium": ts.get("body_px", 15),
+            "md": ts.get("body_px", 15),
+            "label": ts.get("label_px", 13),
+            "small": ts.get("label_px", 13),
+            "sm": ts.get("label_px", 13),
+            "footer": ts.get("footer_px", 12),
+            "caption": ts.get("footer_px", 12),
+        }
+        if s in named:
+            return int(round(named[s]))
+    return int(default)
+
+
 def _solve_text(b, w, h, ctx, prior, force):
     p, ts = b["props"], ctx["ts"]
     v = p.get("variant", "prose")
     body_base = max(14, int(ts["body_px"]))
     if v == "title":
-        title = int(p.get("size") or ts["title_px"])
+        title = _resolve_size_px(p.get("size"), ts, ts["title_px"])
         sub = 16 if p.get("subtitle_compact") or ts["subtitle_px"] < 19 else max(19, int(ts["subtitle_px"]))
         type_ = _apply_force({"title_px": title, "subtitle_px": sub}, force)
         lines = max(1, min(2, int(h * 0.62 / (type_["title_px"] * 1.25))))
@@ -179,7 +215,7 @@ def _solve_text(b, w, h, ctx, prior, force):
         lines = max(1, int(h / (px * 1.35)))
         return type_, {"lines_max": lines}, {"chars": _chars(int(w / px) * lines)}, True
     if v == "formula":
-        type_ = _apply_force({"formula_px": int(p.get("size") or 26), "label_px": 14}, force)
+        type_ = _apply_force({"formula_px": _resolve_size_px(p.get("size"), ts, 26), "label_px": 14}, force)
         return type_, {}, {"chars": _chars(int(w / type_["formula_px"]))}, True
     if v == "bullets":
         n = _int(p.get("count"), 3)

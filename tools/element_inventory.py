@@ -302,6 +302,8 @@ def _chart(root, theme):
                     series.append(dict(index=_attrs(_find(ser, "c:idx")).get("val"), data=data,
                                        fill=_fill(_find(ser, "c:spPr"), theme)))
                 charts.append(dict(kind=_tag(el), series=series, labels=_tree(_find(el, "c:dLbls")),
+                                   direction=_attrs(_find(el, "c:barDir")).get("val"),
+                                   grouping=_attrs(_find(el, "c:grouping")).get("val"),
                                    axes=[x.get("val") for x in el.findall("c:axId", NS)]))
             if _tag(el) in {"catAx", "valAx", "dateAx", "serAx"}:
                 axes.append(dict(kind=_tag(el), fields={_tag(c): _attrs(c) for c in el if c.attrib},
@@ -538,6 +540,8 @@ class _Deck:
                     node["children"] = walk(shape, key, m, node["hidden"])
                 elif tag == "pic":
                     node.update(self.media(part, shape))
+                    if meta.get("descr") or meta.get("title"):
+                        node["media_description"] = " ".join((meta.get("title", ""), meta.get("descr", "")))
                     if not node["media"] and not node["svg_part"]:
                         warnings.append(dict(code="no_internal_picture", id=key))
                     if node["svg_rid"] and not node["svg_part"]:

@@ -9,12 +9,13 @@ import re
 from statistics import median
 
 if __package__:
-    from . import block_graph, element_inventory, layout_relations, style_dna
+    from . import block_graph, element_inventory, layout_relations, style_dna, visual_media
 else:
     import block_graph
     import element_inventory
     import layout_relations
     import style_dna
+    import visual_media
 
 
 def _area(box):
@@ -152,12 +153,29 @@ def _clusters(slide, canvas):
             if kind == "picture":
                 if _area(box) < .0004:
                     continue
-                kind = "media" if _area(box) >= .009 else "icon"
+                identified = visual_media.classify(n.get("name", "") + " " + n.get("media_description", ""))
+                kind = "media" if _area(box) >= .009 or identified != "unclassified" else "icon"
             props = {}
+            if kind == "media":
+                props["visual"] = visual_media.from_picture(n, nodes.values())
+                props["pedestal"] = "none"
             if kind == "table":
                 props = {"rows": len(n["table"]["rows"]), "cols": len(n["table"]["columns_emu"])}
             if kind == "chart":
-                props = {"series_count": sum(len(c["series"]) for c in n["chart"]["charts"])}
+                charts = n["chart"]["charts"]
+                props = {"series_count": sum(len(c["series"]) for c in charts)}
+                if len(charts) == 1:
+                    chart = charts[0]
+                    if chart["kind"] == "lineChart":
+                        props["chart_kind"] = "line_series"
+                    elif chart["kind"] == "barChart" and chart.get("grouping") in ("stacked", "clustered"):
+                        axis = "bar" if chart.get("direction") == "bar" else "column"
+                        if chart["grouping"] == "stacked":
+                            props["chart_kind"] = axis + "_stacked"
+                        elif props["series_count"] > 1:
+                            props["chart_kind"] = axis + "_grouped"
+                        else:
+                            props["chart_kind"] = "hbar_compare" if axis == "bar" else "vbar_trend"
             item = _candidate([n], box, kind, props)
             if owner and _area(nodes[owner]["normalized_box"]) <= 1.35*_area(box):
                 item["frame"] = _frame(nodes[owner])
@@ -229,20 +247,56 @@ def _merge(target, item):
         target["header"] = "pill"
 
 
-def _compact(items):
-    # Under the schema cap, retain native types and merge neighbouring text
-    # by minimum enclosing area added, rather than truncating the reading order.
+def _compact(items, nodes=None):
+    # A dense slide can carry dozens of tiny navigation glyphs. Never absorb a real
+    # figure, a table or a chart into their enclosing box just to meet the block cap.
+    omitted = []
+    if len(items) > 24 and nodes:
+        repetitions = defaultdict(list)
+        for item in items:
+            if item["kind"] != "media":
+                continue
+            pic = next((nodes[k] for k in item["members"] if nodes[k]["kind"] == "picture"), None)
+            if pic and pic.get("picture_index"):
+                repetitions[pic["picture_index"]].append(item)
+        for copies in sorted(repetitions.values(), key=len, reverse=True):
+            if len(items) <= 24 or len(copies) == 1:
+                break
+            # Collapse only instances of the same part AND crop. Their repetition may
+            # convey a data value in the source, so do not invent that count in a new draft.
+            first = copies[0]
+            for other in copies[1:]:
+                _merge(first, other)
+                items.remove(other)
+            first["source_instances"] = len(copies)
+            omitted.append({"id": f"repeat_{len(omitted)+1}", "kind": "picture_repetition",
+                            "box": _clip(first["box"]), "importance": "critical",
+                            "reason": "intentionally_simplified", "status": "approximated"})
+    if len(items) > 24:
+        icons = sorted((i for i in items if i["kind"] == "icon"), key=lambda i: _area(i["box"]))
+        deferred = icons[:len(items) - 24]
+        if deferred:
+            box = deferred[0]["box"]
+            for icon in deferred:
+                box = _union(box, icon["box"])
+                items.remove(icon)
+            omitted.append({"id": "deferred_icons", "kind": f"icons_{len(deferred)}", "box": _clip(box),
+                            "importance": "minor", "reason": "intentionally_simplified", "status": "omitted"})
     while len(items) > 24:
         def cost(pair):
             a, b = pair
             penalty = sum(i["kind"] != "text" for i in pair)
             gap = _area(_union(a["box"], b["box"])) - _area(a["box"]) - _area(b["box"])
             return penalty, gap
-        a, b = min(combinations(items, 2), key=cost)
+        movable = [item for item in items if item["kind"] not in ("media", "chart", "table")]
+        if len(movable) < 2:
+            raise ValueError("native_block_capacity_exceeded")
+        a, b = min(combinations(movable, 2), key=cost)
         if a["kind"] == "text" and b["kind"] != "text":
             a, b = b, a
         _merge(a, b)
         items.remove(b)
+    return omitted
 
 
 def _declare_overlays(blocks):
@@ -375,7 +429,7 @@ def _text_slots(block, texts):
 
 def _extract(slide, canvas, dna):
     items, arrows, nodes = _clusters(slide, canvas)
-    _compact(items)
+    omitted = _compact(items, nodes)
     if len(items) < 2:
         raise ValueError(f"insufficient_measured_blocks: page {slide['page']}")
     items.sort(key=lambda item: (round(item["box"][1], 2), item["box"][0]))
@@ -385,6 +439,17 @@ def _extract(slide, canvas, dna):
         block = {key: item[key] for key in ("id", "kind", "frame", "header", "props")}
         block["box"] = _clip(item["box"])
         block["evidence"] = {"basis": "ooxml_measured"}
+        if block["kind"] == "media":
+            if item.get("source_instances"):
+                block["evidence"]["source_instances"] = item["source_instances"]
+            picture = next((nodes[k] for k in sorted(item["members"]) if nodes[k]["kind"] == "picture"), None)
+            if picture and str(picture.get("source_id", "")).isdigit():
+                block["evidence"]["picture_id"] = int(picture["source_id"])
+                block["evidence"]["appearance_measured"] = bool(picture.get("appearance"))
+                if picture.get("svg_part"):
+                    block["evidence"]["original_vector"] = True
+                if picture.get("picture_index"):
+                    block["evidence"]["picture_index"] = picture["picture_index"]
         if block["kind"] == "chart":
             block["editable"] = "native_chart"
         elif block["kind"] in ("table", "text", "stat"):
@@ -402,6 +467,7 @@ def _extract(slide, canvas, dna):
         "schema": block_graph.SCHEMA_V2, "origin": "ooxml_measured", "geometry_basis": "ooxml_measured",
         "source_content": "excluded", "source_aspect": f"{w//divisor}:{h//divisor}",
         "style": _style(dna, blocks, nodes), "blocks": blocks,
+        "omitted_elements": omitted,
         "relations": _relations(arrows, items, canvas),
     })
 
@@ -410,6 +476,7 @@ def extract_deck_block_graphs(pptx_path, pages=None) -> list[dict]:
     """Extract selected one-based pages in deck order, reusing a common palette."""
     pages = None if pages is None else list(pages)
     deck = element_inventory.inventory_pptx(pptx_path, pages)
+    visual_media.measure_pictures(deck, pptx_path)
     dna = style_dna.resolve_style_dna(style_dna.extract_deck_style_dna(pptx_path, pages))
     return [_extract(slide, deck["canvas"], dna) for slide in deck["slides"]]
 
