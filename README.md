@@ -9,7 +9,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0F766E?style=flat-square" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/version-5.3.0-0F172A?style=flat-square" alt="Version 5.3.0">
   <img src="https://img.shields.io/badge/Python-3.10%2B-2563EB?style=flat-square" alt="Python 3.10+">
-  <a href="tests"><img src="https://img.shields.io/badge/tests-689%20cases-0F766E?style=flat-square" alt="689 test cases"></a>
+  <a href="tests"><img src="https://img.shields.io/badge/tests-919%20cases-0F766E?style=flat-square" alt="919 test cases"></a>
 </p>
 
 <p align="center">
@@ -81,9 +81,25 @@ MemoPPT 的“学习”不是微调权重，而是把版式几何、配色、面
   <img src="docs/assets/v50_three_styles_triptych.png" alt="同一套块图谱编译器在三种完全不同风格上的输出" width="100%">
 </p>
 
-### 5.2 旧原型自动补齐（开发版）
+### v5.3.0 更新：主路径纠偏回 HTML+SVG 混排 + 外部无字商业生图
 
-已有参考图、旧版块图谱和试填数据时，用 `memoppt complete-blueprint` 生成可回退的副本。它会核对事实、补齐能确认的结构，并把缺少的历史序列、比较基准和待复核的表格列出来。支持复用同一份内容的人工底栏和流程断点。详见[旧原型补齐与复核](docs/blueprint-completion.md)。
+用真实行业报告实测完 v5.1 / v5.2 后发现，单靠固定 `block_compiler` 块图谱加本地几何占位框，哪怕质检全绿也容易卡在“素颜线框稿”上限；**v5.3.0** 将交付主路径正式纠偏并补齐三块能力：
+
+- **确立 `--engine html` 为旗舰首选路径**：`SKILL.md` 与 `README.md` 明确高视觉要求交付默认由宿主 Agent 编写 `1280×720` 定制 HTML + 纯几何无字 `<svg data-ppt="diagram">` + 原生 `<div data-ppt="chart">` + 外部无字商业配图，再走 `html_fact_inject → html_to_scene → deck_lint --fact-lock → scene_to_pptx`；同时写死三条硬纪律（禁止嵌套 `data-ppt="card"`、禁止 PIL 几何块冒充插图/地图、原生图表严禁混轴失真）。`block_compiler`（`apply-archetype`）退回学版式试填压测与零生图保底引擎。
+- **接通外部无字商业生图通道**：新增 `tools/image_provider.py`、`tools/media_jobs.py` 与 `tools/visual_media.py`，支持任意 OpenAI 兼容 HTTP 生图协议与脚本适配器（凭据仅从环境变量读取、禁止重定向透传密钥、拦截原图裁剪与文字渗漏）。
+- **契约容错与真机口径严谨化**：`block_graph.py` 新增 `normalize_host_blueprint` 与全量报错收集 `collect_validation_errors`；修复 `slot_solver` / `block_compiler` 多处边界异常；`render_pptx.py` 严格区分 WPS Presentation COM 与 Microsoft PowerPoint COM（WPS 标记 `smoke_only: true`，不冒充微软真机验收）。
+
+<p align="center">
+  <img src="docs/assets/v53_html_engine_compare_redacted.png" alt="MemoPPT v5.3 路线纠偏前后对比：左为同色脱敏参考骨架，中为旧蓝图线框版，右为 HTML+SVG 主引擎配外部无字商业图成品" width="100%">
+</p>
+
+<p align="center">
+  <sub>左：原参考页（已做同色系脱敏，不暴露原文、Logo 与人物）。中：旧蓝图线框路径。右：v5.3 <code>--engine html</code> 混排主路径 + 外部无字商业配图（<code>deck_lint = 0</code>、<code>rasterized_diagram_chars = 0</code>、100% 原生可编辑，本机由 WPS COM 导出实拍）。</sub>
+</p>
+
+### v5.2.0 更新：旧原型自动补齐与无状态宿主接口
+
+已有参考图、旧版块图谱和试填数据时，用 `memoppt complete-blueprint` 生成可回退的副本。它会核对事实、补齐能确认的结构，并把缺少的历史序列、比较基准和待复核的表格列出来。支持复用同一份内容的人工底栏和流程断点。详见[旧原型补齐与复核](docs/blueprint-completion.md)与[Hermes 插件协议](docs/HERMES_PLUGIN_CONTRACT.md)。
 
 ### v5.1.0 更新：修掉“素颜灰框”与假验收
 
@@ -117,7 +133,7 @@ memoppt learn-blocks "$PPT" --page 1 --genre technical --confirmed --sha256 "$PR
 
 ---
 
-## 支柱 2：可编辑 PPTX 编译器与门禁（`--engine html` 旗舰主路径）
+## 支柱 2：可编辑 PPTX 编译器与门禁
 
 > **路径分工说明**：正式高视觉要求交付默认走 **`--engine html` 混排主引擎**——宿主 Agent 按参考构图手写 `1280×720` HTML + 纯几何无字 `<svg data-ppt="diagram">` + 原生 `<div data-ppt="chart">` + 外部无字商业配图（支持本地图库或 OpenAI 兼容生图通道 `tools/image_provider.py`），再走 `html_fact_inject → html_to_scene → deck_lint → scene_to_pptx`；`block_compiler`（`apply-archetype`）与 `--engine adaptive` 定位为学版式压测、零生图快稿和弱模型保底引擎。
 
@@ -185,7 +201,7 @@ Windows 装好桌面版 PowerPoint 与 `pywin32`（`pip install ".[extract,rende
 | 离线 HTML 预览、旧稿学习与模块组合 | ✓ | ✓ |
 | 生成 PPTX 文件 | ✓（未做真机视觉验收） | ✓ |
 | 正式视觉验收（构建门禁退出码 `0`） | ✗ | ✓ |
-| 完整测试集（仓库共收集 `549` 项用例） | 待实测（无 COM 硬依赖，但字体候选不含 macOS 路径） | Windows 实测 v4.4–v5.0 与核心回归 `230 passed`（`python -m pytest` 需 `.[extract,render,dev]`） |
+| 完整测试集（仓库共收集 `919` 项用例） | 待实测（无 COM 硬依赖，但字体候选不含 macOS 路径） | Windows 实测全部 `test_v5*.py` 回归 `418 passed, 1 skipped`（`python -m pytest` 需 `.[extract,render,dev]`） |
 
 | 退出码 | 准确含义 |
 | :---: | --- |
