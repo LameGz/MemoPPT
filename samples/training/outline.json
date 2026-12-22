@@ -1,0 +1,230 @@
+{
+  "genre": "technical",
+  "page_budget": {
+    "min": 8,
+    "max": 8
+  },
+  "governing_thought": "先核对合格件数与总件数，再用同一产量配比比较两天的表现。",
+  "training": {
+    "audience": "制造一线班组长 · 模拟数据练习",
+    "objective": "看到分组趋势和总体趋势相反时，能核对分母、做固定配比对照，并说清判断边界。",
+    "misconception": "两条线良率都变好，全厂一定变好。若数字相反，必然有人算错。",
+    "debrief": "两条线当天各提高了十个百分点，但当天大部分产品改由良率相对较低的乙线生产。核对两天的件数后，三行报表可以同时成立。"
+  },
+  "cover": {
+    "page_id": "case",
+    "claim": "两条产线良率都升了，全厂为何下降？",
+    "subtitle": "早会上的两份日报，哪份算错了？",
+    "eyebrow": "班组长培训 · 模拟案例"
+  },
+  "parts": [
+    {
+      "part_id": "read",
+      "part_title": "从日报还原现场",
+      "part_claim": "只看百分比，无法复算全厂良率。",
+      "pages": [
+        {
+          "page_id": "report",
+          "intent": "metrics",
+          "claim": "两条线都提高，全厂却下降",
+          "supports": [
+            "rateA",
+            "rateB",
+            "total"
+          ],
+          "points": [
+            {
+              "text": "甲线良率",
+              "fact": "rateA"
+            },
+            {
+              "text": "乙线良率",
+              "fact": "rateB"
+            },
+            {
+              "text": "全厂良率",
+              "fact": "total"
+            }
+          ],
+          "teach": {
+            "role": "observe",
+            "ask": "先看昨天和今天的良率。哪一行最可疑？",
+            "focus": "先读甲、乙两行，再看全厂。箭头左边是昨天，右边是今天。",
+            "explain": "请大家先表态。暂时别选责任人，先说复算全厂良率还缺哪个数。"
+          }
+        },
+        {
+          "page_id": "counts",
+          "intent": "compare",
+          "claim": "两天各做一百件，分工却换了",
+          "supports": [
+            "countA",
+            "countB"
+          ],
+          "points": [
+            {
+              "text": "甲线　合格数 / 生产数",
+              "fact": "countA"
+            },
+            {
+              "text": "乙线　合格数 / 生产数",
+              "fact": "countB"
+            }
+          ],
+          "teach": {
+            "role": "evidence",
+            "ask": "百分比背后，两条线各做了多少件？",
+            "focus": "看斜线右边。甲从九十件变成十件，乙从十件变成九十件。",
+            "explain": "昨天甲做得多，今天乙做得多。两天总数相同，每条线在合计时所占的份量却变了。"
+          }
+        },
+        {
+          "page_id": "combine",
+          "intent": "compare",
+          "claim": "合格件数相加，再除以总件数",
+          "supports": [
+            "before",
+            "after"
+          ],
+          "points": [
+            {
+              "text": "昨天　甲与乙合计",
+              "fact": "before"
+            },
+            {
+              "text": "今天　甲与乙合计",
+              "fact": "after"
+            }
+          ],
+          "teach": {
+            "role": "mechanism",
+            "ask": "用刚才的件数，能把两份日报都算对吗？",
+            "focus": "昨天加八十一和六，今天加十和六十三。两天各自的分母都是一百。",
+            "explain": "总体良率按每条线的产量加权。直接平均两条线的百分比，就相当于假定两条线做得一样多。",
+            "analogy": "把两筐产品倒到一起，再数合格件。每一件产品各算一次。",
+            "limit": "必须使用相同的检验口径，同一件返工产品不能在两筐里各算一次。"
+          }
+        }
+      ]
+    },
+    {
+      "part_id": "judge",
+      "part_title": "分开看良率与产量配比",
+      "part_claim": "换配比重算，可以看出构成变化的影响。",
+      "pages": [
+        {
+          "page_id": "hold",
+          "intent": "chart",
+          "claim": "沿用昨天的分工，今天可达九成七",
+          "subtitle": "假设两条线各自的良率不变，只调整产量配比。",
+          "chart": {
+            "type": "column",
+            "title": "全厂良率（%）",
+            "categories": ["昨天实际", "今天按原配比试算", "今天实际"],
+            "series": [
+              {"name": "全厂良率", "values": [{"fact": "original"}, {"fact": "fixed"}, {"fact": "actual"}]}
+            ],
+            "point_colors": ["#446482", "#9A4B19", "#006C64"],
+            "data_labels": true
+          },
+          "supports": [
+            "original",
+            "fixed",
+            "actual"
+          ],
+          "points": [
+            {
+              "text": "昨天的实际结果",
+              "fact": "original"
+            },
+            {
+              "text": "今天按昨天配比试算",
+              "fact": "fixed"
+            },
+            {
+              "text": "今天的实际结果",
+              "fact": "actual"
+            }
+          ],
+          "teach": {
+            "role": "contrast",
+            "ask": "如果今天仍由甲做九十件、乙做十件呢？",
+            "focus": "先看后两行。两种算法用的都是今天各线的良率。",
+            "explain": "按昨天的配比，甲合格九十件，乙合格七件，共九十七件。实际配比下合格七十三件。九十七是试算值，不能填进实绩栏。",
+            "fixed": "今天甲线良率百分之百，乙线百分之七十，总量一百件。",
+            "change": "把今天甲十件、乙九十件的配比换成昨天的甲九十件、乙十件。"
+          }
+        },
+        {
+          "page_id": "limit",
+          "intent": "compare",
+          "claim": "单日数据还不能证明工艺改善",
+          "supports": [],
+          "points": [
+            {
+              "text": "两条线当天的合格比例确实都提高了。",
+              "source": "教学案例"
+            },
+            {
+              "text": "还要查两天的产品难度、抽样方法和检验口径是否一致。",
+              "source": "教学案例"
+            }
+          ],
+          "teach": {
+            "role": "boundary",
+            "ask": "这就能证明两条线的工艺都进步了吗？",
+            "focus": "只看今天甲线的十件，再回看昨天甲线的九十件。",
+            "explain": "样本量和产品构成可能不同。试算隔离的是配比差异，工艺是否改善还要看可比批次与更多记录。"
+          }
+        },
+        {
+          "page_id": "check",
+          "intent": "sequence",
+          "claim": "早会先核件数，再核配比和口径",
+          "supports": [],
+          "points": [
+            {
+              "text": "查原始记录，核对合格件和总件数。",
+              "source": "教学案例"
+            },
+            {
+              "text": "按同一配比重算，把试算和实绩分列。",
+              "source": "教学案例"
+            },
+            {
+              "text": "核对产品与检验条件，再讨论工艺变化。",
+              "source": "教学案例"
+            }
+          ],
+          "teach": {
+            "role": "action",
+            "ask": "现在回到早会，你会让谁先拿什么记录？",
+            "focus": "请一人负责找两天的分线产量和合格数，另一人核对检验条件。",
+            "explain": "先复算总数，确认各表口径，再讨论配比。不要根据一行总良率给工艺团队定责。"
+          }
+        }
+      ]
+    }
+  ],
+  "closing": {
+    "page_id": "transfer",
+    "intent": "summary",
+    "claim": "明天两条线各做一半，预计良率是多少？",
+    "subtitle": "假设甲、乙各做五十件，良率分别保持在百分之百和百分之七十。",
+    "supports": [
+      "mixA",
+      "mixB"
+    ],
+    "points": [
+      {
+        "text": "甲线　预计产量与良率",
+        "fact": "mixA"
+      },
+      {
+        "text": "乙线　预计产量与良率",
+        "fact": "mixB"
+      }
+    ],
+    "answer": "预计 85%。甲线合格 50 件，乙线合格 35 件，合计 85 件除以 100 件。只有两线产量相等，这里才能直接平均两个百分比。答出数值后，还要说明这是条件推算。"
+  }
+}

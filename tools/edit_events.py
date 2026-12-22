@@ -204,7 +204,7 @@ def _signature(page):
 
 
 def diff_pptx_edits(generated_pptx, finalized_pptx, *, edit_map=None,
-                    delivery_group_id=None, scope_id="global"):
+                    delivery_group_id=None, scope_id="global", track_native=False):
     original, final = map(read_pptx_anchors, (generated_pptx, finalized_pptx))
     if edit_map is None and isinstance(generated_pptx, (str, Path)):
         sidecar = Path(generated_pptx).with_suffix(".edit_map.json")
@@ -217,7 +217,15 @@ def diff_pptx_edits(generated_pptx, finalized_pptx, *, edit_map=None,
     if len(deliveries) > 1 or (edit_map is not None and (
             edit_map.get("schema") != EDIT_MAP_SCHEMA or edit_map.get("delivery_id") != delivery)):
         raise ValueError("edit map or delivery mismatch")
-    metadata = {p["page_uid"]: p for p in (edit_map or {}).get("pages", [])}
+    metadata = {}
+    delivery_pages = {}
+    for p in (edit_map or {}).get("pages", []):
+        index, uid = p["slide_index"], p["page_uid"]
+        if (type(index) is not int or not 0 <= index < len(original) or not uid or uid in metadata
+                or original[index]["page_uid"] != uid or original[index]["sld_id"] != p["sld_id"]):
+            raise ValueError("edit map page mismatch")
+        metadata[uid] = p
+        delivery_pages[uid] = index + 1
     matches = []
     original_ids = {p["sld_id"] for p in original}
     for page in original:
@@ -312,9 +320,16 @@ def diff_pptx_edits(generated_pptx, finalized_pptx, *, edit_map=None,
                 if not any(b for _, b in members):
                     emit("block_deleted", "block_presence", 1, 0, members[0][0])
         outcome = "replaced" if extra and pairs and not ids else "adjusted" if changed else "adopted"
+        if track_native:
+            # A surviving page title alone does not preserve the composition.
+            before = {s["kind"] for s in page["shapes"]}
+            after = {s["kind"] for s in other["shapes"]}
+            if (before - after) & {"chart", "table", "image"}:
+                outcome = "replaced"
         emit(outcome, "page_outcome", 1, int(outcome != "replaced"))
     summary["repairs"] = sum(e["is_repair"] for e in events.values())
     return dict(schema=EDIT_EVENTS_SCHEMA, delivery_sha=None, final_sha=None,
                 delivery_group_id=token(delivery_group_id or delivery or "unanchored"),
                 scope_id=token(scope_id), edit_map_present=edit_map is not None,
+                delivery_id=token(delivery), delivery_pages=delivery_pages,
                 events=list(events.values()), summary=summary)

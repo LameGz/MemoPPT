@@ -1101,6 +1101,8 @@ _EXTRACT_JS = r"""
   return {
     viewport: { width: SLIDE_W, height: SLIDE_H },
     archetype_id: root.getAttribute('data-ppt-archetype-id'),
+    page_id: document.querySelector('meta[name="ppt-page-id"]')?.content,
+    catalog_entry: document.querySelector('meta[name="ppt-catalog-entry"]')?.content,
     speaker_notes: speakerNotes,
     baked_photo_warnings: bakedPhotoWarnings,
     elements,
@@ -1462,6 +1464,9 @@ def extract_deck(
                     },
                     "elements": extracted["elements"],
                 }
+                for key in ("page_id", "catalog_entry"):
+                    if extracted.get(key):
+                        slide_entry[key] = extracted[key]
                 if extracted.get("archetype_id"):
                     slide_entry["archetype_id"] = extracted["archetype_id"]
                 if extracted.get("speaker_notes"):

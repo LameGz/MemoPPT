@@ -83,9 +83,11 @@ def _candidates(path, genre=None):
                  "adopted": used, "replaced": changed} for key,g,raw,used,changed in rows]
 
 
-def recall(genre, path=None):
+def recall(genre, path=None, *, decoded_layouts=None):
     result = []
     for row in _candidates(library_path(path), genre):
+        if decoded_layouts is not None:
+            decoded_layouts.append(row.copy())
         layout = row.pop("layout")
         result.append({**row, "intent": layout["intent"], "slots": slots(layout),
                        "version": layout["schema"]})
@@ -431,6 +433,52 @@ def register(sub):
             cmd.add_argument("--confirmed", action="store_true")
 
 
+def _feedback_status(count, reason):
+    return dict(status="recorded" if count else "skipped", count=count, reason="new_votes" if count else reason)
+
+
+def _bind_delivery(payload, slots, generated, delivery):
+    """Only called after record_feedback has verified this exact slot map."""
+    import edit_events
+    from collections import Counter
+
+    payload["delivery_sha"] = delivery
+    rows = slots["slides"]
+    counts = Counter(r["page_num"] for r in rows)
+    arcs = {r["page_num"]: r["archetype_id"] for r in rows
+            if r.get("archetype_id") and counts[r["page_num"]] == 1}
+    planned = {r["page_num"]: r for r in rows if "realized" in r}
+    if not arcs and not planned:
+        return
+    pages = payload["delivery_pages"]
+    if not (arcs.keys() | planned.keys()) <= set(pages.values()):
+        for num, page in enumerate(edit_events.read_pptx_anchors(generated), 1):
+            uid = page["page_uid"] or f'p_{page["sld_id"]}'
+            if num in arcs or num in planned:
+                pages[uid] = num
+    if planned:
+        from design_plan_lint import voting_archetype
+        payload["delivery_group_id"] = slots.get("delivery_group_id") or delivery
+        # An HTML edit map can still carry an obsolete prototype. Only the
+        # measured, uniquely aligned slot is authoritative for planned pages.
+        trusted = []
+        for event in payload["events"]:
+            num = pages.get(event["page_uid"])
+            if num not in planned or counts[num] != 1 or planned[num]["realized"].get("verified") is not True:
+                continue
+            arc = voting_archetype(planned[num])
+            event["archetype_id"] = arc if arc and arcs.get(num) == arc else ""
+            trusted.append(event)
+        payload["events"] = trusted
+        return
+    for ev in payload["events"]:
+        arc = arcs.get(pages.get(ev["page_uid"]))
+        if arc:
+            if ev.get("archetype_id") and ev["archetype_id"] != arc:
+                raise ValueError("archetype_map_mismatch")
+            ev["archetype_id"] = arc
+
+
 def dispatch(args):
     if args.cmd == "inspect":
         from inspect_source import inspect_source
@@ -625,8 +673,14 @@ def dispatch(args):
                     raise ValueError("sha256_required_unless_emit_only")
                 if not path or not path.is_file():
                     raise ValueError("missing_layout_library")
-                metrics = record_feedback(path, args.generated, args.final, args.slot_map, args.sha256,
+                slot_map = _read(args.slot_map)
+                metrics = record_feedback(path, args.generated, args.final, slot_map, args.sha256,
                                           args.confirmed, args.accepted_as_is)
+                planned = any("realized" in r for r in slot_map["slides"])
+                metrics["pairing_feedback"] = _feedback_status(0, "no_verified_pairing")
+                modules = len(metrics.get("modules", []))
+                metrics["layout_feedback"] = _feedback_status(metrics["recorded"] - modules, "no_new_layout_vote")
+                metrics["module_feedback"] = _feedback_status(modules, "no_new_module_vote")
                 try:
                     import edit_events, image_store
                     edit_map_arg = getattr(args, "edit_map", None)
@@ -634,12 +688,36 @@ def dispatch(args):
                     em_path = Path(edit_map_arg) if edit_map_arg else (auto_em if auto_em.is_file() else None)
                     em_obj = json.loads(em_path.read_text(encoding="utf-8-sig")) if em_path else None
                     ev_payload = edit_events.diff_pptx_edits(
-                        args.generated, args.final, edit_map=em_obj,
+                        args.generated, args.final, edit_map=em_obj, track_native=planned,
                         delivery_group_id=getattr(args, "delivery_group_id", None),
                         scope_id=getattr(args, "scope", "global"),
                     )
-                    if hasattr(image_store, "ingest_edit_events") and ev_payload.get("events"):
-                        metrics["v5_edit_ingest"] = image_store.ingest_edit_events(path, ev_payload)
-                except Exception:
-                    pass
-    return make_report("hermes_ppt", "passed", metrics={"action": args.cmd, **metrics})
+                    if ev_payload.get("events"):
+                        _bind_delivery(ev_payload, slot_map, args.generated, metrics["delivery"])
+                        if planned:
+                            try:
+                                accepted = image_store.record_pairing_outcomes(
+                                    path, slot_map, ev_payload, confirmed=args.confirmed)
+                                metrics["accepted"] = accepted
+                                metrics["pairing_feedback"] = _feedback_status(len(accepted), "no_new_pairing_vote")
+                            except Exception as exc:
+                                metrics["pairing_feedback"] = dict(status="failed", reason=type(exc).__name__, count=0)
+                        ingest = image_store.ingest_edit_events(path, ev_payload)
+                        metrics["v5_edit_ingest"] = ingest
+                        reason = "duplicate_events" if not ingest["inserted"] else "no_trusted_archetype_vote"
+                        metrics["archetype_feedback"] = _feedback_status(ingest["outcomes_recorded"], reason)
+                    else:
+                        metrics["archetype_feedback"] = _feedback_status(0, "no_edit_events")
+                except Exception as exc:
+                    metrics["archetype_feedback"] = dict(status="failed", count=0, reason=type(exc).__name__)
+                    if planned and metrics["pairing_feedback"]["reason"] == "no_verified_pairing":
+                        metrics["pairing_feedback"] = dict(status="failed", count=0, reason=type(exc).__name__)
+    if args.cmd == "feedback":
+        for name in ("layout", "module", "archetype", "pairing"):
+            metrics.setdefault(name + "_feedback", _feedback_status(0, "no_local_store" if no_store else "emit_only"))
+    warnings = []
+    if metrics.get("pairing_feedback", {}).get("status") == "failed":
+        warnings.append("pairing_feedback_failed")
+    if metrics.get("archetype_feedback", {}).get("status") == "failed":
+        warnings.append("archetype_feedback_failed")
+    return make_report("hermes_ppt", "passed", metrics={"action": args.cmd, **metrics}, warnings=warnings)

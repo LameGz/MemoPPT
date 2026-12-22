@@ -513,10 +513,21 @@ def build_recipe(
 
 def build_recipe_from_block_graph(
     graph_v2: dict[str, Any], *, style_dna_rec=None, project=None, out_path=None, force_overwrite=False,
-    prefs: dict[str, Any] | None = None,
+    prefs: dict[str, Any] | None = None, safe_area_px=None,
 ) -> dict[str, Any]:
     """Preserve every node and directed edge. Return the same envelope as build_recipe."""
+    import slot_solver
+
     graph = block_graph.validate_block_graph(graph_v2)
+    if safe_area_px is None and project:
+        prep = Path(project) / "prepare.json"
+        if prep.is_file():
+            safe_area_px = json.loads(prep.read_text(encoding="utf-8-sig")).get("safe_area_px")
+    safe = slot_solver.safe_margins(safe_area_px)
+    solved = {}
+    if any(not b["slots"] and b["kind"] != "group" for b in graph["blocks"]):
+        solved = slot_solver.solve_block_slots(graph, prefs=prefs, safe_area_px=safe)
+    graph = slot_solver.fit_safe_area(graph, safe)
     style = graph["style"]
     dna = style_dna.resolve_style_dna(style_dna_rec["dna"]) if style_dna_rec else None
     palette, ladder, grammar = _style_components(graph, dna)
@@ -557,14 +568,15 @@ def build_recipe_from_block_graph(
         "provenance": {"origin": graph["origin"], "geometry_basis": graph["geometry_basis"],
                        "source_content": "excluded", "compiler_version": archetype_compiler.COMPILER_VERSION,
                        "style_id": style_dna_rec.get("style_id") if dna else None},
-        "canvas": {"w": 1280, "h": 720, "safe": {"l": 0, "t": 0, "r": 0, "b": 0},
+        "canvas": {"w": 1280, "h": 720, "safe": safe,
                    "grid": {"cols": 12, "gutter": gutter, "baseline": 8}},
         "palette": palette, "panel_grammar": grammar, "type_ladder": ladder,
         "space_budget": budget, "connectors": graph["relations"],
         "hierarchy": {"focal": focal["id"], "reading_order": graph["reading_order"],
                       "tiers": {"T3_max": t3_max, "boxed_max": boxed_max}},
         "motifs": dict(archetype_compiler.MOTIF_TEMPLATES), "anti_patterns": anti,
-        "slot_contract": [{"id": b["id"], "slots": b["slots"]} for b in graph["blocks"]],
+        "slot_contract": [{"id": b["id"], "slots": b["slots"] or solved.get(b["id"], {})}
+                          for b in graph["blocks"]],
         "self_check": {
             "pipeline": ["html_fact_inject", "html_to_scene", "topology_lint", "deck_lint", "ppt_gate"],
             "thresholds": {"native_char_ratio": 1.0, "rasterized_diagram_chars": 0,

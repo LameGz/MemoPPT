@@ -10,6 +10,8 @@ python tools/hermes_ppt.py draft --project project --payload project/payload.jso
 
 ## 审阅大纲
 
+制作内部带教、技术培训和科普课件时，按[培训模式](training.md)在 `prepare` 加 `--training`。该模式从开场案例直接进入正文，按封面、正文和收尾练习计页。下文的目录和章节页规则适用于普通汇报。
+
 可从 [完整示例](../samples/v40_plan_demo/outline.json) 开始。填写全篇结论、页数范围、封面、分章主张、正文页与收尾页。总页数包含自动生成的目录和章节页。目录固定使用 agenda，每个章节页使用 section- 加 part_id。全稿 page_id 唯一。
 
 正文和收尾页应给出 supports、带 source 的论据或明确的 evidence_gap。points 的 fact 必须出现在同页 supports 中。所有引用都要能在 facts.json 中找到。页型和体裁使用 taxonomy.json 中的规范名，标题长度以 prepare.json 的 budgets 为准。

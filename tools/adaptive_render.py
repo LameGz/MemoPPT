@@ -769,6 +769,12 @@ def _render_slide_html(
             f'</header>'
         )
 
+    if (slide.get("training_stage") and theme["id"] != "wireframe"
+            and arch in ("metrics", "narrative") and not any(slide.get(key) for key in
+                 ("media", "media_slots", "visual", "chart", "table", "highlights", "takeaway", "kpi_strip", "lower_table"))):
+        from training_plan import lesson_frame
+        header_html = ""
+        body_html = lesson_frame(slide, claim, subtitle, items, compact)
     if theme["id"] == "wireframe":
         source_note = "策划稿 · 未设计"
         header_html = f'<header class="slide-header"><h1 class="slide-title" data-ppt-role="title">{_esc(claim)}</h1></header>'
@@ -969,7 +975,19 @@ def _render_slide_html(
 
   /* Media, Table, Chart, Takeaway */
   .media-slot {{ width: 100%; height: {media_h}px; border-radius: {theme['radius_px']}px; }}
-  .media-slot img {{ width: 100%; height: {media_h}px; object-fit: cover; border-radius: {theme['radius_px']}px; display: block; }}
+  .media-slot img {{ width: 100%; height: {media_h}px; object-fit: {"contain" if (slide.get("media") or {}).get("fit") == "contain" else "cover"}; border-radius: {theme['radius_px']}px; display: block; }}
+  .lesson {{ flex:1; display:flex; flex-direction:column; gap:20px; justify-content:center; padding:16px 28px; }}
+  .lesson-label {{ font-size:20px; font-weight:700; color:{theme["accent"]}; }}
+  .lesson-prompt,.lesson-claim {{ font-size:43px; font-weight:700; line-height:1.36; }}
+  .lesson-sub {{ font-size:26px; line-height:1.5; color:{theme["muted"]}; }}
+  .lesson-exhibit:not(:empty) {{ margin:12px 0; border-top:2px solid {theme["text"]}; }}
+  .lesson-row {{ display:flex; align-items:center; justify-content:space-between; gap:25px; padding:20px 0;
+                 font-size:27px; line-height:1.4; border-bottom:1px solid {theme["border"]}; }}
+  .lesson-row strong {{ color:{theme["accent"]}; font-size:35px; font-variant-numeric:tabular-nums; }}
+  .lesson-exhibit + .lesson-claim {{ font-size:29px; color:{theme["accent"]}; }}
+  .lesson.compact {{ gap:12px; padding:4px 18px; }}
+  .lesson.compact .lesson-row {{ padding:12px 0; font-size:22px; }}
+  .lesson.compact .lesson-prompt {{ font-size:34px; }}
   .data-table {{ width: 100%; border-collapse: collapse; font-size: {body_px}px; }}
   .data-table th {{ background: {theme['accent']}; color: #FFFFFF; padding: 11px 14px; text-align: left; font-weight: 700; }}
   .data-table td {{ background: {theme['surface']}; color: {theme['text']}; padding: 11px 14px; border-bottom: 1px solid {theme['border']}; }}

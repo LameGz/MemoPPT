@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MemoPPT · 培训试讲</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f7f6ef;color:#142f3c;font:17px/1.7 "Microsoft YaHei","PingFang SC",sans-serif}
+main{max-width:920px;margin:auto;padding:32px 5vw 90px;overflow-wrap:anywhere}
+header,nav{display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap}
+header,small{color:#116758;font-size:14px}
+header{padding:12px 0 18px;border-top:4px solid #116758}
+header span{color:#465866}
+section{border-top:1px solid #a8bdb8;padding:27px 0}
+h2{font-size:clamp(26px,4vw,41px);line-height:1.38;margin:16px 0 24px;letter-spacing:-.03em}
+h3{margin:16px 0 5px;font-size:23px}
+details{margin-top:24px}
+summary{cursor:pointer;color:#a3421c;font-weight:bold;padding:6px 0}
+.notes{white-space:pre-line;border-left:3px solid #117665;padding-left:18px;line-height:1.95}
+table{border-collapse:collapse;width:100%;margin:17px 0;font-size:16px;text-align:left}
+td,th{border-bottom:1px solid #ced9d5;padding:8px 8px 8px 0}
+td:first-child,th{color:#116758} th{text-align:right;font-variant-numeric:tabular-nums}
+nav{background:#f7f6ef;border-top:1px solid #a8bdb8;padding-top:14px}
+button{cursor:pointer;background:#163c4e;color:white;border:none;padding:10px 18px;font:inherit;border-radius:4px}
+button:disabled{opacity:.4;cursor:default}
+#pos{font-size:14px}
+@media print{section[hidden]{display:block}nav{display:none}section{break-inside:avoid}}
+</style>
+<main>
+<header><strong>MemoPPT　/　讲师试讲</strong><span><!-- audience --></span></header>
+<!-- lesson -->
+<nav hidden><button id="prev">上一页</button><span id="pos" aria-live="polite"></span><button id="next">下一页</button></nav>
+</main>
+<script>
+const slides=[...document.querySelectorAll("section")];
+let n=0;
+function show(index){
+  n=Math.min(slides.length-1,Math.max(0,index));
+  slides.forEach((s,i)=>{s.hidden=i!==n; s.querySelector("details").open=false});
+  document.getElementById("prev").disabled=n===0;
+  document.getElementById("next").disabled=n===slides.length-1;
+  document.getElementById("pos").textContent=(n+1)+" / "+slides.length;
+  window.scrollTo(0,0);
+}
+document.querySelector("nav").hidden=false;
+document.getElementById("prev").onclick=()=>show(n-1);
+document.getElementById("next").onclick=()=>show(n+1);
+document.addEventListener("keydown",event=>{
+ if(event.key==="ArrowLeft")show(n-1);
+ if(event.key==="ArrowRight")show(n+1);
+});
+show(0);
+</script>
+</html>

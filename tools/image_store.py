@@ -12,7 +12,7 @@ Strict guarantees:
 """
 from __future__ import annotations
 
-from contextlib import closing
+from contextlib import closing, nullcontext
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -410,6 +410,8 @@ def read_archetypes(
     archetype: str | None = None,
     include_inactive: bool = False,
     prefs: dict[str, Any] | None = None,
+    decoded_specs: dict | None = None,
+    connection: sqlite3.Connection | None = None,
 ) -> list[dict[str, Any]]:
     """Recall stored archetypes ranked by outcome score.
 
@@ -421,7 +423,9 @@ def read_archetypes(
     if not path or not Path(path).is_file():
         return ArchetypeList()
     g_norm = normalize_genre(genre, strict=True) if (genre or "").strip() else None
-    with closing(sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)) as con:
+    reader = nullcontext(connection) if connection is not None else closing(
+        sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True))
+    with reader as con:
         if not _has_table(con, "image_archetypes"):
             return ArchetypeList()
         outcomes: dict[str, tuple[int, int]] = {}
@@ -453,6 +457,8 @@ def read_archetypes(
             continue
         adopted, replaced = outcomes.get(aid, (0, 0))
         spec = json.loads(spec_s)
+        if decoded_specs is not None:
+            decoded_specs[aid] = spec
         schema = spec.get("schema", "memoppt.blueprint/1")
         entry = {
             "archetype_id": aid,
@@ -581,8 +587,86 @@ def record_image_outcome(
 # v5.2 learned edits: edit_signals -> edit_rules -> memoppt.prefs/1
 # ---------------------------------------------------------------------------
 
+def record_pairing_outcomes(db_path, slots, events, *, confirmed):
+    """Internal feedback step after delivery verification and trusted page matching."""
+    from design_plan_lint import SELECTIONS, entry_token, pairing_key
+    from layout_signature import CATEGORIES
+
+    if confirmed is not True:
+        raise ValueError("confirmation_required")
+    verified = {p["page_num"]: p for p in slots["slides"]
+                if (p.get("realized") or {}).get("verified") is True}
+    if not verified:
+        return []
+    genre = normalize_genre(slots.get("genre") or "executive_report")
+    delivery = _sig_token(events["delivery_sha"])
+    group = _sig_token(slots.get("delivery_group_id") or delivery)
+    rows = []
+    for event in events["events"]:
+        page = events["delivery_pages"].get(event["page_uid"])
+        outcome = _PAGE_OUTCOMES.get(event["signal"])
+        if (page not in verified or not outcome or event.get("is_repair")
+                or event.get("confidence") not in ("A", "B")):
+            continue
+        row = verified[page]
+        selected, actual = row["selected"], row["realized"]
+        cat, key = selected["template_category"], actual["pairing_key"]
+        entry = entry_token(selected.get("entry_id"))
+        strategy = selected["selection"]
+        measured = set(actual["components"])
+        planned = set(selected.get("pairing_key", "").partition(":")[2].split("+"))
+        measured -= {"icon", "free_svg"} - planned
+        if (cat not in CATEGORIES or strategy not in SELECTIONS or (not entry and strategy != "synthesize")
+                or actual["status"] not in ("matched", "adapted")
+                or key != pairing_key(cat, measured) or key.endswith(":")):
+            continue
+        rows.append((delivery, group, page, genre, cat, key, entry, strategy, outcome))
+    accepted = []
+    if rows:
+        with closing(sqlite3.connect(db_path)) as con, con:
+            con.execute("""CREATE TABLE IF NOT EXISTS pairing_outcomes(
+                delivery TEXT NOT NULL, delivery_group_id TEXT NOT NULL, page INTEGER NOT NULL,
+                genre TEXT NOT NULL, template_category TEXT NOT NULL, pairing_key TEXT NOT NULL,
+                entry_id TEXT, selection TEXT NOT NULL, outcome TEXT NOT NULL,
+                PRIMARY KEY(delivery,page))""")
+            for row in rows:
+                if con.execute("INSERT OR IGNORE INTO pairing_outcomes VALUES(?,?,?,?,?,?,?,?,?)", row).rowcount:
+                    accepted.append(dict(page=row[2], pairing_key=row[5], outcome=row[-1]))
+    return accepted
+
+
+def read_pairing_stats(db_path, genre=None, *, connection=None):
+    """Count a composition once per independent group, conservatively resolving mixed outcomes."""
+    from design_plan_lint import pairing_key
+    from layout_signature import CATEGORIES
+    if connection is None and (not db_path or not Path(db_path).is_file()):
+        return {}
+    reader = nullcontext(connection) if connection is not None else closing(
+        sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=ro", uri=True))
+    with reader as con:
+        if not _has_table(con, "pairing_outcomes"):
+            return {}
+        g = normalize_genre(genre) if genre else None
+        rows = con.execute("""
+            WITH votes AS (
+                SELECT pairing_key,delivery_group_id,
+                       MIN(CASE outcome WHEN 'adopted' THEN 2 WHEN 'adjusted' THEN 1 ELSE 0 END) AS vote
+                FROM pairing_outcomes WHERE (? IS NULL OR genre=?)
+                GROUP BY pairing_key,delivery_group_id
+            )
+            SELECT pairing_key, SUM(vote=2), SUM(vote=1), SUM(vote=0)
+            FROM votes GROUP BY pairing_key ORDER BY pairing_key""", (g, g))
+        stats = {}
+        for key, adopted, adjusted, replaced in rows:
+            cat, _, kinds = key.partition(":")
+            if cat in CATEGORIES and kinds and key == pairing_key(cat, kinds.split("+")):
+                stats[key] = dict(adopted=adopted, adjusted=adjusted, replaced=replaced,
+                                  votes=adopted+adjusted+replaced)
+        return stats
+
+
 _SIG_TOKEN = re.compile(r"[A-Za-z0-9_.:-]{0,64}")
-_PAGE_OUTCOMES = {"adopted": "adopted", "replaced": "replaced", "slide_deleted": "replaced"}
+_PAGE_OUTCOMES = {"adopted": "adopted", "adjusted": "adjusted", "replaced": "replaced", "slide_deleted": "replaced"}
 # signal -> (target_kind, effect, direction)
 _SIGNAL_EFFECTS: dict[str, tuple[str, str, int]] = {
     "text_shortened": ("role", "max_chars", -1),
@@ -782,7 +866,8 @@ def ingest_edit_events(db_path: Path | str, edit_events_payload: dict[str, Any] 
     "events": [...]}`` (top-level values are per-event defaults) or a bare event list. Each event carries
     opaque tokens (``event_id``, ``block_id``, ``block_kind``, ``role``, ``signal``, ``field``, ``bucket``,
     ``confidence``, optional ``page``) and numbers (``before_val``/``after_val``/``delta_ratio``). No text is
-    ever persisted; ``is_repair`` events are stored but never vote. ``confirmed_ban`` turns active archetype
+    ever persisted. delivery_pages maps verified edit-map UIDs to original 1-based pages.
+    ``is_repair`` events are stored but never vote. ``confirmed_ban`` turns active archetype
     demotions into ``banned`` rules.
     """
     if not db_path:
@@ -794,6 +879,12 @@ def ingest_edit_events(db_path: Path | str, edit_events_payload: dict[str, Any] 
     else:
         raise ValueError("invalid_edit_events_payload")
     rows = [_normalize_signal(ev, top) for ev in events]
+    pages = top.get("delivery_pages", {})
+    for row, event in zip(rows, events):
+        if event.get("page_uid") and (pages or row["_page"] is None):
+            page = pages.get(event["page_uid"])
+            row["_page"] = page if type(page) is int and page > 0 else None
+    outcomes = 0
     lib = Path(db_path)
     lib.parent.mkdir(parents=True, exist_ok=True)
     placeholders = ",".join("?" * len(_SIGNAL_COLS))
@@ -805,14 +896,15 @@ def ingest_edit_events(db_path: Path | str, edit_events_payload: dict[str, Any] 
                               tuple(row[c] for c in _SIGNAL_COLS))
             if cur.rowcount:
                 new_rows.append(row)
-    outcomes = 0
-    for row in new_rows:
-        outcome = _PAGE_OUTCOMES.get(row["signal"])
-        if outcome and row["_page"] and row["archetype_id"]:
-            record_image_outcome(lib, delivery=row["delivery_sha"] or row["delivery_group_id"], page=row["_page"],
-                                 archetype_id=row["archetype_id"], outcome=outcome)
-            outcomes += 1
-    with closing(sqlite3.connect(lib)) as con, con:
+        # Commit events and their votes together. A failed vote must be retryable.
+        for row in new_rows:
+            outcome = _PAGE_OUTCOMES.get(row["signal"])
+            if (outcome and row["_page"] and row["archetype_id"] and not row["is_repair"]
+                    and row["confidence"] not in ("C", "D")):
+                delivery = row["delivery_sha"] or _sig_token(top.get("delivery_id")) or row["delivery_group_id"]
+                con.execute("INSERT OR REPLACE INTO image_outcomes(delivery,page,archetype_id,outcome) VALUES(?,?,?,?)",
+                            (delivery, row["_page"], row["archetype_id"], outcome))
+                outcomes += 1
         all_rows = [{k: ("" if v is None and k not in ("before_val", "after_val", "delta_ratio") else v)
                      for k, v in zip(_SIGNAL_COLS, r)}
                     for r in con.execute(f"SELECT {','.join(_SIGNAL_COLS)} FROM edit_signals ORDER BY event_id")]

@@ -518,8 +518,35 @@ def advisory_hints(graph: dict[str, Any], prefs: dict[str, Any] | None, *, genre
     return out
 
 
+def safe_margins(area):
+    """Accept prepare's CSS names and recipe's short names, in canvas pixels."""
+    area = area or {}
+    safe = {k[0]: area.get(k, area.get(k[0], 0)) for k in ("left", "top", "right", "bottom")}
+    if (any(type(n) not in (int, float) or not math.isfinite(n) or n < 0 for n in safe.values())
+            or safe["l"] + safe["r"] >= 1280 or safe["t"] + safe["b"] >= 720):
+        raise ValueError("invalid_safe_area")
+    return safe
+
+
+def fit_safe_area(graph, area):
+    """Project absolute boxes once. Relative children inherit their parent's new bounds."""
+    safe = safe_margins(area)
+    if not any(safe.values()):
+        return graph
+    sx = 1 - (safe["l"] + safe["r"]) / 1280
+    sy = 1 - (safe["t"] + safe["b"]) / 720
+    blocks = []
+    for b in graph["blocks"]:
+        if b.get("parent") and b["props"].get("relative"):
+            blocks.append(b)
+            continue
+        x, y, w, h = b["box"]
+        blocks.append(dict(b, box=[safe["l"]/1280 + sx*x, safe["t"]/720 + sy*y, sx*w, sy*h]))
+    return dict(graph, blocks=blocks)
+
+
 def solve_block_slots(graph: dict[str, Any], *, _plan: Any = None, prefs: dict[str, Any] | None = None,
-                      genre: str | None = None) -> dict[str, dict[str, Any]]:
+                      genre: str | None = None, safe_area_px=None) -> dict[str, dict[str, Any]]:
     """Solve the typed slot contract (type / grid / budget / align_group) of every non-group block.
 
     ``prefs`` (``memoppt.prefs/1``) applies only ``active`` rules; ``hint`` rules never change numbers.
@@ -529,6 +556,8 @@ def solve_block_slots(graph: dict[str, Any], *, _plan: Any = None, prefs: dict[s
         prefs = prefs_contract.validate_prefs(prefs)
     if _plan is None:
         g = block_graph.validate_block_graph(graph)
+        if safe_area_px:
+            g = fit_safe_area(g, safe_area_px)
         from block_compiler import _Plan  # lazy: block_compiler imports this module
         _plan = _Plan(g)
     else:

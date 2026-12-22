@@ -57,6 +57,8 @@ class _SlotParser(HTMLParser):
         self.strict_assets = bool(strict_assets)
         self.changes = []
         self.fact_count = self.asset_count = 0
+        self.slide_root = self.body_root = None
+        self.page_ids = []
         self.active = None
         self.depth = 0
 
@@ -68,6 +70,12 @@ class _SlotParser(HTMLParser):
         attr = dict(attrs)
         start = self._source_offset()
         end = start + len(self.get_starttag_text())
+        if "data-ppt-slide" in attr and self.slide_root is None:
+            self.slide_root = end
+        if tag == "body":
+            self.body_root = end
+        if tag == "meta" and attr.get("name") == "ppt-page-id":
+            self.page_ids.append(attr.get("content"))
         if self.active:
             if "data-fact" in attr or "data-asset-slot" in attr:
                 self.errors.append(f"{self.name}: nested slot inside data-fact")
@@ -120,7 +128,7 @@ class _SlotParser(HTMLParser):
     def handle_startendtag(self, tag, attrs):
         if "data-fact" in dict(attrs):
             self.errors.append(f"{self.name}: data-fact requires a closing tag")
-        elif tag == "img":
+        elif tag in ("img", "meta"):
             self.handle_starttag(tag, attrs)
 
     def handle_endtag(self, tag):
@@ -132,9 +140,19 @@ class _SlotParser(HTMLParser):
                 self.fact_count += 1
                 self.active = None
 
-    def inject(self, text):
+    def inject(self, text, instructor_notes=None):
         self.feed(text)
         self.close()
+        if instructor_notes is not None:
+            page_id = self.page_ids[0] if len(self.page_ids) == 1 else None
+            notes = instructor_notes.get(page_id)
+            if not notes:
+                self.errors.append(f"{self.name}: missing training notes or page identity")
+            else:
+                offset = self.slide_root or self.body_root or len(text)
+                aside = f'<aside data-ppt="notes" hidden style="display:none">{html.escape(notes)}</aside>'
+                self.changes.append((offset, offset, aside))
+                self.changes.sort(key=lambda c: c[0])
         if self.active:
             self.errors.append(f"{self.name}: unclosed data-fact element")
         for start, end, replacement in reversed(self.changes):
@@ -751,6 +769,7 @@ def inject_html_dir(
     keep_sources: bool = False,
     ordered_files: list[Path] | None = None,
     strict_assets: bool = False,
+    instructor_notes: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     src = Path(html_dir)
     if src.is_file():
@@ -808,7 +827,7 @@ def inject_html_dir(
         slots = _SlotParser(
             text, hf.name, facts, resolved_assets, used_fact_numbers, errors, strict_assets=strict_assets
         )
-        text = slots.inject(text)
+        text = slots.inject(text, instructor_notes)
         facts_injected += slots.fact_count
         assets_bound += slots.asset_count
 

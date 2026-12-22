@@ -71,6 +71,7 @@ def run_pipeline(
     allow_unregistered_images: bool = False,
     allow_render_skip: bool = False,
     min_global_ssim: float = 0.88,
+    design_plan: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     wdir = Path(work_dir)
     audit_dir = wdir / "audit"
@@ -134,6 +135,27 @@ def run_pipeline(
         write_json(audit_dir / "asset_provenance.json", st_assets)
         problems.append("asset_provenance failed (missing assets.json for slide <img> elements)")
 
+    # Preserve diagnostics even when a later export or coverage gate fails.
+    if design_plan is not None:
+        from design_plan_lint import _elements, lint_design_plan
+        supplied = set()
+        if resolved_assets and st_assets["status"] == "passed":
+            manifest_assets = json.loads(resolved_assets.read_text(encoding="utf-8"))
+            supplied = {a["id"] for a in manifest_assets["assets"] if a.get("kind") == "supplied"}
+        for slide in scene_obj.get("slides", []):
+            for el in _elements(slide.get("elements", [])):
+                if el.get("kind") == "image":
+                    el["original_verified"] = el.get("asset_id") in supplied
+        try:
+            audit = lint_design_plan(design_plan, scene_obj)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            problems.append("invalid_design_plan")
+        else:
+            for number, evidence in enumerate(audit["pages"], 1):
+                warnings.extend(dict(code="design_plan_" + issue, page=number)
+                                for issue in evidence["findings"])
+            stages["design_plan_lint"] = make_report("design_plan_lint", audit["status"], metrics=audit)
+
     # 3. Pre-export lint
     st_lint = lint_scene(
         scene_file,
@@ -176,6 +198,9 @@ def run_pipeline(
                 layout_name=layout_name,
                 layout_idx=layout_idx,
                 override_master_bg=override_master_bg,
+                # Request embedded delivery/page anchors even for freehand HTML.
+                # Only the staged sidecar is temporary. The anchors survive export.
+                **({"edit_map_path": candidate.with_suffix(".edit_map.json")} if design_plan is not None else {}),
                 force_overwrite=True,  # private staging path only
             )
         except ManualEditOverwriteError as exc:

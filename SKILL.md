@@ -39,6 +39,18 @@ Hermes 或其他 Coding Agent 负责和用户商量学习范围、选择设计�
 
 ## 制作新稿
 
+1. **查库**。经授权学完参考图或 PPTX 后，用 `memoppt catalog` 查看类别、骨架、组件搭配和容量。加 `--html <图鉴.html>` 可看离线线框图。没有个人库时直接用内置配方。
+2. **先判断题材、受众、目标**。从任务和材料中找答案，信息齐全直接开工。只有题材或用途不清、会改变结构时才集中反问一轮，例如“这份材料给管理层做决策、向客户宣讲，还是带新人实操？”不让用户选模板、配色或左右排法。
+3. **自主搭配并修到通过**。依次执行 `prepare → plan → recommend`。运行 `memoppt recommend --project <项目目录> --payload <项目目录>/payload.json`，沿用授权的库、体裁和隔离参数。读取 `design_plan.json`，全稿遵守 `deck_style` 与母版安全区。先核对每页 `capacity_brief`，保留 `preserve`，在 `flexible` 内按 `--engine html` 精作。策划稿审批仍按下文执行，内容变更后重跑推荐。溢出、重叠、过密或视觉重复时自主切换 `alternatives`，必要时用 `custom_html` 重排并复检，直到门禁通过。控制变量页按 `visual_consistency_override` 保持同骨架、同比例。仅因缺事实证据或需用户授权选图、审批、采纳等事项暂停。
+4. 有 `design_plan.json` 时，`build --engine html` 自动运行 `design-plan-lint`，核对原生图表、表格、原图与安全区。四阶段血缘中，构建只写推荐、选用和实测，换用候选时用 `ppt-catalog-entry` 元标签声明。
+5. 用户确认后，`feedback` 核对终稿并回报整页、模块、原型、组合四通道的采纳结果。未通过实现核验的页不计入偏好，同组同搭配最多一票。
+
+用户要做培训、带教、科普或讲原理的课件时，优先读[培训课件的讲法](docs/training.md)，在原体裁的 `prepare` 上加 `--training`。先弄清给谁讲、培训什么、学完能独立做什么判断。材料里已有的信息不重复问。普通汇报、培训工作总结、招生介绍沿用原流程。
+
+- 用一个具体异常开场，先让学员猜。沿用同一观察对象，每页只解释一个新变化，把剩下的疑问接到下一页。控制变量、反例和工序选择按题目取用，别把每个术语各做一页。
+- 依据 `prepare.json` 的 `training_method` 和 `outline_schema` 写课，先提交问题链。原图负责证据，示意图负责关系，数据先讲口径，缺来源记入 `evidence_gap`。回到案例后换条件出题。把参考答案留在 `closing.answer`。
+- 查看 `plan` 输出的 `rehearsal.html` 和讲师稿，试讲时先收答案再展开。正式用 HTML 主引擎带上这次培训的 payload 和每页的 `ppt-page-id`，让工具按页写入讲师备注。讲师文件含答案，发学员前另出无备注版。
+
 - **旗舰交付首选路径（`--engine html` HTML+SVG 混排主引擎）**：正式对外或高视觉要求交付，优先由宿主 Agent 参照参考图构图或个人库召回的版式/配方，直接编写 `1280×720` 定制 HTML + 纯几何无字 `<svg data-ppt="diagram">` + 原生 `<div data-ppt="chart">` + 外部无字商业配图（`<img data-asset-slot="...">`，可接用户授权图库或 `tools/image_provider.py` 外部生图通道），依次走 `html_fact_inject`（严格 `data-fact` 锁定事实，禁止手写未锁定数字与 `...` 截断）→ `html_to_scene` → `deck_lint --fact-lock`（必须 `problems == []` 且 `rasterized_diagram_chars == 0`）→ `scene_to_pptx --track b2` 编译为 100% 原生可编辑 PPTX。详见[HTML 编排与归档](docs/authoring-reference.md)与[混合画图法](docs/hybrid-diagram-recipes.md)。
   - **HTML-PPT 编写硬纪律**：① 严禁在 `data-ppt="card"` 内嵌套 `data-ppt="card"`（外层大面板底框与装饰细线写 `data-ppt="bake"`，图片上的渐变暗角遮罩用纯几何无字 `<svg data-ppt="diagram">`，避免重复抽取和重叠报错）；② 禁止用 PIL 或简陋色块冒充商业配图/世界地图，视觉主图须来自真实素材或无字商业生图；③ 原生图表严禁在同一纵轴混放不同物理单位/量纲，辅指标请用图下对齐附栏呈现。
   - **次选 / 保底路径**：`apply-archetype`（`block_compiler`）与 `--engine adaptive` 用于学版式时的 3 组自动压测、零生图快速草稿或弱模型兜底，不作为旗舰级交付的视觉上限。

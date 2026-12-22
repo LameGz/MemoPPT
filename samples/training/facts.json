@@ -1,0 +1,53 @@
+{
+  "rateA": {
+    "display": "90% → 100%",
+    "source": "教学模拟数据，非真实生产记录"
+  },
+  "rateB": {
+    "display": "60% → 70%",
+    "source": "教学模拟数据，非真实生产记录"
+  },
+  "total": {
+    "display": "87% → 73%",
+    "source": "教学模拟数据，非真实生产记录"
+  },
+  "countA": {
+    "display": "81/90 → 10/10",
+    "source": "教学模拟数据，非真实生产记录"
+  },
+  "countB": {
+    "display": "6/10 → 63/90",
+    "source": "教学模拟数据，非真实生产记录"
+  },
+  "before": {
+    "display": "87 / 100",
+    "source": "教学模拟数据，非真实生产记录"
+  },
+  "after": {
+    "display": "73 / 100",
+    "source": "教学模拟数据，非真实生产记录"
+  },
+  "original": {
+    "value": 87,
+    "display": "87%",
+    "source": "教学模拟数据，非真实生产记录"
+  },
+  "fixed": {
+    "value": 97,
+    "display": "97%",
+    "source": "教学模拟数据，非真实生产记录"
+  },
+  "actual": {
+    "value": 73,
+    "display": "73%",
+    "source": "教学模拟数据，非真实生产记录"
+  },
+  "mixA": {
+    "display": "50 件，100%",
+    "source": "教学模拟数据，非真实生产记录"
+  },
+  "mixB": {
+    "display": "50 件，70%",
+    "source": "教学模拟数据，非真实生产记录"
+  }
+}

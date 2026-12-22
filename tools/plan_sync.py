@@ -30,6 +30,25 @@ def inspect_draft(path):
     return pages
 
 
+def _training_order(doc, order, content):
+    """Retain chapter identity without requiring visible divider slides."""
+    if (order[:1] != [doc["cover"]["page_id"]] or order[-1:] != [doc["closing"]["page_id"]]
+            or len(order) < 3):
+        return [], ["training requires the opening case, at least one lesson and the closing exercise"]
+    by_page = {p["page_id"]: part for part in doc["parts"] for p in part["pages"]}
+    parts, seen = [], set()
+    for pid in order[1:-1]:
+        part = by_page[pid]
+        key = part["part_id"]
+        if not parts or parts[-1]["part_id"] != key:
+            if key in seen:
+                return [], ["interleaved training chapters require review"]
+            parts.append(dict(part, pages=[]))
+            seen.add(key)
+        parts[-1]["pages"].append(content[pid])
+    return parts, []
+
+
 def update(project, draft, edited, outline, apply=False):
     project = Path(project)
     original = Path(outline).read_bytes()
@@ -47,7 +66,8 @@ def update(project, draft, edited, outline, apply=False):
     changes, conflicts, manual = [], [], []
     targets = {p["page_id"]:(p,"claim") for p in [doc["cover"],doc["closing"]]}
     parts = {f"section-{p['part_id']}":p for p in doc["parts"]}
-    targets.update({pid:(part,"part_claim") for pid,part in parts.items()})
+    if "training" not in doc:
+        targets.update({pid:(part,"part_claim") for pid,part in parts.items()})
     content = {s["page_id"]:s for part in doc["parts"] for s in part["pages"]}
     targets.update({pid:(p,"claim") for pid,p in content.items()})
     for pid, shapes in before.items():
@@ -68,7 +88,12 @@ def update(project, draft, edited, outline, apply=False):
                 target[field] = new
                 changes.append(dict(kind="title_edited",page_id=pid,before=old,after=new))
     order = list(after)
-    if order != list(before):
+    if order != list(before) and "training" in doc:
+        changes.append(dict(kind="page_order",order=order))
+        new_parts, manual = _training_order(doc, order, content)
+        if not manual:
+            doc["parts"] = new_parts
+    elif order != list(before):
         changes.append(dict(kind="page_order",order=order))
         if order[:2] != [doc["cover"]["page_id"],"agenda"] or order[-1:] != [doc["closing"]["page_id"]]:
             manual.append("cover, agenda and closing must remain in structural positions")

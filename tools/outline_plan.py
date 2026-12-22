@@ -9,6 +9,7 @@ from itertools import combinations, groupby
 from _ooxml import make_report, write_json
 from _taxonomy import load_taxonomy
 from adaptive_render import compute_budget, _normalize_facts_map
+import training_plan
 
 
 def read(path):
@@ -76,10 +77,13 @@ def expand(doc):
         if not pages:
             raise ValueError(f"{pid}: no pages")
         toc.append({"head": title, "body": claim, "tag": f"{start}–{start+len(pages)}"})
-        body.append(dict(page_id=f"section-{pid}", intent="section", claim=claim,
-                         subtitle=title, part_id=pid, part_title=title))
+        if "training" not in doc:
+            body.append(dict(page_id=f"section-{pid}", intent="section", claim=claim,
+                             subtitle=title, part_id=pid, part_title=title))
         body.extend(dict(page, part_id=pid, part_title=title) for page in pages)
         start += len(pages) + 1
+    if "training" in doc:
+        return [dict(doc["cover"], intent="cover"), *body, dict(doc["closing"])]
     return [dict(doc["cover"], intent="cover"), dict(page_id="agenda", intent="summary",
             claim="汇报结构与分章结论", items=toc), *body, dict(doc["closing"])]
 
@@ -92,12 +96,14 @@ def inventory(doc):
     ]
 
 
-def lint(doc, facts, pages=None, allow_gaps=False):
+def lint(doc, facts, pages=None, allow_gaps=False, require_training=False):
     problems, warnings = [], []
     used = set()
     gaps = []
     try:
         tax = load_taxonomy()
+        if require_training and "training" not in doc:
+            raise ValueError("training outline required by prepare --training")
         if doc["genre"] not in tax["genres"]:
             raise ValueError("invalid genre")
         slides = expand(doc)
@@ -135,18 +141,22 @@ def lint(doc, facts, pages=None, allow_gaps=False):
             if not all(isinstance(n, str) and n.strip() for n in needs):
                 raise ValueError(f"{pid}: invalid evidence_gap")
             gaps.extend(needs)
-            if pid != "agenda" and intent not in {"cover", "section"} and not (refs or sourced or needs):
+            if "training" in doc and slide is not slides[0] and intent in ("cover", "section"):
+                raise ValueError(f"{pid}: expected a teaching page, not a divider")
+            if (pid != "agenda" or "training" in doc) and intent not in {"cover", "section"} and not (refs or sourced or needs):
                 problems.append(f"{pid}: unsupported claim")
             if refs - facts.keys():
                 problems.append(f"{pid}: unknown facts {sorted(refs-facts.keys())}")
             used.update(refs)
+        if "training" in doc:
+            training_plan.validate(doc, slides, facts, warnings)
         for a,b in combinations(slides, 2):
             if similarity(a["claim"], b["claim"]) >= .8:
                 warnings.append(f"near_duplicate_claims: {a['page_id']} {b['page_id']}")
         for intent, group in groupby(slides, key=lambda s:s["intent"]):
             if len(list(group)) > 2:
                 warnings.append(f"intent_streak: {intent}")
-        if not 2 <= len(doc["parts"]) <= 5 or any(len(p["pages"]) > 6 for p in doc["parts"]):
+        if "training" not in doc and (not 2 <= len(doc["parts"]) <= 5 or any(len(p["pages"]) > 6 for p in doc["parts"])):
             warnings.append("part_size")
         if facts.keys()-used:
             warnings.append(f"unused_facts: {sorted(facts.keys()-used)}")
@@ -159,12 +169,20 @@ def lint(doc, facts, pages=None, allow_gaps=False):
 def artifacts(doc):
     slides = expand(doc)
     lines = ["# Storyline", "", "脚本仅检结构，逻辑是否以上统下由人审。", "", doc["governing_thought"]]
+    payload = {"genre":doc["genre"], "slides":slides}
+    if "training" in doc:
+        training_plan.compile_lesson(doc, slides)
+        payload["training"] = doc["training"]
+        lines = ["# 培训讲师稿", "", "学员　" + doc["training"]["audience"], doc["governing_thought"]]
     queries = []
-    for s in slides:
+    for n, s in enumerate(slides, 1):
         if s["intent"] == "section":
             lines.append(f"\n## {s['part_title']} · {s['claim']}")
         refs = s.setdefault("supports", [])
-        lines.append(f"- {s['page_id']} {s['claim']} [{', '.join(refs)}]")
+        if "training" in doc:
+            lines.extend(["", f"## {n:02}　{s['claim']}", "", s["notes"].replace("\n", "  \n"), ""])
+        else:
+            lines.append(f"- {s['page_id']} {s['claim']} [{', '.join(refs)}]")
         points = s.get("points", [])
         if points or refs:
             s["items"] = [{"body": p["text"], "metric": {"fact":p["fact"]} if "fact" in p else "",
@@ -175,7 +193,7 @@ def artifacts(doc):
             title = s.get("part_title", "")
             queries.append(dict(page_id=s["page_id"], part_title=title, claim=s["claim"], need=need,
                                 search_query=" ".join(filter(None,[title,s["claim"],need]))))
-    return "\n".join(lines)+"\n", queries, {"genre":doc["genre"], "slides":slides}
+    return "\n".join(lines)+"\n", queries, payload
 
 
 def run(project, outline, facts=None, pages=None, allow_gaps=False, action="plan"):
@@ -187,7 +205,8 @@ def run(project, outline, facts=None, pages=None, allow_gaps=False, action="plan
         return make_report("outline_plan", "failed", problems=[f"invalid outline: {exc}"])
     prepared = read(project/"prepare.json") if (project/"prepare.json").exists() else {}
     fact_map = project_facts(project, facts, prepared.get("facts", {}))
-    report = lint(doc, fact_map, pages or prepared.get("outline_rules",{}).get("pages"), allow_gaps)
+    report = lint(doc, fact_map, pages or prepared.get("outline_rules",{}).get("pages"), allow_gaps,
+                  require_training="training_method" in prepared)
     if action == "plan":
         # Re-planning (including unresolved evidence) invalidates earlier approval.
         write_json(project/"plan_pending.json", {"outline_path": str(Path(outline).resolve())})
@@ -198,6 +217,10 @@ def run(project, outline, facts=None, pages=None, allow_gaps=False, action="plan
     if action in ("plan","storyline"):
         (project/"storyline.md").write_text(story, encoding="utf-8")
         report["metrics"]["storyline"] = str(project/"storyline.md")
+        if "training" in doc:
+            guide = project / "rehearsal.html"
+            guide.write_text(training_plan.rehearsal(payload, fact_map), encoding="utf-8")
+            report["metrics"]["rehearsal"] = str(guide)
     if action in ("plan","gaps"):
         report["metrics"]["queries_file"] = str(write_json(project/"retrieval_queries.json", queries))
     if action in ("plan","to-payload") and report["status"] == "passed":

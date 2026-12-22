@@ -46,6 +46,7 @@ from adaptive_render import (  # noqa: E402
     render_adaptive_deck,
 )
 import outline_plan
+import training_plan
 import personal_library
 import pattern_store
 import image_handoff
@@ -199,6 +200,7 @@ def cmd_prepare(
     no_local_store: bool = False,
     store_mode: str = "auto",
     scope_id: str = "global",
+    training: bool = False,
 ) -> dict[str, Any]:
     pdir = Path(project_dir)
     pdir.mkdir(parents=True, exist_ok=True)
@@ -265,6 +267,7 @@ def cmd_prepare(
         scope_id=scope_id,
         genre=canon_genre,
     )
+    decoded_specs, decoded_layouts = {}, []
     if eff_store == "none":
         lib_p = None
         personal_profile = None
@@ -276,14 +279,11 @@ def cmd_prepare(
     else:
         lib_p = personal_lib
         personal_profile = pattern_store.identity(lib_p)
-        layouts = personal_library.recall(wanted_genre, library)
+        layouts = personal_library.recall(wanted_genre, library, decoded_layouts=decoded_layouts)
         patterns = pattern_store.read_patterns(lib_p, wanted_genre)
         import image_store, style_dna_store
         image_styles = image_store.read_styles(lib_p, wanted_genre)
-        try:
-            arc_rows = image_store.read_archetypes(lib_p, wanted_genre, prefs=prefs_snap)
-        except TypeError:
-            arc_rows = image_store.read_archetypes(lib_p, wanted_genre)
+        arc_rows = image_store.read_archetypes(lib_p, wanted_genre, prefs=prefs_snap, decoded_specs=decoded_specs)
         image_archetypes = [
             {**a, "recipe_command": f"memoppt recipe --id {a['archetype_id']}"}
             for a in arc_rows
@@ -356,12 +356,19 @@ def cmd_prepare(
         "facts_count": len(facts_summary),
         "facts": facts_summary,
     }
+    from template_catalog import prepare_summary
+    prep["catalog_summary"] = prepare_summary(prep, decoded_specs, decoded_layouts)
+    if training:
+        training_plan.prepare(prep)
     write_json(pdir / "prepare.json", prep)
     return make_report(
         "hermes_ppt",
         "passed",
         metrics={
             "action": "prepare",
+            "catalog_summary": prep["catalog_summary"],
+            **({"training_method": prep["training_method"],
+                "prepare_file": str(pdir / "prepare.json")} if training else {}),
             "personal_layouts": len(layouts),
             "personal_patterns": len(patterns),
             "genre": canon_genre,
@@ -385,7 +392,8 @@ def cmd_approve(project, outline, facts, by, allow_gaps=False, events=None, page
     raw = Path(outline).read_bytes()
     doc = json.loads(raw)
     fact_map = outline_plan.project_facts(project, facts, prepared.get("facts", {}))
-    report = outline_plan.lint(doc, fact_map, pages or prepared.get("outline_rules", {}).get("pages"), allow_gaps)
+    report = outline_plan.lint(doc, fact_map, pages or prepared.get("outline_rules", {}).get("pages"), allow_gaps,
+                               require_training="training_method" in prepared)
     if report["status"] != "passed":
         return report
     if by not in {"user", "waived"}:
@@ -422,6 +430,7 @@ def cmd_draft(project, payload, output, facts=None, allow_render_skip=False, for
         if media:
             slide["media"] = {"subject":media.get("subject",""), "aspect":media.get("aspect","4:3"), "required":False}
         slide["notes"] = json.dumps(dict(page_id=slide["page_id"],supports=refs,sources=sources,
+                                        **({"instructor": slide.get("notes", "")} if "training" in doc else {}),
                                         evidence_gap=slide.get("evidence_gap",[]),
                                         media={k:media[k] for k in ("subject","aspect","entity_id","required") if k in media}),ensure_ascii=False)
     rendered = render_adaptive_deck(write_json(work/"payload.json",doc), draft_render,facts_path=facts,theme_id="wireframe")
@@ -827,6 +836,8 @@ def cmd_build(
             tokens_css_path=tokens_p,
             keep_sources=True,
             ordered_files=ordered,
+            instructor_notes=({s["page_id"]: s.get("notes") for s in payload["slides"]}
+                              if "training" in payload else None),
             strict_assets=bool(slot_asset_map or any(r.get("needs_image") for r in fills.values())) and not allow_placeholder,
         )
         if st_render["status"] != "passed":
@@ -875,6 +886,17 @@ def cmd_build(
         slides_count = st_render["metrics"]["slides_rendered"]
         needs_split_cnt = st_render["metrics"]["needs_split_count"]
 
+    design = None
+    design_path = pdir / "design_plan.json"
+    if eff_engine == "html" and design_path.is_file():
+        from design_plan_lint import lineage as design_lineage, voting_archetype
+        try:
+            design = outline_plan.read(design_path)
+            if not isinstance(design, dict):
+                raise ValueError("invalid_design_plan")
+        except (OSError, ValueError):
+            return make_report("hermes_ppt", "failed", problems=["invalid_design_plan"])
+
     gate_rep = run_pipeline(
         rendered_html_dir,
         pdir / "gate_work",
@@ -886,13 +908,17 @@ def cmd_build(
         base_pptx=base_pptx,
         force_overwrite=force_overwrite,
         allow_render_skip=allow_render_skip,
+        **({"design_plan": design} if design is not None else {}),
     )
-
+    audit = gate_rep.get("stages", {}).get("design_plan_lint", {}).get("metrics")
     if gate_rep["status"] not in {"passed", "passed_smoke", "passed_unverified"}:
         return make_report(
             "hermes_ppt", gate_rep["status"], problems=gate_rep["problems"],
             warnings=extra_warnings + gate_rep.get("warnings", []), render=st_render,
-            visual_critic=critic_rep, gate=gate_rep, metrics={"feedback_recorded": 0, "visual_verified": False},
+            visual_critic=critic_rep, gate=gate_rep,
+            **({"design_plan_lint": audit} if audit else {}),
+            metrics={"feedback_recorded": 0, "visual_verified": False,
+                     **({"design_plan_lint": audit} if audit else {})},
         )
     gate_dir = Path(gate_rep["metrics"]["work_dir"])
     write_json(pdir / "assets.json", {"assets": assets_entries})
@@ -951,19 +977,29 @@ def cmd_build(
                 score, candidate = max((structure_similarity(fp, other), key) for key, other in fingerprints.items())
                 if score >= 0.85:
                     tid, lineage = candidate, "inferred"
+            stages = {}
+            if audit:
+                evidence = audit["pages"][i-1]
+                stages = design_lineage(evidence)
+                if lineage == "archetype":
+                    tid, lineage = None, None
+                archetype_id = voting_archetype(stages)
+                if archetype_id and not lineage:
+                    tid, lineage = archetype_id, "archetype"
             sl_intent = sl_p.get("intent") or (m_int.group(1).strip() if m_int else "metrics")
             ref_png = gate_dir / page["ref_image"]
             rend_h = Path(rendered_html_dir) / hf.name
             slides_meta.append({
                 "page_num": i,
-                "page_id": str(sl_p.get("page_id") or hf.stem),
+                "page_id": evidence["page_id"] if audit else str(sl_p.get("page_id") or hf.stem),
+                **stages,
                 "intent": sl_intent,
                 "source_html": str(hf.resolve()),
                 "rendered_html": str(rend_h.resolve()) if rend_h.is_file() else None,
                 "template_id": tid,
                 **({"archetype_id": archetype_id} if archetype_id else {}),
                 "lineage": lineage,
-                **({"profile":filled.get("profile")} if lineage in ("filled","composed","archetype") else {}),
+                **({"profile":filled.get("profile")} if filled and lineage in ("filled","composed","archetype") else {}),
                 **({"modules": parts} if parts else {}),
                 "ref_png": str(ref_png.resolve()) if ref_png.is_file() else None,
             })
@@ -995,7 +1031,7 @@ def cmd_build(
                 prep_meta = loaded_prep
         except Exception:
             prep_meta = {}
-    slot_genre = payload.get("genre") or prep_meta.get("genre")
+    slot_genre = payload.get("genre") or prep_meta.get("genre") or (design or {}).get("genre")
     if slot_genre:
         try:
             slot_genre = normalize_genre(str(slot_genre), strict=False)
@@ -1040,6 +1076,7 @@ def cmd_build(
         warnings=extra_warnings + gate_rep.get("warnings", []),
         metrics={
             "action": "build",
+            **({"design_plan_lint": audit} if audit else {}),
             "engine": eff_engine,
             "output_pptx": str(Path(output_pptx)),
             "slot_map": str(slot_map_path),
@@ -1052,6 +1089,7 @@ def cmd_build(
         },
         render=st_render,
         visual_critic=critic_rep,
+        **({"design_plan_lint": audit} if audit else {}),
         gate=gate_rep,
     )
 
@@ -1272,6 +1310,35 @@ def create_parser():
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
     personal_library.register(sub)
+    catalog = sub.add_parser("catalog", help="Browse content-free templates and built-in recipes")
+    catalog.add_argument("--library", help="Read-only personal library")
+    catalog.add_argument("--db", help="Optional read-only legacy HTML archive")
+    catalog.add_argument("--genre", help="Canonical genre or alias, including universal recipes")
+    catalog.add_argument("--intent", help="Primary or compatible intent")
+    catalog.add_argument("--component", help="Component kind, e.g. chart, stat, flow or media")
+    catalog.add_argument("--training-role", choices=("observe", "mechanism", "contrast", "evidence", "boundary", "action"))
+    catalog.add_argument("--id", help="Exact catalog entry_id")
+    catalog.add_argument("--html", help="Export a standalone SVG gallery to this HTML file")
+    catalog.add_argument("--snapshot", help="Explicit JSON blueprint, personal layout or object with an assets array")
+    catalog.add_argument("--origin", choices=("all", "learned", "builtin"), default="all")
+    catalog.add_argument("--store", choices=("auto", "local", "none"), default="auto")
+    catalog.add_argument("--no-local-store", action="store_true")
+
+    lint = sub.add_parser("design-plan-lint", help="Verify HTML scene components against a design plan")
+    lint.add_argument("--plan", required=True)
+    lint.add_argument("--scene", required=True)
+    lint.add_argument("--no-local-store", action="store_true", help="Always stateless")
+    recommend = sub.add_parser("recommend", help="Write a content-free design_plan.json for HTML authoring")
+    recommend.add_argument("--project", required=True)
+    recommend.add_argument("--payload", required=True)
+    recommend.add_argument("--library", help="Read-only personal library")
+    recommend.add_argument("--db", help="Optional read-only HTML archive")
+    recommend.add_argument("--mix-genres", action="store_true")
+    recommend.add_argument("--prefs", help="Explicit preference rules instead of stored rules")
+    recommend.add_argument("--scope", default="global")
+    recommend.add_argument("--snapshot", help="Explicit blueprint or layout JSON")
+    recommend.add_argument("--no-local-store", action="store_true")
+    recommend.add_argument("--store", choices=("auto", "local", "none"), default="auto")
 
     p_p = sub.add_parser("prepare", help="Step 1: Load budgets, theme/safe-area, rulings, exemplars, facts")
     p_p.add_argument("--project", required=True)
@@ -1279,6 +1346,7 @@ def create_parser():
     p_p.add_argument("--db")
     p_p.add_argument("--library", help="Optional personal layouts.sqlite")
     p_p.add_argument("--mix-genres", action="store_true", help="Include reference designs from other genres")
+    p_p.add_argument("--training", action="store_true", help="Plan a case-led lesson with teacher notes and a transfer question")
     p_p.add_argument("--judgments")
     p_p.add_argument("--facts")
     p_p.add_argument("--theme", default="executive_light")
@@ -1362,10 +1430,39 @@ def execute(args):
     try:
         if getattr(args, "personal", False):
             report = personal_library.dispatch(args)
+        elif args.cmd == "design-plan-lint":
+            from design_plan_lint import lint_design_plan
+            result = lint_design_plan(outline_plan.read(args.plan), outline_plan.read(args.scene))
+            report = make_report("hermes_ppt", result["status"], metrics=result,
+                                 problems=["design_plan_deviated"] if result["status"] == "failed" else [])
+        elif args.cmd == "recommend":
+            from design_planner import recommend_deck
+            result = recommend_deck(args.project, args.payload, library=args.library, db=args.db,
+                                    mix_genres=args.mix_genres, prefs_path=args.prefs, scope_id=args.scope,
+                                    snapshot=args.snapshot, no_local_store=args.no_local_store, store=args.store)
+            report = make_report("hermes_ppt", "passed", metrics=result)
+        elif args.cmd == "catalog":
+            from template_catalog import build_catalog, render_catalog_html
+            result = build_catalog(args.library, args.db, genre=args.genre, intent=args.intent,
+                                   component=args.component, training_role=args.training_role,
+                                   origin=args.origin, entry_id=args.id, store=args.store,
+                                   no_local_store=args.no_local_store, snapshot=args.snapshot)
+            if args.html:
+                output = Path(args.html)
+                if output.suffix.lower() not in (".html", ".htm") or output.is_symlink():
+                    raise ValueError("invalid_catalog_output")
+                if output.exists():
+                    with output.open("rb") as existing:
+                        if output.stat().st_nlink > 1 or existing.read(15) == b"SQLite format 3":
+                            raise ValueError("invalid_catalog_output")
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_text(render_catalog_html(result), encoding="utf-8")
+            report = make_report("hermes_ppt", "passed", metrics=result)
         elif args.cmd == "prepare":
             report = cmd_prepare(
                 args.project, args.genre, args.db, args.judgments, args.facts, args.theme, args.base_pptx,
                 args.style, args.pages, args.library, args.mix_genres,
+                training=args.training,
                 prefs_path=getattr(args, "prefs", None),
                 no_local_store=getattr(args, "no_local_store", False),
                 store_mode=getattr(args, "store", "auto"),
@@ -1412,10 +1509,15 @@ def execute(args):
                 slot_map_path=args.slot_map, save_templates=args.save_templates, accepted_as_is=args.accepted_as_is, judgments_path=args.judgments,
             )
     except Exception as exc:
-        problem = str(exc)
+        problem = f"{args.cmd}_input_or_output_invalid" if args.cmd in ("catalog", "recommend", "design-plan-lint") else str(exc)
         if getattr(args, "personal", False) and isinstance(exc, (OSError, zipfile.BadZipFile)):
             problem = "personal_file_unavailable_or_invalid"
         report = make_report("hermes_ppt", "error", problems=[problem])
+        if args.cmd == "feedback":
+            for channel in ("layout_feedback", "module_feedback", "archetype_feedback", "pairing_feedback"):
+                failed = channel in ("layout_feedback", "module_feedback") and not args.emit_only
+                report["metrics"][channel] = dict(status="failed" if failed else "skipped", count=0,
+                                                  reason=type(exc).__name__ if failed else "delivery_not_verified")
         return report, EXIT_ERROR
 
     summary = {k: report[k] for k in ("tool", "version", "status", "problems", "warnings", "metrics") if k in report}
