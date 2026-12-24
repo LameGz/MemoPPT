@@ -8,6 +8,10 @@ import re
 from layout_signature import CATEGORIES
 
 SCHEMA = "memoppt.design-plan-lint/1"
+BLOCKING_FINDINGS = {
+    "page_alignment", "invalid_required_components", "missing_chart", "missing_table",
+    "missing_media", "original_media_unverified",
+}
 NATIVE = {"chart", "table", "media"}
 KINDS = NATIVE | {"text", "stat", "flow", "free_svg", "icon"}
 ALIASES = dict(image="media", picture="media", diagram="free_svg", svg="free_svg",
@@ -176,10 +180,16 @@ def lint_design_plan(design_plan, scene):
                           planned_selection=plan.get("selection") if plan.get("selection") in SELECTIONS else None,
                           suggested=suggested, selected=selected, realized_components=sorted(kinds),
                           realized_pairing_key=pairing_key(selected["template_category"], core),
-                          status=status, verified=verified, findings=findings))
+                          status=status, verified=verified, findings=findings,
+                          blocking_findings=[f for f in findings if f in BLOCKING_FINDINGS],
+                          advisory_findings=[f for f in findings if f not in BLOCKING_FINDINGS]))
     failed = sum(not p["verified"] for p in pages)
+    blocking = sum(bool(p["blocking_findings"]) for p in pages)
+    advisory = sum(bool(p["advisory_findings"]) for p in pages)
     return dict(schema=SCHEMA, status="failed" if failed else "passed", pages=pages,
-                metrics=dict(pages=len(pages), verified=len(pages)-failed, deviated=failed))
+                blocking_status="failed" if blocking else "passed",
+                metrics=dict(pages=len(pages), verified=len(pages)-failed, deviated=failed,
+                             blocking_pages=blocking, advisory_pages=advisory))
 
 
 def lineage(evidence):

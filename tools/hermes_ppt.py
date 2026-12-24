@@ -660,6 +660,7 @@ def cmd_build(
     allow_render_skip: bool = False,
     allow_overflow: bool = False,
     allow_placeholder: bool = False,
+    allow_plan_deviation: bool = False,
     strict_claim: bool = False,
     outline: str | Path | None = None,
     skip_visual_critic: bool = False,
@@ -684,6 +685,18 @@ def cmd_build(
         return make_report("hermes_ppt", "failed", problems=["--engine html requires --html-dir <dir>"])
     if eff_engine == "adaptive" and not payload_path:
         return make_report("hermes_ppt", "failed", problems=["--engine adaptive requires --payload <payload.json>"])
+
+    # Capture raw source snapshot BEFORE reading payload or compiling so any mid-build edit is detected.
+    import delivery_state
+    pre_snapshot = delivery_state.capture_source_snapshot(
+        pdir,
+        html_dir=html_dir if eff_engine == "html" else None,
+        facts_path=facts_path,
+        payload_path=payload_path,
+        design_plan_path=(pdir / "design_plan.json" if (pdir / "design_plan.json").is_file() else None),
+        tokens_path=(pdir / "tokens.css" if (pdir / "tokens.css").is_file() else None),
+        base_pptx=base_pptx,
+    )
 
     payload = json.loads(Path(payload_path).read_text(encoding="utf-8")) if payload_path else {"slides": []}
     from plan_lock import check
@@ -908,6 +921,7 @@ def cmd_build(
         base_pptx=base_pptx,
         force_overwrite=force_overwrite,
         allow_render_skip=allow_render_skip,
+        **({"allow_plan_deviation": True} if allow_plan_deviation else {}),
         **({"design_plan": design} if design is not None else {}),
     )
     audit = gate_rep.get("stages", {}).get("design_plan_lint", {}).get("metrics")
@@ -1045,6 +1059,7 @@ def cmd_build(
         for v in slot_asset_map.values()
         if v.get("sha256") and v.get("entity_id")
     }
+    out_sha = gate_rep["metrics"]["pptx_sha256"] if "pptx_sha256" in gate_rep.get("metrics", {}) else gate_rep["stages"]["export_manifest"]["metrics"]["pptx_sha256"]
     slot_map_path = write_json(
         pdir / "slot_map.json",
         {
@@ -1052,12 +1067,21 @@ def cmd_build(
             "genre": slot_genre,
             "delivery_group_id": delivery_group_id,
             "output_pptx": str(Path(output_pptx).resolve()),
-            "output_sha256": gate_rep["metrics"]["pptx_sha256"] if "pptx_sha256" in gate_rep.get("metrics", {}) else gate_rep["stages"]["export_manifest"]["metrics"]["pptx_sha256"],
+            "output_sha256": out_sha,
             "generated_asset_shas": all_gen_shas,
             "asset_entities": asset_entities,
             "slides": slides_meta,
         },
     )
+    delivery_state.write_source_snapshot(
+        pdir,
+        assets_path=(pdir / "assets.json" if (pdir / "assets.json").is_file() else None),
+        tokens_path=(pdir / "tokens.css" if (pdir / "tokens.css").is_file() else None),
+        pptx_sha256=out_sha,
+        slot_map_path=slot_map_path,
+        pre_snapshot=pre_snapshot,
+    )
+    d_state = delivery_state.inspect_project(pdir)
 
     if eff_store != "none" and fb_db is not None:
         for decision in pending_feedback:
@@ -1086,6 +1110,12 @@ def cmd_build(
             "visual_critic_passed": critic_rep["status"] == "passed" if critic_rep else None,
             "visual_verified": gate_rep["metrics"].get("visual_verified", False),
             "renderer": gate_rep["metrics"].get("renderer", "none"),
+            "delivery_state": d_state,
+            "next_action": d_state["next_action"],
+            "blockers": d_state["blockers"],
+            "limitations": d_state["limitations"],
+            "artifacts": d_state["artifacts"],
+            "requires_user": d_state["requires_user"],
         },
         render=st_render,
         visual_critic=critic_rep,
@@ -1403,12 +1433,23 @@ def create_parser():
     p_b.add_argument("--allow-render-skip", action="store_true")
     p_b.add_argument("--allow-overflow", action="store_true")
     p_b.add_argument("--allow-placeholder", action="store_true")
+    p_b.add_argument("--allow-plan-deviation", action="store_true", help="Explicitly waive blocking design_plan_lint findings for this build")
     p_b.add_argument("--outline")
     p_b.add_argument("--strict-claim", action="store_true")
     p_b.add_argument("--skip-visual-critic", action="store_true")
     p_b.add_argument("--force-overwrite", action="store_true")
     p_b.add_argument("--no-local-store", action="store_true", help="Disable all local SQLite reads/writes")
     p_b.add_argument("--store", choices=("auto", "local", "none"), default="auto")
+
+    p_doc = sub.add_parser("doctor", help="Diagnose Python, Playwright, Office renderer, CJK fonts, and optional project readiness")
+    p_doc.add_argument("--project", help="Optional project directory to check delivery readiness")
+    p_doc.add_argument("--skip-browser", action="store_true", help="Check Chromium executable without launching browser")
+    p_doc.add_argument("--verbose", action="store_true", help="Include full local paths (disabled by default)")
+
+    p_fin = sub.add_parser("finalize", help="Close project delivery honestly (formal exit 0, or --accept-draft exit 3/4)")
+    p_fin.add_argument("--project", required=True, help="Project directory")
+    p_fin.add_argument("--accept-draft", action="store_true", help="Explicitly accept smoke/unverified draft without faking PowerPoint verification")
+    p_fin.add_argument("--note", help="Optional short note recorded in finalized.json")
 
     p_m = sub.add_parser("mark-final", help="Post-delivery: Diff boss-edited final vs generated, archive & update self-learning stores")
     p_m.add_argument("--generated", required=True)
@@ -1496,11 +1537,23 @@ def execute(args):
                 theme_id=args.theme, base_pptx=args.base_pptx,
                 de_ai=args.de_ai, allow_render_skip=args.allow_render_skip,
                 allow_overflow=args.allow_overflow, allow_placeholder=args.allow_placeholder,
+                allow_plan_deviation=getattr(args, "allow_plan_deviation", False),
                 skip_visual_critic=args.skip_visual_critic,strict_claim=args.strict_claim,outline=args.outline,
                 force_overwrite=args.force_overwrite,
                 no_local_store=getattr(args, "no_local_store", False),
                 store_mode=getattr(args, "store", "auto"),
             )
+        elif args.cmd == "doctor":
+            import doctor as doctor_mod
+            rep = doctor_mod.run_doctor(
+                project=args.project,
+                skip_browser=args.skip_browser,
+                verbose=getattr(args, "verbose", False),
+            )
+            return rep, (EXIT_PASSED if rep["status"] == "passed" else EXIT_FAILED)
+        elif args.cmd == "finalize":
+            import delivery_state
+            return delivery_state.finalize_project(args.project, accept_draft=args.accept_draft, note=args.note)
         else:
             cpages = [int(x.strip()) for x in args.curate_pages.split(",") if x.strip()] if args.curate_pages else None
             report = cmd_mark_final(

@@ -1,5 +1,6 @@
 """Real Chromium -> native OOXML -> confirmed page evidence, without COM."""
 from contextlib import closing
+from functools import partial
 import hashlib
 import json
 from pathlib import Path
@@ -18,6 +19,7 @@ import design_plan_lint as lint
 import edit_events
 import hermes_ppt
 import image_store
+import ppt_gate
 import render_pptx
 import template_catalog
 
@@ -155,7 +157,7 @@ def feedback(project, db, generated, final, approval):
                   accepted_as_is=generated == final, slot_map=project/"slot_map.json", sha256=approval(final))
 
 
-def test_confirmed_loop(tmp_path, approval):
+def test_confirmed_loop(tmp_path, approval, monkeypatch):
     pytest.importorskip("playwright.sync_api")
     db = library(tmp_path/"local.sqlite")
     chart = dict(type="column", categories=["North", "South"], series=[dict(name="Output", values=[4, 8])])
@@ -244,8 +246,16 @@ def test_confirmed_loop(tmp_path, approval):
     # An extracted diagram and a heading cannot satisfy a native chart contract.
     (html/"result.html").write_text(document(slides[3]), encoding="utf-8")
     third = tmp_path/"third.pptx"
-    degraded = build(project, html, third, payload)
-    assert any(w.get("code") == "design_plan_missing_chart" for w in degraded["warnings"] if isinstance(w, dict))
+    rejected = hermes_ppt.cmd_build(project, payload, third, html_dir=html, engine="html",
+                                    allow_render_skip=True, no_local_store=True)
+    assert rejected["status"] == "failed" and not third.exists()
+    assert "design_plan_missing_chart (page 4)" in rejected["problems"]
+    assert read(project/"slot_map.json")["slides"][3] == metadata
+    with monkeypatch.context() as scoped:
+        scoped.setattr(hermes_ppt, "run_pipeline", partial(ppt_gate.run_pipeline, allow_plan_deviation=True))
+        degraded = build(project, html, third, payload)
+    assert dict(code="design_plan_blocking_waived_missing_chart", page=4) in degraded["warnings"]
+    assert degraded["design_plan_lint"]["blocking_status"] == "failed"
     row = read(project/"slot_map.json")["slides"][3]
     assert not row["realized"]["verified"] and "archetype_id" not in row
     metrics = feedback(project, db, third, third, approval)
@@ -293,3 +303,78 @@ def test_legacy_html(tmp_path, approval):
     db = library(tmp_path/"db.sqlite")
     assert feedback(tmp_path, db, generated, generated, approval)["pairing_feedback"]["status"] == "skipped"
     assert not image_store.read_pairing_stats(db)
+
+
+@pytest.mark.parametrize("issue,components", [
+    ("missing_chart", ["chart"]),
+    ("missing_table", ["table"]),
+    ("missing_media", ["media"]),
+    ("invalid_required_components", ["unsupported"]),
+    ("original_media_unverified", ["media"]),
+    ("page_alignment", ["text"]),
+])
+def test_gate_rejects_content_deviations(tmp_path, approval, issue, components):
+    pytest.importorskip("playwright.sync_api")
+    plan = dict(page_id="one", components=components)
+    src = tmp_path / "01.html"
+    doc = document(dict(page_id="other" if issue == "page_alignment" else "one", claim="Test slide"))
+    if issue == "original_media_unverified":
+        from PIL import Image
+        plan["allow_ai_generation"] = False
+        Image.new("RGB", (320, 200), "navy").save(tmp_path / "sample.png")
+        doc = doc.replace("</body>", '<img src="sample.png" style="position:absolute;left:150px;top:240px"></body>')
+    src.write_text(doc, encoding="utf-8")
+    out = tmp_path / "blocked.pptx"
+    gate = ppt_gate.run_pipeline(src, tmp_path / "work", out, design_plan=dict(pages=[plan]),
+                                 allow_unregistered_images=True, allow_render_skip=True)
+    assert gate["status"] == "failed" and not out.exists()
+    assert "scene_to_pptx" not in gate["stages"]
+    assert f"design_plan_{issue} (page 1)" in gate["problems"]
+    assert all(problem.startswith("design_plan_") for problem in gate["problems"])
+    audit = gate["stages"]["design_plan_lint"]["metrics"]
+    assert audit["blocking_status"] == "failed" and audit["metrics"]["blocking_pages"] >= 1
+    assert issue in audit["pages"][0]["blocking_findings"]
+
+
+def test_gate_advisory_deviations_do_not_grant_votes(tmp_path, approval):
+    pytest.importorskip("playwright.sync_api")
+    src = tmp_path / "01.html"
+    src.write_text(document(dict(page_id="one", claim="Test slide")), encoding="utf-8")
+    plan = dict(deck_style=dict(safe_area_px=dict(left=200)), pages=[
+        dict(page_id="one", components=["text", "flow", "stat"], entry_id="archetype:" + ARC,
+             selection="reuse", verification="visual_verified")])
+    out = tmp_path / "advisory.pptx"
+    gate = ppt_gate.run_pipeline(src, tmp_path / "work", out, design_plan=plan, allow_render_skip=True)
+    assert gate["status"] == "passed_unverified" and out.is_file()
+    audit = gate["stages"]["design_plan_lint"]["metrics"]
+    assert audit["status"] == "failed" and audit["blocking_status"] == "passed"
+    assert audit["metrics"]["blocking_pages"] == 0 and audit["metrics"]["advisory_pages"] == 1
+    row = audit["pages"][0]
+    assert not row["verified"] and lint.voting_archetype(lint.lineage(row)) is None
+    assert row["findings"] == row["advisory_findings"] == ["missing_flow", "missing_stat", "outside_safe_area"]
+    assert not row["blocking_findings"]
+    for issue in row["findings"]:
+        assert dict(code="design_plan_" + issue, page=1) in gate["warnings"]
+    assert gate["metrics"]["review_source"] == "ref_preview" and not gate["metrics"]["visual_verified"]
+    assert gate["stages"]["contact_sheets"]["status"] == "passed"
+    assert read(tmp_path / "work" / gate["metrics"]["review_index"])["slide_count"] == 1
+
+
+def test_explicit_cli_waiver_keeps_findings(tmp_path, approval, monkeypatch, capsys):
+    pytest.importorskip("playwright.sync_api")
+    src = tmp_path / "01.html"
+    src.write_text(document(dict(page_id="one", claim="Test slide")), encoding="utf-8")
+    plan = write(tmp_path / "plan.json", dict(pages=[dict(page_id="one", components=["table", "stat"])]))
+    out = tmp_path / "waived.pptx"
+    work = tmp_path / "work"
+    monkeypatch.setattr(sys, "argv", ["ppt_gate", str(src), "--work-dir", str(work), "-o", str(out),
+                                     "--design-plan", str(plan), "--allow-plan-deviation", "--allow-render-skip"])
+    with pytest.raises(SystemExit) as exit_code:
+        ppt_gate.main()
+    assert exit_code.value.code == 4 and out.is_file()
+    report = json.loads(capsys.readouterr().out)
+    assert dict(code="design_plan_blocking_waived_missing_table", page=1) in report["warnings"]
+    assert dict(code="design_plan_missing_stat", page=1) in report["warnings"]
+    audit = read(work / "audit/gate.json")["stages"]["design_plan_lint"]["metrics"]
+    assert audit["blocking_status"] == "failed" and not audit["pages"][0]["verified"]
+    assert audit["metrics"]["advisory_pages"] == audit["metrics"]["blocking_pages"] == 1

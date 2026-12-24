@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from browser_policy import install_offline_policy  # noqa: E402
 from _ooxml import (  # noqa: E402
     EXIT_ERROR,
     EXIT_FAILED,
@@ -1126,7 +1127,8 @@ def render_adaptive_deck(
 
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
-        page = browser.new_page(viewport={"width": 1280, "height": 720})
+        page = browser.new_page(viewport={"width": 1280, "height": 720}, service_workers="block")
+        offline = install_offline_policy(page.context)
         try:
             total = len(slides)
             for idx, sl in enumerate(slides, 1):
@@ -1180,6 +1182,7 @@ def render_adaptive_deck(
                 final_overflow = 0.0
                 final_fill = 0.0
                 attempts = 0
+                start = len(offline.blocked_urls)
                 for density, var in states[:4]:
                     attempts += 1
                     slide_errors: list[str] = []
@@ -1232,6 +1235,7 @@ def render_adaptive_deck(
                         "split_index": split_at,
                     })
                 reflow_log.append(entry)
+                warnings.extend(offline.warnings(page=idx, since=start))
         finally:
             browser.close()
 
@@ -1269,6 +1273,7 @@ def render_adaptive_deck(
             "genre": genre,
             "theme": theme["id"],
             "slides_rendered": len(slides),
+            "blocked_requests": len(offline.blocked_urls),
             "html_dir": str(html_dir),
             "fact_lock": str(fact_lock_path) if emit_fact_lock else None,
             "safe_area_px": safe,

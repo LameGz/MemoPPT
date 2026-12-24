@@ -41,6 +41,7 @@ from _ooxml import (  # noqa: E402
     write_json,
 )
 from asset_find import verify_assets_manifest  # noqa: E402
+from contact_sheet import build_contact_sheets  # noqa: E402
 from deck_lint import lint_scene  # noqa: E402
 from export_manifest import write_manifest  # noqa: E402
 from html_to_scene import extract_deck  # noqa: E402
@@ -49,6 +50,28 @@ from pptx_text_coverage import check_coverage, load_expectations, load_scene_ext
 from render_pptx import render_pptx  # noqa: E402
 from scene_to_pptx import ManualEditOverwriteError, _check_manual_edit_lock, build_pptx  # noqa: E402
 from visual_diff import run_diff  # noqa: E402
+
+
+def _review_slides(wdir, scene, render_status, diff):
+    """Use this run's page numbers, never leftover PNGs from a longer deck."""
+    preview = render_status == "skipped"
+    source = "ref_preview" if preview else "rendered_pptx"
+    images = {}
+    for slide in scene.get("slides", []):
+        page = slide["page"]
+        path = (wdir / slide["ref_image"] if preview else
+                wdir / "rendered" / f"rnd_{page:02d}.png")
+        if path.is_file():
+            images[page] = path
+    if not images:
+        return make_report("contact_sheets", "skipped", warnings=[{"code": "no_review_images"}])
+    index = build_contact_sheets(images, wdir / "review", diff_report=diff, source_kind=source)
+    return make_report("contact_sheets", "passed", metrics={
+        "review_index": "review/review_index.json",
+        "contact_sheets": ["review/" + sheet["path"] for sheet in index["sheets"]],
+        "review_source": source,
+        "high_risk_slides": index["high_risk_slides"],
+    })
 
 
 def run_pipeline(
@@ -72,6 +95,7 @@ def run_pipeline(
     allow_render_skip: bool = False,
     min_global_ssim: float = 0.88,
     design_plan: dict[str, Any] | None = None,
+    allow_plan_deviation: bool = False,
 ) -> dict[str, Any]:
     wdir = Path(work_dir)
     audit_dir = wdir / "audit"
@@ -153,7 +177,12 @@ def run_pipeline(
         else:
             for number, evidence in enumerate(audit["pages"], 1):
                 warnings.extend(dict(code="design_plan_" + issue, page=number)
-                                for issue in evidence["findings"])
+                                for issue in evidence["advisory_findings"])
+                for issue in evidence["blocking_findings"]:
+                    if allow_plan_deviation:
+                        warnings.append(dict(code="design_plan_blocking_waived_" + issue, page=number))
+                    else:
+                        problems.append(f"design_plan_{issue} (page {number})")
             stages["design_plan_lint"] = make_report("design_plan_lint", audit["status"], metrics=audit)
 
     # 3. Pre-export lint
@@ -177,6 +206,7 @@ def run_pipeline(
             "ppt_gate",
             "failed",
             problems=problems,
+            warnings=warnings,
             metrics={"track": track, "output_pptx": out_pptx.name, "slides": expected_slides, "visual_verified": False},
             stages=stages,
         )
@@ -212,6 +242,7 @@ def run_pipeline(
                 "ppt_gate",
                 "failed",
                 problems=problems,
+                warnings=warnings,
                 metrics={"track": track, "output_pptx": out_pptx.name, "slides": expected_slides, "visual_verified": False},
                 stages=stages,
             )
@@ -286,6 +317,15 @@ def run_pipeline(
         else:
             problems.append("render_pptx failed; visual gate not satisfied")
 
+        # Preserve the inspection evidence even when visual_diff rejects the deck.
+        try:
+            review = _review_slides(wdir, scene_obj, st_render["status"], stages.get("visual_diff"))
+        except (OSError, ValueError) as exc:
+            review = make_report("contact_sheets", "failed",
+                                 warnings=[{"code": "contact_sheets_failed", "reason": str(exc)}])
+        stages["contact_sheets"] = review
+        warnings.extend(review["warnings"])
+
         # 9. Build the manifest with final relative paths, then publish the verified
         # file by same-volume replacement. Recheck for edits made during rendering.
         if not problems:
@@ -346,6 +386,7 @@ def run_pipeline(
             "effective_editable_char_ratio": st_cov["metrics"].get("effective_editable_char_ratio", 1.0),
             "renderer": st_render["metrics"].get("renderer", "none"),
             "visual_verified": overall_status == "passed",
+            **review["metrics"],
         },
         stages=stages,
     )
@@ -374,6 +415,9 @@ def main() -> None:
     ap.add_argument("--allow-unregistered-images", action="store_true", help="Allow <img> elements without assets.json provenance (local draft only)")
     ap.add_argument("--allow-render-skip", action="store_true", help="Allow skipping render/visual_diff when no renderer is installed (exits 4 passed_unverified)")
     ap.add_argument("--min-global-ssim", type=float, default=0.88)
+    ap.add_argument("--design-plan", help="Design plan JSON to check against extracted slides")
+    ap.add_argument("--allow-plan-deviation", action="store_true",
+                    help="Explicitly waive blocking design plan findings for this export")
     args = ap.parse_args()
 
     try:
@@ -397,6 +441,8 @@ def main() -> None:
             allow_unregistered_images=args.allow_unregistered_images,
             allow_render_skip=args.allow_render_skip,
             min_global_ssim=args.min_global_ssim,
+            design_plan=json.loads(Path(args.design_plan).read_text(encoding="utf-8")) if args.design_plan else None,
+            allow_plan_deviation=args.allow_plan_deviation,
         )
     except Exception as exc:
         report = make_report("ppt_gate", "error", problems=[str(exc)])

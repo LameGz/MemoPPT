@@ -7,10 +7,12 @@ from __future__ import annotations
 
 import html
 import re
+import warnings
 from collections import Counter
 from contextlib import contextmanager
 from copy import deepcopy
 
+from browser_policy import install_offline_policy
 from html_fact_inject import _format_fact
 from layout_relations import _VALUE, _is_list
 
@@ -281,12 +283,23 @@ def render(layout, layout_id, page_id, fields, facts, *, preview=False, image_sh
 
 
 @contextmanager
-def measurement_page():
+def measurement_page(*, resource_warnings=None):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
-            yield browser.new_page(viewport={"width": 1280, "height": 720}, offline=True)
+            page = browser.new_page(viewport={"width": 1280, "height": 720},
+                                    offline=True, service_workers="block")
+            offline = install_offline_policy(page.context)
+            try:
+                yield page
+            finally:
+                if resource_warnings is not None:
+                    resource_warnings.extend(offline.warnings())
+                else:
+                    for item in offline.blocked_urls:
+                        warnings.warn(f"Offline rendering blocked {item['resource_type']}: {item['url']}",
+                                      RuntimeWarning, stacklevel=2)
         finally:
             browser.close()
 

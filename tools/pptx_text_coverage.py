@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from browser_policy import install_offline_policy  # noqa: E402
 from delta_alignment import check_native_rows  # noqa: E402
 from _ooxml import (  # noqa: E402
     EXIT_ERROR,
@@ -120,16 +121,18 @@ def _extract_svg_units(svg_path: Path) -> list[str]:
     return units
 
 
-def _extract_html_units_playwright(html_files: dict[int, Path]) -> dict[int, list[str]]:
+def _extract_html_units_playwright(html_files: dict[int, Path], *, warnings=None) -> dict[int, list[str]]:
     """Use Playwright Chromium rendered innerText so text-transform and CSS visibility match reality."""
     from playwright.sync_api import sync_playwright
 
     out: dict[int, list[str]] = {}
     with sync_playwright() as p:
         browser = p.chromium.launch()
-        page = browser.new_page(viewport={"width": 1280, "height": 720})
+        page = browser.new_page(viewport={"width": 1280, "height": 720}, service_workers="block")
+        offline = install_offline_policy(page.context)
         try:
             for num, path in sorted(html_files.items()):
+                start = len(offline.blocked_urls)
                 page.goto(path.resolve().as_uri(), wait_until="networkidle")
                 page.evaluate("() => document.fonts ? document.fonts.ready : Promise.resolve()")
                 raw_text = page.evaluate(
@@ -141,6 +144,8 @@ def _extract_html_units_playwright(html_files: dict[int, Path]) -> dict[int, lis
                 )
                 lines = [ln.strip() for ln in (raw_text or "").splitlines() if normalize_text(ln)]
                 out[num] = lines
+                if warnings is not None:
+                    warnings.extend(offline.warnings(page=num, since=start))
         finally:
             browser.close()
     return out
@@ -182,7 +187,7 @@ def discover_page_files(
     return {idx + 1: item[2] for idx, item in enumerate(matched)}, skipped
 
 
-def load_expectations(args: argparse.Namespace) -> tuple[dict[int, list[str]], list[dict[str, str]]]:
+def load_expectations(args: argparse.Namespace, *, warnings=None) -> tuple[dict[int, list[str]], list[dict[str, str]]]:
     """Return ({page_num: [raw_expected_units]}, skipped_files)."""
     skipped: list[dict[str, str]] = []
 
@@ -247,7 +252,7 @@ def load_expectations(args: argparse.Namespace) -> tuple[dict[int, list[str]], l
             raise ValueError(f"no matching .html/.htm files found in {args.src_html}")
         if not args.html_static:
             try:
-                return _extract_html_units_playwright(files), skipped
+                return _extract_html_units_playwright(files, warnings=warnings), skipped
             except Exception:
                 # Fall back to static parser if Playwright/Chromium is unavailable
                 pass
@@ -625,7 +630,8 @@ def main() -> None:
     args = ap.parse_args()
 
     try:
-        expected_pages, skipped_files = load_expectations(args)
+        resource_warnings = []
+        expected_pages, skipped_files = load_expectations(args, warnings=resource_warnings)
         exp_chart_vals, diag_texts, exp_notes = load_scene_extras(args.scene)
         allow_blank = {int(x.strip()) for x in args.allow_blank.split(",") if x.strip()}
         report = check_coverage(
@@ -641,6 +647,7 @@ def main() -> None:
             expected_notes=exp_notes,
             scene_path=args.scene,
         )
+        report["warnings"].extend(resource_warnings)
     except Exception as exc:
         report = make_report("pptx_text_coverage", "error", problems=[str(exc)])
         print(json.dumps(report, ensure_ascii=False, indent=2))

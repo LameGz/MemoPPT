@@ -37,6 +37,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from browser_policy import install_offline_policy  # noqa: E402
 from _ooxml import (  # noqa: E402
     EXIT_ERROR,
     EXIT_FAILED,
@@ -1151,6 +1152,12 @@ def _resolve_and_copy_image(
     if not target:
         return None, None, None, 0, 0, "<img> has empty src attribute"
 
+    # file: navigation can turn //host/path into a UNC URL. Never drop the
+    # authority and accidentally substitute an unrelated local image.
+    if (raw_src.strip().startswith("//") or target.startswith("//") or
+            (target.startswith("file://") and urllib.parse.urlsplit(target).netloc.lower() not in {"", "localhost"})):
+        return None, None, None, 0, 0, f"remote image URL not allowed for offline reproducibility: {target}"
+
     if target.startswith("data:image/"):
         m = re.match(r"^data:image/([a-zA-Z0-9+.-]+);base64,(.+)$", target, re.DOTALL)
         if not m:
@@ -1285,10 +1292,13 @@ def extract_deck(
         context = browser.new_context(
             viewport={"width": 1280, "height": 720},
             device_scale_factor=scale,
+            service_workers="block",
         )
+        offline = install_offline_policy(context)
         page = context.new_page()
         try:
             for idx, html_file in enumerate(html_files, 1):
+                start = len(offline.blocked_urls)
                 page.goto(html_file.resolve().as_uri(), wait_until="networkidle")
                 page.evaluate("() => document.fonts ? document.fonts.ready : Promise.resolve()")
 
@@ -1475,6 +1485,7 @@ def extract_deck(
                 if extracted.get("speaker_notes"):
                     slide_entry["speaker_notes"] = extracted["speaker_notes"]
                 slides_ir.append(slide_entry)
+                extract_warnings.extend(offline.warnings(page=idx, since=start))
         finally:
             context.close()
             browser.close()
@@ -1495,6 +1506,7 @@ def extract_deck(
         warnings=extract_warnings,
         metrics={
             "slides_extracted": len(slides_ir),
+            "blocked_requests": len(offline.blocked_urls),
             "unique_backgrounds": len(bg_registry),
             "unique_images": len(img_registry),
             "total_elements": sum(len(s["elements"]) for s in slides_ir),

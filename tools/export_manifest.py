@@ -185,19 +185,22 @@ def verify_manifest(
                 if not bp.is_file() or _sha256_file(bp) != expected_sha:
                     problems.append(f"background asset changed or missing: {bg_rel}")
 
+    sources = manifest.get("sources") or {}
     resolved_html_dir: Path | None = None
     if html_dir:
         resolved_html_dir = Path(html_dir)
     elif manifest.get("html_dir"):
-        candidate = _resolve_manifest_path(manifest["html_dir"], mdir)
-        if candidate.is_dir():
-            resolved_html_dir = candidate
+        resolved_html_dir = _resolve_manifest_path(manifest["html_dir"], mdir)
 
-    if resolved_html_dir is not None:
-        for name, expected_sha in manifest.get("sources", {}).items():
-            hp = resolved_html_dir / name
-            if not hp.is_file() or _sha256_file(hp) != expected_sha:
-                problems.append(f"HTML source changed without re-export: {name}")
+    if sources:
+        if resolved_html_dir is None or not resolved_html_dir.is_dir():
+            missing_label = str(html_dir or manifest.get("html_dir") or "<unset>")
+            problems.append(f"HTML source directory missing: {missing_label}")
+        else:
+            for name, expected_sha in sources.items():
+                hp = resolved_html_dir / name
+                if not hp.is_file() or _sha256_file(hp) != expected_sha:
+                    problems.append(f"HTML source changed without re-export: {name}")
 
     if manifest.get("fonts_path"):
         pf = _resolve_manifest_path(manifest["fonts_path"], mdir)

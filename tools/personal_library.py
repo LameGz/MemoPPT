@@ -307,6 +307,10 @@ def register(sub):
             cmd.add_argument("--patterns", help="Approved pattern IDs separated by commas, with --scope modules")
         if name == "import-patterns":
             cmd.add_argument("source")
+        if name == "status":
+            cmd.add_argument("--project", help="Optional project directory to inspect delivery state and evidence freshness")
+            cmd.add_argument("--no-local-store", action="store_true", help="Do not resolve or read local personal SQLite store")
+            cmd.add_argument("--store", choices=("auto", "local", "none"), default="auto")
         if name == "patterns":
             cmd.add_argument("--kind", choices=("metrics","figure","comparison","takeaway"))
             cmd.add_argument("--retire")
@@ -509,14 +513,27 @@ def dispatch(args):
         skip_lib = no_store or (args.cmd == "feedback" and args.emit_only) or (args.cmd == "insights" and args.events)
         path = None if skip_lib else library_path(args.library)
         if args.cmd == "status":
-            import image_store, style_dna_store
-            metrics = {"profile": pattern_store.identity(path),
-                       "layouts": len(_candidates(path)), "patterns": len(pattern_store.read_patterns(path)),
-                       "pptx_styles": len(style_dna_store.read_style_dnas(path)),
-                       "image_styles": len(image_store.read_styles(path)),
-                       "image_archetypes": len(image_store.read_archetypes(path)),
-                       "chromium": browser_ready(),
-                       "photos": "opt_in", "knowledge": "opt_in", "learning": "confirm_each"}
+            if no_store:
+                metrics = {"profile": None, "store_mode": "none",
+                           "layouts": 0, "patterns": 0, "pptx_styles": 0,
+                           "image_styles": 0, "image_archetypes": 0,
+                           "chromium": browser_ready(),
+                           "photos": "opt_in", "knowledge": "opt_in", "learning": "confirm_each"}
+            else:
+                import image_store, style_dna_store
+                metrics = {"profile": pattern_store.identity(path),
+                           "layouts": len(_candidates(path)), "patterns": len(pattern_store.read_patterns(path)),
+                           "pptx_styles": len(style_dna_store.read_style_dnas(path)),
+                           "image_styles": len(image_store.read_styles(path)),
+                           "image_archetypes": len(image_store.read_archetypes(path)),
+                           "chromium": browser_ready(),
+                           "photos": "opt_in", "knowledge": "opt_in", "learning": "confirm_each"}
+            if getattr(args, "project", None):
+                import delivery_state
+                proj_state = delivery_state.inspect_project(args.project)
+                metrics["project"] = proj_state
+                for k in ("next_action", "blockers", "limitations", "artifacts", "requires_user"):
+                    metrics[k] = proj_state[k]
         elif args.cmd == "layout":
             metrics = layout_info(path, args.id, args.retire, args.confirmed, args.restore)
         elif args.cmd == "learn":

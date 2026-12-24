@@ -32,6 +32,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from browser_policy import install_offline_policy  # noqa: E402
 from _ooxml import (  # noqa: E402
     EXIT_ERROR,
     EXIT_FAILED,
@@ -454,9 +455,11 @@ def critique_html_dir(
 
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
-        page = browser.new_page(viewport={"width": 1280, "height": 720})
+        page = browser.new_page(viewport={"width": 1280, "height": 720}, service_workers="block")
+        offline = install_offline_policy(page.context)
         try:
             for idx, hf in enumerate(files, 1):
+                start = len(offline.blocked_urls)
                 page.goto(hf.resolve().as_uri(), wait_until="networkidle")
                 page.evaluate("() => document.fonts ? document.fonts.ready : Promise.resolve()")
                 dom = page.evaluate(_DOM_CRITIC_JS)
@@ -464,7 +467,7 @@ def critique_html_dir(
                 grid = _compute_canvas_ink_grid(png_bytes)
 
                 s_probs: list[dict[str, Any]] = []
-                s_warns: list[dict[str, Any]] = []
+                s_warns = offline.warnings(page=idx, since=start)
                 is_light_page = bool(dom["is_cover_or_section"])
 
                 if dom["overflow_px"] > 4:
@@ -574,6 +577,7 @@ def critique_html_dir(
         warnings=warnings,
         metrics={
             "slides_audited": len(files),
+            "blocked_requests": len(offline.blocked_urls),
             "slides_passed": sum(1 for s in slide_reports if s["status"] == "passed"),
             "slides_failed": sum(1 for s in slide_reports if s["status"] == "failed"),
             "avg_active_ratio": round(sum(s["ink_grid"]["active_ratio"] for s in slide_reports) / max(1, len(slide_reports)), 3),

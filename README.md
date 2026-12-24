@@ -9,7 +9,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0F766E?style=flat-square" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/version-5.3.0-0F172A?style=flat-square" alt="Version 5.3.0">
   <img src="https://img.shields.io/badge/Python-3.10%2B-2563EB?style=flat-square" alt="Python 3.10+">
-  <a href="tests"><img src="https://img.shields.io/badge/tests-976%20cases-0F766E?style=flat-square" alt="976 test cases"></a>
+  <a href="tests"><img src="https://img.shields.io/badge/tests-1017%20cases-0F766E?style=flat-square" alt="1017 test cases"></a>
 </p>
 
 <p align="center">
@@ -140,7 +140,11 @@ memoppt catalog --training-role contrast --no-local-store
 - **硬过滤 + 六维透明评分**：严禁无图硬塞图位或把原生图表/表格降级成文字盒；综合意图结构（35%）、容量适配（25%）、组件与教学角色契合度（15%）、来源风格兼容（10%）、拉普拉斯平滑历史采用分（10%）与验证级别（5%）打分，并尊重 `memoppt.prefs/1` 的 `ban` / `demote` 规则。
 - **整稿节奏防重 + 培训一致性覆盖**：常规汇报自动对连续重复的模板或骨架降权，并附带 Top-2 `alternatives` 供溢出/过密时自愈切换；培训控制变量连续对照页自动激活 `visual_consistency_override`，主动保持同骨架、同比例。
 - **给 `--engine html` 的自由度契约（`memoppt.design-plan/1`）**：逐页输出 `preserve`（必须守住的数据主次与组件关系）、`flexible`（可自由精作的留白、无字 SVG 与排版微调）、动态 `capacity_brief` 与可选 `recipe_command`。
-- **构建时实测核验（`design-plan-lint`）**：`build --engine html` 检测到 `design_plan.json` 时自动运行 `tools/design_plan_lint.py`，从 `scene.json` 核对原生图表、原生表格、已验证原图与安全区，阻断静默降级，并把 `suggested / selected / realized` 写入 `slot_map.json`（**`accepted` 绝不在构建时提前写入**）。
+- **构建时实测核验（`design-plan-lint`）**：`build --engine html` 检测到 `design_plan.json` 时自动运行 `tools/design_plan_lint.py`，从 `scene.json` 核对原生图表、原生表格、已验证原图与页对齐——**承诺内容义务缺失默认硬阻断正式交付**（纯版式建议保持告警，显式 `--allow-plan-deviation` 豁免也不恢复投票资格），并把 `suggested / selected / realized` 写入 `slot_map.json`（**`accepted` 绝不在构建时提前写入**）。
+- **统一交付状态、2×2 拼图巡检与显式收口（`doctor` / `status --project` / `finalize`）**：
+  - `memoppt doctor [--project <项目>]`：纯标准库起步，即使 PIL / NumPy 等依赖被 `PYTHONPATH` 污染损坏也能启动并诊断原因，明确区分「可编译 / 可冒烟渲染 / 可微软 PowerPoint 正式验收」，默认对本机路径脱敏。
+  - `build` 自动基于当前批次渲染图生成 1280×720 **2×2 四宫格巡检拼图**（`contact_XX.png`）与 `review_index.json`（页码与低 SSIM 高风险标记位于画面外标题栏，零遮挡），路径见 `metrics.artifacts.contact_sheets`。
+  - `memoppt status --project <项目>` 与 `memoppt finalize [--accept-draft]` 追踪构建前源快照（HTML / `facts.json` / `tokens.css` / `assets/` / `slot_map.json`），任何源改动立刻令旧交付与旧审图失效；`--accept-draft` 仅在无微软 PowerPoint 时显式接收草稿（保持退出码 `3`/`4` 与 `visual_verified = false`），绝不豁免事实、包体、溯源或源变更错误。
 - **四阶段证据分离与防偏反哺（`feedback`）**：用户确认终稿后，`feedback` 显式回报 `layout_feedback`、`module_feedback`、`archetype_feedback`、`pairing_feedback` 四通道状态；仅当页面通过 `realized.verified == True` 且经用户确认终稿核对后才计入采用统计，按**独立交付组（`delivery_group_id`）去重**（同组同搭配最多计 1 票），防止把 Agent 自己的习惯误当成用户偏好。
 
 > **写入确认契约**：`learn` / `import-patterns` / `feedback` 需 `--confirmed --sha256 <源文件或终稿摘要>`；`learn-image` / `learn-blocks` / `learn-style` / `refine` 与 `insights --apply` 需先预览再带 `--confirmed --sha256 <proposal_sha256>`；停用与 `--restore` 需 `--confirmed`。`catalog` / `recommend` / `recipe` / `design-plan-lint` 均不修改个人库，`--no-local-store` / `--store none` 严格零 SQLite 触碰。
@@ -168,7 +172,7 @@ memoppt catalog --training-role contrast --no-local-store
 
 - **可编辑准确口径**：默认 Track B2 要求纳入统计的原生文字覆盖率 `native_char_ratio = 1.0`，文字、表格与原生图表数值均可直接在 PowerPoint 中双击编辑；推荐 SVG 严格无字（`rasterized_diagram_chars = 0`）。
 - **外部无字商业生图通道**：内置 [tools/image_provider.py](tools/image_provider.py)、[tools/media_jobs.py](tools/media_jobs.py) 与 [tools/visual_media.py](tools/visual_media.py)，支持 OpenAI 兼容 HTTP 生图协议与脚本适配器（凭据仅读环境变量，禁止对真实实证/显微图启用生图）。
-- **核心门禁**：`deck_lint` 拦重叠与越界；`fact_lock` 拦白名单外编造数字与伪造区间端点；`visual_diff` 用 8×8 分块亮度近似 SSIM（默认 `0.88`）比对 Chromium 截图与 PowerPoint 导出图（只衡量转换保真度，不代表审美评分）。
+- **核心门禁与全链路离线拦截**：所有 Playwright 渲染入口统一接入 `tools/browser_policy.py` 全程拦截外网 HTTP/HTTPS/WebSocket 与 UNC 请求，确保离线可复现；`deck_lint` 拦重叠与越界；`fact_lock` 拦白名单外编造数字与伪造区间端点；`visual_diff` 用 8×8 分块亮度近似 SSIM（默认 `0.88`）比对 Chromium 截图与 PowerPoint 导出图（只衡量转换保真度，不代表审美评分）。
 
 ---
 
@@ -211,11 +215,13 @@ python tools/agent_harness.py recommend --project lesson-demo --payload lesson-d
 git clone https://github.com/LameGz/MemoPPT.git && cd MemoPPT
 python -m pip install ".[extract]"
 python -m playwright install chromium
+memoppt doctor   # 首次环境体检：检查 Python 依赖、Chromium、中文字体与本机渲染器能力
 ```
 
-### 体验方式 1：逛内置模板库 & 导出离线 SVG 图鉴（无需旧稿、无需 PowerPoint）
+### 体验方式 1：按泳道查能力、逛内置模板库 & 导出离线 SVG 图鉴（无需旧稿、无需 PowerPoint）
 
 ```bash
+memoppt capabilities --workflow create          # 仅加载制稿泳道命令（也可查 learn / feedback）
 memoppt catalog --no-local-store --html catalog.html
 ```
 
@@ -255,7 +261,7 @@ memoppt catalog --html my_catalog.html
 | 模板库目录、离线图鉴、选型规划、培训预演与 HTML 预览 | ✓ | ✓ |
 | 生成原生可编辑 PPTX 文件 | ✓（无真机视觉验收） | ✓ |
 | 正式视觉验收（构建门禁退出码 `0`） | ✗ | ✓ |
-| 测试集（仓库共收集 `976` 项用例） | 待实测（无 COM 硬依赖，但字体候选不含 macOS 路径） | 本机已验证新增闭环与培训专项 `57/57` 全绿（完整全量需 `.[extract,render,dev]`；仅装 WPS 时 COM 渲染按规范返回 `passed_smoke` / 退出码 `3`） |
+| 测试集（仓库共收集 `1017` 项用例） | 待实测（无 COM 硬依赖，但字体候选不含 macOS 路径） | 本机已验证核心闭环、离线拦截、拼图与状态机专项 `89/89` + 终轮复验 `55/55` 全绿（完整全量需 `.[extract,render,dev]`；仅装 WPS 时 COM 渲染按规范返回 `passed_smoke` / 退出码 `3`） |
 
 | 退出码 | 准确含义 |
 | :---: | --- |
@@ -360,7 +366,8 @@ memoppt insights --genre executive_report
 
 | 文档 | 内容 |
 | --- | --- |
-| [`SKILL.md`](SKILL.md) | 宿主 Agent 的收件、授权、学习、查库、自主选型、制稿与复盘入口 |
+| [`SKILL.md`](SKILL.md) | 宿主 Agent 的三泳道（`create` / `learn` / `feedback`）精简操作入口 |
+| [参考截图与蓝图速查](docs/blueprint-authoring.md) | `inspect-image` / `learn-image` / `learn-blocks` 与 `memoppt.blueprint/2` 字段约束 |
 | [培训课件怎么讲](docs/training.md) | `--training` 案例开场、6 种教学角色、讲师预演与学员考核题 |
 | [逐元素学习与换填](docs/element-learning.md) | 单页对象树、学习范围、整页换填与反馈记录 |
 | [跨稿组合与通用接口](docs/portable-learning.md) | 多来源模块组合、版本精修、图片交接、离线 HTML 与 JSON 协议 |
