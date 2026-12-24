@@ -701,6 +701,9 @@ _EXTRACT_JS = r"""
         if (typeof p[key] === 'number') chartEl[key] = p[key];
       }
       if (typeof p.data_label_bold === 'boolean') chartEl.data_label_bold = p.data_label_bold;
+      if (typeof p.data_label_position === 'string') chartEl.data_label_position = p.data_label_position;
+      if (typeof p.auto_decollide_labels === 'boolean') chartEl.auto_decollide_labels = p.auto_decollide_labels;
+      if (Array.isArray(p.label_offsets)) chartEl.label_offsets = p.label_offsets;
       emit(el, chartEl);
       tagForBakeHide(el, 'all');
       markConsumed(el);

@@ -145,6 +145,21 @@ def sanitize_free_svg(markup: str) -> str:
     return markup
 
 
+_BINDING_SCHEMA_HINTS = {
+    "text": "{'title'?, 'body'?, 'bullets'?: [...], 'heading'?, 'subtitle'?}",
+    "stat": "{'items': [{'label', 'fact'|'value', 'unit'?, 'note'?}], 'heading'?}",
+    "chart": "{'categories': [...], 'series': [{'name', 'values': [...]}]} or {'items': [...]}",
+    "flow": "{'steps': [{'title', 'body'?}], 'heading'?}",
+    "table": "{'headers': [...], 'rows': [[...]]}",
+    "media": "{'subject', 'slot_id'?, 'caption'?}",
+    "icon": "{'label'?, 'icon_kind'?}",
+}
+
+
+def _block_binding_hint(block: dict[str, Any]) -> str:
+    return f"{block['id']} ({block['kind']}): {_BINDING_SCHEMA_HINTS.get(block['kind'], '{...}')}"
+
+
 def _bind(raw, graph):
     if not isinstance(raw, dict):
         raise ValueError("invalid_bindings")
@@ -152,7 +167,11 @@ def _bind(raw, graph):
     ids = {b["id"] for b in graph["blocks"]}
     unknown = sorted(set(src) - ids)
     if unknown:
-        raise ValueError("unknown_binding_block: " + ",".join(unknown))
+        expected = ", ".join(f"{b['id']}[{b['kind']}]" for b in graph["blocks"] if b["kind"] != "group")
+        raise ValueError(
+            "unknown_binding_block: " + ",".join(unknown)
+            + f" (expected block ids: {expected}; wrap block content under {{\"page_id\": \"p01\", \"blocks\": {{...}}}} or run `memoppt slot-brief`)"
+        )
     out = {}
     for bid, val in src.items():
         if isinstance(val, (str, int, float)) and not isinstance(val, bool):
@@ -382,8 +401,10 @@ def _fit_warning_blocks(warnings: list[str]) -> list[str]:
 
 
 class _Compiler:
-    def __init__(self, graph, bindings, page_id, graph_id, trial, fact_values, prefs=None):
+    def __init__(self, graph, bindings, page_id, graph_id, trial, fact_values, prefs=None, *,
+                 render_relations: bool = True):
         self.g, self.page_id, self.graph_id, self.trial = graph, page_id, graph_id, trial
+        self.render_relations = bool(render_relations)
         self.prefs = prefs
         self.prefs_skipped, self.prefs_avoid_hits = [], []
         self.plan = _Plan(graph)
@@ -2635,8 +2656,10 @@ class _Compiler:
             if framed and b["props"].get("compact_frame") and b["kind"] == "text":
                 self.compact_frame(bid, fi, ti)
         self.cur = None
-        for rel in self.g["relations"]:
-            self.draw_relation(rel)
+        if self.render_relations:
+            for rel in self.g["relations"]:
+                if rel.get("visual", True):
+                    self.draw_relation(rel)
         # Cross-block text collisions (estimated) and off-canvas text.
         for i, (ba, ra) in enumerate(self.texts):
             if ra[0] < 0 or ra[1] < 0 or ra[0] + ra[2] > _W or ra[1] + ra[3] > _H:
@@ -2658,7 +2681,7 @@ class _Compiler:
 def compile_block_graph_html(
     graph: dict[str, Any], bindings: dict[str, Any], *, page_id: str = "p01", graph_id: str = "bg_preview",
     trial_mode: bool = False, fact_values: dict[str, Any] | None = None, prefs: dict[str, Any] | None = None,
-    archetype_id: str | None = None,
+    archetype_id: str | None = None, render_relations: bool = True,
 ) -> dict[str, Any]:
     """Compile a ``memoppt.blueprint/2`` Block-Graph plus new bindings into one editable 1280x720 slide.
 
@@ -2674,8 +2697,22 @@ def compile_block_graph_html(
         raise ValueError("invalid_archetype_id")
     prefs = prefs_contract.validate_prefs(prefs) if prefs else None
     prefs = prefs if prefs and prefs["rules"] else None  # an empty snapshot is identical to no prefs
-    comp = _Compiler(g, _bind(bindings, g), page_id, graph_id, bool(trial_mode), fact_values, prefs)
+    eff_render_rels = bool(render_relations) and (
+        not isinstance(bindings, dict) or bindings.get("render_relations", True) is not False
+    )
+    comp = _Compiler(g, _bind(bindings, g), page_id, graph_id, bool(trial_mode), fact_values, prefs,
+                     render_relations=eff_render_rels)
     parts = comp.build()
+    rendered_set = set(comp.rendered)
+    skipped_set = set(comp.prefs_skipped)
+    warn_set = set(comp.warnings)
+    unrendered_required = [
+        b["id"] for b in g["blocks"]
+        if b["kind"] != "group" and b.get("required", True) and b["id"] not in skipped_set
+        and (b["id"] not in rendered_set or f"binding_missing:{b['id']}" in warn_set)
+    ]
+    by_id = {b["id"]: b for b in g["blocks"]}
+    binding_hints = [_block_binding_hint(by_id[bid]) for bid in unrendered_required]
     warned = _fit_warning_blocks(comp.warnings)
     if warned:
         marks = {f'data-ppt-block-id="{bid}"': f'data-ppt-block-id="{bid}" data-ppt-fit-warning="1"' for bid in warned}
@@ -2704,6 +2741,8 @@ def compile_block_graph_html(
         "fact_ids": list(comp.fact_ids),
         "image_requests": comp.image_requests,
         "rendered_blocks": list(comp.rendered),
+        "unrendered_required_blocks": unrendered_required,
+        "binding_hints": binding_hints,
         # Groups without frame, header or divider position their children but emit no markup of their own.
         "structural_blocks": [b["id"] for b in g["blocks"] if b["kind"] == "group" and b["id"] not in comp.rendered],
         "rendered_relations": comp.relations,

@@ -576,14 +576,20 @@ def validate_block_graph(raw: dict[str, Any], *, strict_props: bool = True) -> d
         head = rel.get("head", "arrow")
         if route not in REL_ROUTES or head not in REL_HEADS:
             raise ValueError("invalid_relation_style")
-        relations.append({
+        visual = rel.get("visual", True)
+        if type(visual) is not bool:
+            raise ValueError("invalid_relation_visual")
+        rel_out = {
             "from": src,
             "to": dst,
             "kind": rkind,
             "route": route,
             "head": head,
             "required": bool(rel.get("required", True)),
-        })
+        }
+        if visual is False:
+            rel_out["visual"] = False
+        relations.append(rel_out)
 
     reading_order = raw.get("reading_order") or [b["id"] for b in blocks if b["kind"] != "group"]
     if not isinstance(reading_order, list) or any(bid not in by_id for bid in reading_order):
@@ -689,7 +695,7 @@ def structural_similarity(ref_graph: dict[str, Any], actual_block_ids: set[str],
     inter = sum(min(ref_kinds[k], actual_kinds.get(k, 0)) for k in ref_kinds)
     kind_recall = round(inter / max(1, sum(ref_kinds.values())), 4)
 
-    req_rels = [r for r in g["relations"] if r.get("required", True)]
+    req_rels = [r for r in g["relations"] if r.get("required", True) and r.get("visual", True)]
     if not req_rels:
         rel_recall = 1.0
     elif actual_relations is not None:

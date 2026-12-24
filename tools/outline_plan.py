@@ -21,27 +21,42 @@ def project_facts(project, facts_path, fallback):
     return _normalize_facts_map(read(path) if facts_path or path.is_file() else fallback)
 
 
-def required(obj, key):
+def required(obj, key, where=None):
+    prefix = f"{where}.{key}" if where else key
+    if not isinstance(obj, dict):
+        raise ValueError(f"{where or 'outline'}: expected object containing '{key}'")
+    if key not in obj:
+        raise ValueError(f"{prefix}: missing required field '{key}' (expected non-empty string)")
     value = obj[key]
     if not isinstance(value, str) or not value.strip():
-        raise ValueError(f"missing {key}")
+        raise ValueError(f"{prefix}: missing or empty string '{key}'")
     return value
 
 
-def rows(obj, key, optional=False):
+def rows(obj, key, optional=False, where=None):
+    prefix = f"{where}.{key}" if where else key
+    if not isinstance(obj, dict):
+        raise ValueError(f"{where or 'outline'}: expected object containing '{key}'")
+    if not optional and key not in obj:
+        raise ValueError(f"{prefix}: missing required array '{key}'")
     values = obj.get(key, []) if optional else obj[key]
     if not isinstance(values, list):
-        raise ValueError(f"{key} must be an array")
+        raise ValueError(f"{prefix}: must be an array")
     return values
 
 
 def budget(value):
     if isinstance(value, str):
-        lo, hi = map(int, value.split("-"))
-    else:
+        parts = value.split("-")
+        if len(parts) != 2:
+            raise ValueError("page_budget: expected 'min-max' string or {min, max} object")
+        lo, hi = map(int, parts)
+    elif isinstance(value, dict) and "min" in value and "max" in value:
         lo, hi = value["min"], value["max"]
+    else:
+        raise ValueError("page_budget: expected 'min-max' string or {min, max} object")
     if type(lo) != int or type(hi) != int or not 1 <= lo <= hi:
-        raise ValueError("invalid page_budget")
+        raise ValueError("page_budget: invalid min/max bounds (expected 1 <= min <= max)")
     return lo, hi
 
 
@@ -58,29 +73,39 @@ def similarity(a, b):
 
 
 def expand(doc):
-    required(doc, "governing_thought")
-    parts = rows(doc, "parts")
+    if not isinstance(doc, dict):
+        raise ValueError("outline root must be a JSON object")
+    required(doc, "governing_thought", "outline")
+    parts = rows(doc, "parts", where="outline")
     if not parts:
-        raise ValueError("parts empty")
+        raise ValueError("outline.parts: must contain at least one part")
+    if not isinstance(doc.get("cover"), dict):
+        raise ValueError("outline.cover: missing required object")
+    if not isinstance(doc.get("closing"), dict):
+        raise ValueError("outline.closing: missing required object")
     toc = []
     body = []
     start = 3
     part_ids = set()
-    for part in parts:
-        pid = required(part, "part_id")
+    for p_idx, part in enumerate(parts):
+        p_where = f"parts[{p_idx}]"
+        pid = required(part, "part_id", p_where)
         if pid in part_ids:
-            raise ValueError(f"duplicate part_id {pid}")
+            raise ValueError(f"{p_where}.part_id: duplicate part_id '{pid}'")
         part_ids.add(pid)
-        title = required(part, "part_title")
-        claim = required(part, "part_claim")
-        pages = rows(part, "pages")
+        title = required(part, "part_title", p_where)
+        claim = required(part, "part_claim", p_where)
+        pages = rows(part, "pages", where=p_where)
         if not pages:
-            raise ValueError(f"{pid}: no pages")
+            raise ValueError(f"{p_where}.pages ({pid}): no pages")
         toc.append({"head": title, "body": claim, "tag": f"{start}–{start+len(pages)}"})
         if "training" not in doc:
             body.append(dict(page_id=f"section-{pid}", intent="section", claim=claim,
                              subtitle=title, part_id=pid, part_title=title))
-        body.extend(dict(page, part_id=pid, part_title=title) for page in pages)
+        for s_idx, page in enumerate(pages):
+            if not isinstance(page, dict):
+                raise ValueError(f"{p_where}.pages[{s_idx}]: expected object")
+            body.append(dict(page, part_id=pid, part_title=title))
         start += len(pages) + 1
     if "training" in doc:
         return [dict(doc["cover"], intent="cover"), *body, dict(doc["closing"])]
@@ -96,65 +121,98 @@ def inventory(doc):
     ]
 
 
+def _schema_hint(is_training: bool) -> str:
+    if is_training:
+        return "Schema hint: inspect prepare.json -> outline_schema & training_method (or samples/training/outline.json)"
+    return "Schema hint: inspect prepare.json -> outline_schema (or samples/v40_plan_demo/outline.json)"
+
+
 def lint(doc, facts, pages=None, allow_gaps=False, require_training=False):
     problems, warnings = [], []
     used = set()
     gaps = []
+    schema_error = False
+    is_training = isinstance(doc, dict) and ("training" in doc or require_training)
     try:
         tax = load_taxonomy()
+        if not isinstance(doc, dict):
+            raise ValueError("outline root must be a JSON object")
         if require_training and "training" not in doc:
             raise ValueError("training outline required by prepare --training")
-        if doc["genre"] not in tax["genres"]:
-            raise ValueError("invalid genre")
+        genre = doc.get("genre")
+        if genre not in tax["genres"]:
+            valid_genres = ", ".join(sorted(tax["genres"]))
+            raise ValueError(f"outline.genre: invalid or missing genre {genre!r} (valid: {valid_genres})")
         slides = expand(doc)
-        lo, hi = budget(pages or doc["page_budget"])
+        raw_budget = pages if pages is not None else doc.get("page_budget")
+        if raw_budget is None:
+            raise ValueError("outline.page_budget: missing required field (e.g. '5-12' or {'min': 5, 'max': 12})")
+        lo, hi = budget(raw_budget)
         if not lo <= len(slides) <= hi:
             problems.append(f"page_budget: {len(slides)} outside {lo}-{hi}")
         ids = set()
-        for slide in slides:
-            pid = required(slide, "page_id")
-            if re.search(r'[<>:"/\\|?*\x00-\x1f]', pid) or pid.endswith((" ", ".")):
-                raise ValueError(f"page_id cannot be used as a slide filename: {pid}")
-            if pid in ids:
-                problems.append(f"duplicate page_id {pid}")
-            ids.add(pid)
-            intent = required(slide, "intent")
-            if intent not in tax["intents"]:
-                raise ValueError(f"{pid}: invalid intent")
-            claim = required(slide, "claim")
-            if len(claim) > compute_budget(intent)["budget"]["claim_max_chars"]:
-                problems.append(f"{pid}: claim_max_chars")
-            if len(claim) < 8 or claim in {"概览", "进展", "市场分析", "总结", "目录", "背景", "概述"}:
-                warnings.append(f"{pid}: topic_title_not_claim")
-            refs = set(rows(slide, "supports", True))
-            sourced = False
-            for point in rows(slide, "points", True):
-                required(point, "text")
-                if "source" in point:
-                    required(point, "source")
-                    sourced = True
-                if "fact" in point and point["fact"] not in refs:
-                    problems.append(f"{pid}: point fact outside supports")
-            if "media" in slide:
-                required(slide["media"], "subject")
-            needs = rows(slide, "evidence_gap", True)
-            if not all(isinstance(n, str) and n.strip() for n in needs):
-                raise ValueError(f"{pid}: invalid evidence_gap")
-            gaps.extend(needs)
-            if "training" in doc and slide is not slides[0] and intent in ("cover", "section"):
-                raise ValueError(f"{pid}: expected a teaching page, not a divider")
-            if (pid != "agenda" or "training" in doc) and intent not in {"cover", "section"} and not (refs or sourced or needs):
-                problems.append(f"{pid}: unsupported claim")
-            if refs - facts.keys():
-                problems.append(f"{pid}: unknown facts {sorted(refs-facts.keys())}")
-            used.update(refs)
-        if "training" in doc:
+        valid_intents = ", ".join(sorted(tax["intents"]))
+        for idx, slide in enumerate(slides):
+            where = "cover" if idx == 0 else ("closing" if idx == len(slides) - 1 else f"slides[{idx}]")
+            try:
+                pid = required(slide, "page_id", where)
+                where = f"{where} ({pid})"
+                if re.search(r'[<>:"/\\|?*\x00-\x1f]', pid) or pid.endswith((" ", ".")):
+                    problems.append(f"{where}.page_id: cannot be used as a slide filename: {pid}")
+                    schema_error = True
+                if pid in ids:
+                    problems.append(f"duplicate page_id {pid}")
+                ids.add(pid)
+                intent = required(slide, "intent", where)
+                if intent not in tax["intents"]:
+                    problems.append(f"{where}.intent: invalid intent {intent!r} (valid: {valid_intents})")
+                    schema_error = True
+                    continue
+                claim = required(slide, "claim", where)
+                if len(claim) > compute_budget(intent)["budget"]["claim_max_chars"]:
+                    problems.append(f"{pid}: claim_max_chars")
+                if len(claim) < 8 or claim in {"概览", "进展", "市场分析", "总结", "目录", "背景", "概述"}:
+                    warnings.append(f"{pid}: topic_title_not_claim")
+                refs = set(rows(slide, "supports", True, where=where))
+                sourced = False
+                for pt_idx, point in enumerate(rows(slide, "points", True, where=where)):
+                    pt_where = f"{where}.points[{pt_idx}]"
+                    required(point, "text", pt_where)
+                    if "source" in point:
+                        required(point, "source", pt_where)
+                        sourced = True
+                    if "fact" in point and point["fact"] not in refs:
+                        problems.append(f"{pid}: point fact outside supports")
+                if "media" in slide:
+                    required(slide["media"], "subject", f"{where}.media")
+                needs = rows(slide, "evidence_gap", True, where=where)
+                if not all(isinstance(n, str) and n.strip() for n in needs):
+                    problems.append(f"{where}.evidence_gap: entries must be non-empty strings")
+                    schema_error = True
+                gaps.extend(n for n in needs if isinstance(n, str) and n.strip())
+                if "training" in doc and slide is not slides[0] and intent in ("cover", "section"):
+                    problems.append(f"{where}: expected a teaching page, not a divider")
+                    schema_error = True
+                if (pid != "agenda" or "training" in doc) and intent not in {"cover", "section"} and not (refs or sourced or needs):
+                    problems.append(f"{pid}: unsupported claim")
+                if refs - facts.keys():
+                    problems.append(f"{pid}: unknown facts {sorted(refs-facts.keys())}")
+                used.update(refs)
+            except (KeyError, TypeError, ValueError, AttributeError) as slide_exc:
+                problems.append(f"invalid outline: {slide_exc}")
+                schema_error = True
+        if "training" in doc and not schema_error:
             training_plan.validate(doc, slides, facts, warnings)
-        for a,b in combinations(slides, 2):
-            if similarity(a["claim"], b["claim"]) >= .8:
-                warnings.append(f"near_duplicate_claims: {a['page_id']} {b['page_id']}")
-        for intent, group in groupby(slides, key=lambda s:s["intent"]):
-            if len(list(group)) > 2:
+        elif "training" in doc:
+            try:
+                training_plan.validate(doc, slides, facts, warnings)
+            except (KeyError, TypeError, ValueError, AttributeError) as tr_exc:
+                problems.append(f"invalid outline: {tr_exc}")
+        for a, b in combinations(slides, 2):
+            if isinstance(a.get("claim"), str) and isinstance(b.get("claim"), str) and similarity(a["claim"], b["claim"]) >= .8:
+                warnings.append(f"near_duplicate_claims: {a.get('page_id')} {b.get('page_id')}")
+        for intent, group in groupby(slides, key=lambda s: s.get("intent")):
+            if intent and len(list(group)) > 2:
                 warnings.append(f"intent_streak: {intent}")
         if "training" not in doc and (not 2 <= len(doc["parts"]) <= 5 or any(len(p["pages"]) > 6 for p in doc["parts"])):
             warnings.append("part_size")
@@ -162,6 +220,9 @@ def lint(doc, facts, pages=None, allow_gaps=False, require_training=False):
             warnings.append(f"unused_facts: {sorted(facts.keys()-used)}")
     except (KeyError, TypeError, ValueError, AttributeError) as exc:
         problems.append(f"invalid outline: {exc}")
+        schema_error = True
+    if schema_error:
+        warnings.append(_schema_hint(is_training))
     status = "failed" if problems else "needs_evidence" if gaps and not allow_gaps else "passed"
     return make_report("outline_plan", status, problems=problems, warnings=warnings)
 

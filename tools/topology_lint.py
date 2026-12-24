@@ -155,7 +155,7 @@ def lint_topology(scene_or_path, graph_v2, *, strict=True) -> dict:
     for bid in sorted(boxes.keys() - nodes.keys()):
         warnings.append(dict(code="undeclared_block", block_id=bid))
 
-    required_edges = [r for r in graph["relations"] if r["required"]]
+    required_edges = [r for r in graph["relations"] if r["required"] and r.get("visual", True)]
     if len(required) >= 5 and not required_edges:
         warnings.append(dict(code="vacuous_relations", required_blocks=len(required)))
     missing_edges = []

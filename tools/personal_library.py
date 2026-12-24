@@ -392,6 +392,9 @@ def register(sub):
             cmd.add_argument("--facts", help="Optional facts.json when bindings reference fact IDs")
             cmd.add_argument("--profile", choices=("editorial", "classic"), default="editorial")
             cmd.add_argument("--emit-recipe", action="store_true", help="Also write memoppt.design-recipe/1 JSON")
+            cmd.add_argument("--emit-payload", action="store_true", help="Create or update project/payload.json with this slide")
+            cmd.add_argument("--allow-partial", action="store_true", help="Allow partial drafts with unrendered required blocks")
+            cmd.add_argument("--no-relation-arrows", action="store_true", help="Suppress drawing SVG relation arrows while keeping topology")
             cmd.add_argument("--prefs", help="External memoppt.prefs/1 JSON snapshot")
             cmd.add_argument("--scope", default="global")
             cmd.add_argument("--no-local-store", action="store_true")
@@ -588,7 +591,17 @@ def dispatch(args):
                 facts_path=args.facts, force_overwrite=args.force_overwrite,
                 profile=args.profile, emit_recipe=args.emit_recipe,
                 prefs=prefs_obj,
+                allow_partial=getattr(args, "allow_partial", False),
+                render_relations=not getattr(args, "no_relation_arrows", False),
+                emit_payload=getattr(args, "emit_payload", False),
             )
+            if metrics.get("status") == "failed":
+                return make_report(
+                    "hermes_ppt",
+                    "failed",
+                    problems=metrics.get("problems", ["incomplete_archetype_render"]),
+                    metrics={"action": args.cmd, **{k: v for k, v in metrics.items() if k not in ("status", "problems")}},
+                )
         elif args.cmd == "learn-style":
             import style_dna_store
             pages = None if args.pages == "all" else _pages(args.pages)

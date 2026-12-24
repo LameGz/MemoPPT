@@ -1002,6 +1002,132 @@ def _split_combo(chart, el):
     child(lines, "c:axId", val=val)
 
 
+_DLBL_CHILD_ORDER = (
+    "idx", "layout", "tx", "numFmt", "spPr", "txPr", "dLblPos",
+    "showLegendKey", "showVal", "showCatName", "showSerName", "showPercent", "showBubbleSize", "separator",
+)
+
+
+def _apply_chart_label_layout(chart, el, raw_type):
+    """Apply per-series label_pos, explicit label_offsets, and close-value line label de-collision."""
+    if el.get("data_labels") is not True:
+        return
+    from html_fact_inject import compute_chart_label_layout
+
+    series = el.get("series") or []
+    is_combo = raw_type == "combo_column_line"
+    has_explicit = bool(el.get("label_offsets") or el.get("data_label_position")
+                        or any(isinstance(s, dict) and s.get("label_pos") for s in series))
+    if raw_type not in ("line", "area", "combo_column_line") and not has_explicit:
+        return
+
+    bbox = el.get("bbox") or {}
+    chart_w = max(120.0, float((el.get("line_plot") or {}).get("width") or bbox.get("w") or 560.0))
+    chart_h = max(80.0, float((el.get("line_plot") or {}).get("height") or bbox.get("h") or 300.0))
+    plot_h = chart_h * 0.72
+    split = max(0, len(series) - int(el.get("line_series_count") or 1)) if is_combo else 0
+    vals = [
+        float(v) for s in series[split:] if isinstance(s, dict)
+        for v in (s.get("values") or []) if isinstance(v, (int, float))
+    ]
+    if el.get("line_plot") and el["line_plot"].get("maximum"):
+        y_min, y_max = 0.0, float(el["line_plot"]["maximum"])
+    elif vals:
+        y_min, y_max = min(0.0, min(vals)), max(vals) or 1.0
+    else:
+        y_min, y_max = 0.0, 1.0
+
+    label_pt = float(el.get("data_label_size_pt") or 9.5)
+    ser_pos, point_adj = compute_chart_label_layout(
+        dict(el, type=raw_type),
+        plot_h=plot_h,
+        y_min=y_min,
+        y_max=y_max,
+        label_size=label_pt * 1.1,
+        start_series=split,
+    )
+    if not ser_pos and not point_adj:
+        return
+
+    chart_space = chart._chartSpace
+    # Target lineChart for line / combo, areaChart for area, barChart for bar/column
+    plot_tags = (
+        [("c:lineChart", split)] if is_combo else
+        [("c:lineChart", 0)] if raw_type == "line" else
+        [("c:areaChart", 0)] if raw_type == "area" else
+        [("c:barChart", 0)]
+    )
+    if is_combo and has_explicit:
+        plot_tags.append(("c:barChart", 0))
+
+    for tag, idx_offset in plot_tags:
+        plot_el = chart_space.find(".//" + qn(tag))
+        if plot_el is None:
+            continue
+        base_dlbls = plot_el.find(qn("c:dLbls"))
+        if base_dlbls is None:
+            continue
+        for local_i, ser_node in enumerate(plot_el.findall(qn("c:ser"))):
+            s_idx = idx_offset + local_i
+            pts_for_ser = sorted((p_i, adj) for (si, p_i), adj in point_adj.items() if si == s_idx)
+            s_pos = ser_pos.get(s_idx)
+            if not s_pos and not pts_for_ser:
+                continue
+            existing = ser_node.find(qn("c:dLbls"))
+            labels = existing if existing is not None else deepcopy(base_dlbls)
+            if s_pos:
+                pos_el = labels.find(qn("c:dLblPos"))
+                if pos_el is None:
+                    pos_el = etree.Element(qn("c:dLblPos"))
+                    # Insert c:dLblPos before showLegendKey/showVal
+                    ins_before = next((c for c in labels if c.tag.split("}")[-1] in
+                                       ("showLegendKey", "showVal", "showCatName", "showSerName", "showPercent")), None)
+                    if ins_before is not None:
+                        ins_before.addprevious(pos_el)
+                    else:
+                        labels.append(pos_el)
+                pos_el.set("val", s_pos)
+            # Clone formatting children (excluding showLeaderLines and existing dLbl nodes)
+            fmt_children = [
+                c for c in labels
+                if c.tag not in (qn("c:dLbl"), qn("c:showLeaderLines"), qn("c:dLblPos"))
+            ]
+            for insert_pos, (p_idx, adj) in enumerate(pts_for_ser):
+                point = etree.Element(qn("c:dLbl"))
+                etree.SubElement(point, qn("c:idx"), val=str(p_idx))
+                dx, dy = float(adj.get("dx", 0.0)), float(adj.get("dy", 0.0))
+                if abs(dx) >= 0.5 or abs(dy) >= 0.5:
+                    manual = etree.SubElement(etree.SubElement(point, qn("c:layout")), qn("c:manualLayout"))
+                    for key, val in (("xMode", "factor"), ("yMode", "factor"),
+                                     ("x", round(dx / chart_w, 5)), ("y", round(dy / chart_h, 5))):
+                        etree.SubElement(manual, qn("c:" + key), val=str(val))
+                for child in fmt_children:
+                    point.append(deepcopy(child))
+                p_pos = adj.get("pos") or s_pos
+                if p_pos and tag != "c:areaChart":
+                    p_pos_el = etree.Element(qn("c:dLblPos"), val=p_pos)
+                    point.append(p_pos_el)
+                # Enforce ECMA-376 CT_DLbl child order
+                ordered = sorted(
+                    list(point),
+                    key=lambda c: _DLBL_CHILD_ORDER.index(c.tag.split("}")[-1])
+                    if c.tag.split("}")[-1] in _DLBL_CHILD_ORDER else 99,
+                )
+                for c in list(point):
+                    point.remove(c)
+                for c in ordered:
+                    point.append(c)
+                labels.insert(insert_pos, point)
+            if existing is None:
+                anchor = ser_node.find(qn("c:cat"))
+                if anchor is None:
+                    anchor = ser_node.find(qn("c:val"))
+                if anchor is not None:
+                    anchor.addprevious(labels)
+                else:
+                    ser_node.append(labels)
+
+
 def _offset_stack_labels(labels, plot, shifts, ink):
     """Move data-linked labels, keeping point-specific units and display flags in WPS."""
     labels.find(qn("c:showLeaderLines")).set("val", "0")
@@ -1305,6 +1431,8 @@ def _emit_chart(
         _split_combo(chart, el)
     elif has_bars and (el.get("target_line") or el.get("bar_plot")):
         _position_bar_plot(slide, gf, el, raw_type)
+
+    _apply_chart_label_layout(chart, el, raw_type)
 
     # Bind East-Asian typeface on chart text runs/defaults so CJK matches HTML Microsoft YaHei
     for rpr_el in chart._chartSpace.iter(f"{{{A}}}rPr", f"{{{A}}}defRPr"):

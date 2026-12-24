@@ -349,6 +349,103 @@ def stacked_label_offsets(obj):
     return shifts if needs_space else []
 
 
+_LABEL_POS_MAP = {
+    "above": "t", "top": "t", "t": "t",
+    "below": "b", "bottom": "b", "b": "b",
+    "left": "l", "l": "l",
+    "right": "r", "r": "r",
+    "center": "ctr", "ctr": "ctr",
+}
+
+
+def compute_chart_label_layout(
+    obj: dict[str, Any],
+    *,
+    plot_h: float,
+    y_min: float,
+    y_max: float,
+    label_size: float = 10.5,
+    start_series: int = 0,
+) -> tuple[dict[int, str], dict[tuple[int, int], dict[str, Any]]]:
+    """Compute per-series positions and per-point (dx, dy, pos) offsets for native chart data labels.
+
+    1. Automatically separates vertically colliding labels on multi-series line/area/combo charts
+       (e.g. adjacent endpoints 674 vs 675 at the same category) unless ``auto_decollide_labels`` is False.
+    2. Applies explicit per-series ``label_pos`` and explicit ``label_offsets`` (``[{series, point, dx, dy, pos?}]``).
+    """
+    series = obj.get("series") or []
+    categories = obj.get("categories") or []
+    ctype = str(obj.get("type") or obj.get("chart_type") or "").lower()
+    series_pos: dict[int, str] = {}
+    default_pos = _LABEL_POS_MAP.get(str(obj.get("data_label_position") or "").lower())
+    for s_idx, ser in enumerate(series):
+        if not isinstance(ser, dict):
+            continue
+        sp = _LABEL_POS_MAP.get(str(ser.get("label_pos") or "").lower()) or default_pos
+        if sp:
+            series_pos[s_idx] = sp
+
+    point_adjust: dict[tuple[int, int], dict[str, Any]] = {}
+    auto_decollide = obj.get("auto_decollide_labels", True) is not False
+    is_line_family = ctype in ("line", "area", "combo_column_line")
+    active_line_indices = [i for i in range(start_series, len(series)) if isinstance(series[i], dict)]
+    span = max(1e-9, float(y_max) - float(y_min))
+
+    if auto_decollide and is_line_family and len(active_line_indices) >= 2 and categories and plot_h > 0:
+        min_gap = max(14.0, float(label_size) * 1.45)
+        for c_idx in range(len(categories)):
+            pts: list[list[Any]] = []
+            for s_idx in active_line_indices:
+                vals = series[s_idx].get("values") or []
+                if c_idx >= len(vals) or not isinstance(vals[c_idx], (int, float)):
+                    continue
+                v = float(vals[c_idx])
+                py = plot_h - ((v - float(y_min)) / span) * plot_h
+                pts.append([py, py, -v, s_idx])
+            if len(pts) < 2:
+                continue
+            pts.sort(key=lambda item: (item[0], item[2], item[3]))
+            collided = False
+            for _ in range(3):
+                moved = False
+                for k in range(len(pts) - 1):
+                    gap = pts[k + 1][1] - pts[k][1]
+                    if gap < min_gap:
+                        push = (min_gap - gap) / 2.0
+                        pts[k][1] -= push
+                        pts[k + 1][1] += push
+                        moved = True
+                        collided = True
+                if not moved:
+                    break
+            if collided:
+                for rank, (orig_y, adj_y, _, s_idx) in enumerate(pts):
+                    dy = round(adj_y - orig_y, 2)
+                    if abs(dy) < 0.5:
+                        continue
+                    pos_code = "t" if dy < 0 else "b"
+                    point_adjust[(s_idx, c_idx)] = {"dx": 0.0, "dy": dy, "pos": pos_code}
+
+    raw_offsets = obj.get("label_offsets")
+    if isinstance(raw_offsets, list):
+        for item in raw_offsets:
+            if not isinstance(item, dict):
+                continue
+            s_idx, p_idx = item.get("series"), item.get("point")
+            if type(s_idx) is not int or type(p_idx) is not int or s_idx < 0 or p_idx < 0:
+                continue
+            dx = float(item.get("dx", 0.0)) if isinstance(item.get("dx", 0), (int, float)) else 0.0
+            dy = float(item.get("dy", 0.0)) if isinstance(item.get("dy", 0), (int, float)) else 0.0
+            pos_override = _LABEL_POS_MAP.get(str(item.get("pos") or "").lower())
+            prev = point_adjust.get((s_idx, p_idx), {})
+            point_adjust[(s_idx, p_idx)] = {
+                "dx": round(dx, 2),
+                "dy": round(dy, 2),
+                "pos": pos_override or prev.get("pos"),
+            }
+    return series_pos, point_adjust
+
+
 def _render_chart_preview_svg(obj: dict[str, Any], *, stretch_plot: bool = False) -> str:
     """Render a deterministic inline SVG preview from the exact same chart JSON used by scene_to_pptx."""
     ctype = str(obj.get("type") or "column").lower()
@@ -586,6 +683,9 @@ def _render_chart_preview_svg(obj: dict[str, Any], *, stretch_plot: bool = False
         slot_w = plot_w / max(1, n_cats)
 
         if ctype not in ("line", "area"):
+            _, bar_point_adj = compute_chart_label_layout(
+                obj, plot_h=plot_h, y_min=y_min, y_max=y_max, label_size=label_size, start_series=0
+            )
             bar_w = slot_w / slot_units
             cluster_w = bar_w * cluster
             if show_labels and len(series) > 1 and step > 0:
@@ -611,12 +711,23 @@ def _render_chart_preview_svg(obj: dict[str, Any], *, stretch_plot: bool = False
                     if show_labels and stacked and bh:
                         parts.append(f'<text x="{bx+bar_w/2}" y="{by+bh/2+3}" font-size="{label_size}" text-anchor="middle" fill="white">{_label(v)}</text>')
                     elif show_labels and not stacked:
+                        adj = bar_point_adj.get((s_idx, c_idx), {})
+                        lx = bx + bar_w / 2.0 + float(adj.get("dx", 0.0))
+                        ly = max(plot_t - 4.0, by - 6.0) + float(adj.get("dy", 0.0))
                         parts.append(
-                            f'<text x="{bx + bar_w / 2.0:.1f}" y="{max(plot_t - 4.0, by - 6.0):.1f}" '
+                            f'<text x="{lx:.1f}" y="{ly:.1f}" '
                             f'text-anchor="middle" font-size="{label_size:.1f}" font-weight="{weight}" fill="currentColor">{_label(v)}</text>'
                         )
 
         if combo or ctype in ("line", "area"):
+            line_ser_pos, line_point_adj = compute_chart_label_layout(
+                obj,
+                plot_h=plot_h,
+                y_min=line_min,
+                y_max=line_max,
+                label_size=label_size,
+                start_series=split if combo else 0,
+            )
             for s_idx, ser in enumerate(series):
                 if combo and s_idx < split:
                     continue
@@ -633,11 +744,28 @@ def _render_chart_preview_svg(obj: dict[str, Any], *, stretch_plot: bool = False
                     area_pts = f"{pts[0][0]:.1f},{plot_b:.1f} " + poly + f" {pts[-1][0]:.1f},{plot_b:.1f}"
                     parts.append(f'<polygon points="{area_pts}" fill="{html.escape(col)}" fill-opacity="0.22" />')
                 parts.append(f'<polyline points="{poly}" fill="none" stroke="{html.escape(col)}" stroke-width="2.4" />')
-                for px, py, v in pts:
+                for c_idx, (px, py, v) in enumerate(pts):
                     parts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="3.5" fill="{html.escape(col)}" />')
                     if show_labels:
+                        adj = line_point_adj.get((s_idx, c_idx), {})
+                        pos_code = adj.get("pos") or line_ser_pos.get(s_idx, "t")
+                        dx = float(adj.get("dx", 0.0))
+                        dy = float(adj.get("dy", 0.0))
+                        anchor = "middle"
+                        if pos_code == "b":
+                            lx, ly = px + dx, py + label_size + 5.0 + max(0.0, dy)
+                        elif pos_code == "l":
+                            lx, ly, anchor = px - 8.0 + dx, py + 3.5 + dy, "end"
+                        elif pos_code == "r":
+                            lx, ly, anchor = px + 8.0 + dx, py + 3.5 + dy, "start"
+                        elif pos_code == "ctr":
+                            lx, ly = px + dx, py + 3.5 + dy
+                        else:
+                            lx, ly = px + dx, py - 7.0 + min(0.0, dy)
+                        ly = max(12.0, min(H - 6.0, ly))
                         parts.append(
-                            f'<text x="{px:.1f}" y="{py - 7:.1f}" text-anchor="middle" font-size="{label_size}" font-weight="{weight}" fill="currentColor">{_label(v)}</text>'
+                            f'<text data-label-series="{s_idx}" data-label-point="{c_idx}" x="{lx:.1f}" y="{ly:.1f}" '
+                            f'text-anchor="{anchor}" font-size="{label_size}" font-weight="{weight}" fill="currentColor">{_label(v)}</text>'
                         )
         # Category axis labels
         for c_idx, cat in enumerate(categories):

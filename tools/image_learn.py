@@ -505,6 +505,62 @@ def learn_image_cmd(
     return result
 
 
+def _inject_auto_chart_previews(html_text: str, facts_map: dict[str, Any] | None) -> str:
+    """Inject deterministic ``data-ppt-auto-chart='1'`` SVG previews into chart containers.
+
+    Preserves the original ``<script type="application/json">`` (including ``{"fact": "Fxx"}``
+    references) untouched so downstream ``html_fact_inject`` / ``build --facts`` still enforces
+    fact locking while replacing the auto SVG preview cleanly.
+    """
+    if 'data-ppt="chart"' not in html_text and "data-ppt='chart'" not in html_text:
+        return html_text
+    spans: list[tuple[int, int, str]] = []
+    pos = 0
+    while True:
+        cm = html_fact_inject._CHART_CONTAINER_OPEN_RE.search(html_text, pos)
+        if not cm:
+            break
+        tag = cm.group("tag")
+        end_idx = html_fact_inject._find_balanced_element_end(html_text, tag, cm.end())
+        if end_idx == -1:
+            pos = cm.end()
+            continue
+        close_len = len(f"</{tag}>")
+        inner = html_text[cm.end() : end_idx - close_len]
+        sm = html_fact_inject._CHART_SCRIPT_RE.search(inner)
+        if sm is None or 'data-ppt-auto-chart="1"' in inner:
+            pos = end_idx
+            continue
+        try:
+            obj = json.loads(sm.group(2).strip())
+        except Exception:
+            pos = end_idx
+            continue
+        if isinstance(obj, dict):
+            preview_obj = json.loads(json.dumps(obj))
+            if facts_map is not None:
+                errs: list[str] = []
+                preview_obj, _ = html_fact_inject._resolve_chart_json_obj(
+                    preview_obj, "preview.html", facts_map, False, set(), errs
+                )
+            else:
+                errs = []
+            if not errs:
+                try:
+                    svg = html_fact_inject._render_chart_preview_svg(preview_obj)
+                except Exception:
+                    svg = ""
+                if svg:
+                    insert_at = cm.end() + sm.end()
+                    spans.append((insert_at, insert_at, "\n" + svg))
+        pos = end_idx
+    if not spans:
+        return html_text
+    for s_i, e_i, rep in reversed(spans):
+        html_text = html_text[:s_i] + rep + html_text[e_i:]
+    return html_text
+
+
 def apply_archetype_cmd(
     project: str | Path,
     archetype_id: str,
@@ -516,6 +572,9 @@ def apply_archetype_cmd(
     profile: str = "editorial",
     emit_recipe: bool = False,
     prefs: dict[str, Any] | None = None,
+    allow_partial: bool = False,
+    render_relations: bool = True,
+    emit_payload: bool = False,
 ) -> dict[str, Any]:
     rec = image_store.get_archetype(library, archetype_id)
     bp = rec["blueprint"]
@@ -548,6 +607,7 @@ def apply_archetype_cmd(
             trial_mode=False,
             fact_values=facts_map,
             prefs=prefs,
+            render_relations=render_relations,
         )
         expected_cver = block_compiler.BLOCK_COMPILER_VERSION
     else:
@@ -569,13 +629,35 @@ def apply_archetype_cmd(
         if missing:
             raise ValueError("unknown_facts: " + ",".join(missing))
 
+    unrendered = list(compiled.get("unrendered_required_blocks") or []) if is_v2 else []
+    binding_hints = list(compiled.get("binding_hints") or []) if is_v2 else []
+    if is_v2 and unrendered and not allow_partial:
+        rendered_n = len(compiled.get("rendered_blocks") or [])
+        total_req = rendered_n + len(unrendered)
+        return {
+            "status": "failed",
+            "problems": [
+                f"incomplete_archetype_render: {len(unrendered)} required block(s) not rendered ({', '.join(unrendered)}; "
+                f"rendered {rendered_n}/{total_req}). Check expected keys via `memoppt slot-brief --id {archetype_id}` "
+                f"or pass --allow-partial for draft inspection."
+            ],
+            "page_id": page_id,
+            "archetype_id": archetype_id,
+            "schema": bp.get("schema", "memoppt.blueprint/2"),
+            "rendered_blocks": compiled.get("rendered_blocks", []),
+            "unrendered_required_blocks": unrendered,
+            "binding_hints": binding_hints,
+            "fit_warnings": compiled.get("fit_warnings", []),
+        }
+
     pdir = Path(project)
     html_dir = pdir / "html"
     html_dir.mkdir(parents=True, exist_ok=True)
     out_html = html_dir / f"{page_id}.html"
     if out_html.exists() and not force_overwrite:
         raise ValueError(f"target_html_exists: {out_html.name}")
-    html_bytes = compiled["html"].encode("utf-8")
+    html_with_previews = _inject_auto_chart_previews(compiled["html"], facts_map)
+    html_bytes = html_with_previews.encode("utf-8")
     out_html.write_bytes(html_bytes)
 
     comp_req = compiled.get("image_request") if isinstance(compiled.get("image_request"), dict) else {}
@@ -656,6 +738,60 @@ def apply_archetype_cmd(
         "recipe_file": recipe_file,
     }
     receipt_path = write_json(pdir / "archetypes" / f"{page_id}.json", receipt)
+    payload_slide: dict[str, Any] = {
+        "page_id": page_id,
+        "intent": compiled.get("intent", "metrics"),
+        "archetype_id": archetype_id,
+    }
+    if is_v2 and image_requests:
+        payload_slide["media_slots"] = {
+            (req.get("block_id") or req.get("slot_id") or f"img_{i}"): {
+                "slot_id": req.get("slot_id") or f"{page_id}_{req.get('block_id') or i}",
+                "subject": req.get("subject") or bindings.get("hero_subject") or bindings.get("title") or page_id,
+                "aspect": req.get("aspect", "4:3"),
+                "required": True,
+            }
+            for i, req in enumerate(image_requests, 1)
+        }
+    elif image_request:
+        payload_slide["media"] = {
+            "slot_id": page_id,
+            "subject": image_request.get("subject") or page_id,
+            "aspect": image_request.get("aspect", "4:3"),
+            "required": True,
+        }
+
+    payload_file = None
+    if emit_payload:
+        p_path = pdir / "payload.json"
+        if p_path.is_file():
+            existing_p = json.loads(p_path.read_text(encoding="utf-8-sig"))
+            slides_list = list(existing_p.get("slides") or [])
+            replaced = False
+            for idx, sl in enumerate(slides_list):
+                if isinstance(sl, dict) and sl.get("page_id") == page_id:
+                    slides_list[idx] = payload_slide
+                    replaced = True
+                    break
+            if not replaced:
+                slides_list.append(payload_slide)
+            existing_p["slides"] = slides_list
+            payload_doc = existing_p
+        else:
+            prep_genre = None
+            prep_f = pdir / "prepare.json"
+            if prep_f.is_file():
+                try:
+                    prep_genre = json.loads(prep_f.read_text(encoding="utf-8-sig")).get("genre")
+                except Exception:
+                    prep_genre = None
+            payload_doc = {
+                "genre": prep_genre or rec.get("genre") or "executive_report",
+                "slides": [payload_slide],
+            }
+        write_json(p_path, payload_doc)
+        payload_file = str(p_path.resolve())
+
     out = {
         "page_id": page_id,
         "archetype_id": archetype_id,
@@ -673,6 +809,9 @@ def apply_archetype_cmd(
         "fact_ids": compiled["fact_ids"],
         "quality_metrics": compiled.get("quality_metrics"),
         "fit_warnings": compiled.get("fit_warnings", []),
+        "payload_slide": payload_slide,
+        **({"payload": payload_file} if payload_file else {}),
+        **({"unrendered_required_blocks": unrendered, "binding_hints": binding_hints} if unrendered else {}),
         **({"budget_audit": compiled.get("budget_audit")} if is_v2 and compiled.get("budget_audit") is not None else {}),
     }
     if recipe_file:
